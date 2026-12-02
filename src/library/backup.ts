@@ -1,0 +1,131 @@
+// Library backups: a zip holding a manifest and each item's blocks.
+//
+//   manifest.json            { format, version, exported, items: LibraryMeta[] }
+//   items/<id>/palette.json  block states
+//   items/<id>/positions.bin Int32 little-endian [x, y, z, ...] relative to the item's corner
+//   items/<id>/blocks.bin    Uint16 little-endian palette index per position
+
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import type { Clip } from '../build/editor';
+import type { LibraryMeta } from './library';
+
+const FORMAT = 'mc-buildit-library';
+const VERSION = 1;
+const MAX_SIDE = 1024;
+const STATE_RE = /^[a-z0-9_.-]+:[a-z0-9_/.-]+(\[[a-z0-9_]+=[a-z0-9_]+(,[a-z0-9_]+=[a-z0-9_]+)*\])?$/;
+
+const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+/** Typed array -> little-endian bytes (copied, so the original stays untouched). */
+function toLE(a: Int32Array | Uint16Array): Uint8Array {
+  const bytes = new Uint8Array(a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength));
+  if (!littleEndian) swap(bytes, a.BYTES_PER_ELEMENT);
+  return bytes;
+}
+
+function swap(bytes: Uint8Array, size: number): void {
+  for (let i = 0; i < bytes.length; i += size) bytes.subarray(i, i + size).reverse();
+}
+
+function fromLE<T extends Int32Array | Uint16Array>(bytes: Uint8Array, Kind: { new (b: ArrayBuffer): T; BYTES_PER_ELEMENT: number }): T {
+  if (bytes.length % Kind.BYTES_PER_ELEMENT) throw new Error('A block data file in the backup is damaged.');
+  const copy = bytes.slice();
+  if (!littleEndian) swap(copy, Kind.BYTES_PER_ELEMENT);
+  return new Kind(copy.buffer);
+}
+
+export function exportLibrary(items: { meta: LibraryMeta; clip: Clip }[]): Blob {
+  const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
+  for (const { meta, clip } of items) {
+    const dir = `items/${meta.id}/`;
+    files[dir + 'palette.json'] = strToU8(JSON.stringify(clip.blocks.palette));
+    files[dir + 'positions.bin'] = toLE(clip.positions);
+    files[dir + 'blocks.bin'] = toLE(clip.blocks.idx);
+  }
+  const manifest = { format: FORMAT, version: VERSION, exported: new Date().toISOString(), items: items.map((i) => i.meta) };
+  files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 1));
+  const zip = zipSync(files, { level: 6 });
+  return new Blob([zip as BlobPart], { type: 'application/zip' });
+}
+
+/** Reads a backup zip. Throws with a readable message if it isn't one. Damaged items are skipped. */
+export function readBackup(data: Uint8Array): { items: { meta: LibraryMeta; clip: Clip }[]; damaged: string[] } {
+  let files: Record<string, Uint8Array>;
+  try { files = unzipSync(data); } catch { throw new Error("That file isn't a zip. Choose an MC Buildit library backup."); }
+  const raw = files['manifest.json'];
+  if (!raw) throw new Error("That zip isn't an MC Buildit library backup (it has no manifest.json).");
+  let manifest: { format?: string; version?: number; items?: unknown };
+  try { manifest = JSON.parse(strFromU8(raw)); } catch { throw new Error('The backup\'s manifest is damaged.'); }
+  if (manifest.format !== FORMAT || !Array.isArray(manifest.items)) throw new Error("That zip isn't an MC Buildit library backup.");
+  if ((manifest.version ?? 0) > VERSION) throw new Error('That backup was made by a newer version of MC Buildit.');
+
+  const items: { meta: LibraryMeta; clip: Clip }[] = [];
+  const damaged: string[] = [];
+  for (const m of manifest.items as Partial<LibraryMeta>[]) {
+    const name = typeof m?.name === 'string' ? m.name : 'Unnamed item';
+    try {
+      items.push(readItem(m, files));
+    } catch (err) {
+      console.warn(`Skipping library item "${name}"`, err);
+      damaged.push(name);
+    }
+  }
+  return { items, damaged };
+}
+
+function readItem(m: Partial<LibraryMeta>, files: Record<string, Uint8Array>): { meta: LibraryMeta; clip: Clip } {
+  const int = (v: unknown, lo: number, hi: number) => {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new Error(`Bad number ${v}`);
+    return v;
+  };
+  if (typeof m.id !== 'string' || !/^[\w-]{1,64}$/.test(m.id)) throw new Error('Bad id');
+  const sx = int(m.sx, 1, MAX_SIDE), sy = int(m.sy, 1, MAX_SIDE), sz = int(m.sz, 1, MAX_SIDE);
+  const dir = `items/${m.id}/`;
+  const pal = files[dir + 'palette.json'], pos = files[dir + 'positions.bin'], blk = files[dir + 'blocks.bin'];
+  if (!pal || !pos || !blk) throw new Error('Missing block data');
+  const palette = JSON.parse(strFromU8(pal)) as unknown;
+  if (!Array.isArray(palette) || !palette.length || !palette.every((s) => typeof s === 'string' && STATE_RE.test(s))) throw new Error('Bad palette');
+  const positions = fromLE(pos, Int32Array);
+  const idx = fromLE(blk, Uint16Array);
+  if (positions.length !== idx.length * 3) throw new Error('Block count mismatch');
+  for (let i = 0; i < idx.length; i++) {
+    if (idx[i] >= palette.length) throw new Error('Bad palette index');
+    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+    if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) throw new Error('Block outside the item');
+  }
+  const a = m.anchor ?? { x: 0, y: 0, z: 0 };
+  const clampA = (v: unknown, n: number) => Math.max(0, Math.min(n - 1, Math.round(Number(v) || 0)));
+  const meta: LibraryMeta = {
+    id: m.id,
+    name: (typeof m.name === 'string' && m.name.trim()) ? m.name.trim().slice(0, 120) : 'Imported build',
+    created: typeof m.created === 'number' ? m.created : Date.now(),
+    sx, sy, sz,
+    count: typeof m.count === 'number' ? m.count : idx.length,
+    anchor: { x: clampA(a.x, sx), y: clampA(a.y, sy), z: clampA(a.z, sz) },
+    // Only keep thumbnails that are plain PNG data URLs.
+    thumb: typeof m.thumb === 'string' && m.thumb.startsWith('data:image/png;base64,') ? m.thumb : '',
+    source: m.source && typeof m.source === 'object' ? {
+      world: String(m.source.world ?? '').slice(0, 200), dim: String(m.source.dim ?? ''),
+      x: Number(m.source.x) || 0, y: Number(m.source.y) || 0, z: Number(m.source.z) || 0,
+    } : undefined,
+  };
+  return { meta, clip: { sx, sy, sz, positions, blocks: { palette: palette as string[], idx } } };
+}
+
+/** Saves a blob through the browser's download prompt. */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export function backupName(label: string): string {
+  const day = new Date().toISOString().slice(0, 10);
+  const safe = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'item';
+  return `mc-buildit-${safe}-${day}.zip`;
+}

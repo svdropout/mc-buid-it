@@ -1,6 +1,7 @@
 // Library tab: saved builds, a 3D preview of the chosen one with its anchor, and
 // "Place in world", which hands the item to the Build tab.
 
+import { backupName, downloadBlob, exportLibrary, readBackup } from '../library/backup';
 import type { Library, LibraryMeta, Vec3 } from '../library/library';
 import { defaultAnchor } from '../library/library';
 import type { PreviewScene } from '../render/preview';
@@ -29,6 +30,11 @@ export class LibraryPanel {
     this.el.className = 'panel library build';
     this.el.innerHTML = `
       <div class="lib-detail" hidden></div>
+      <div class="lib-tools">
+        <button data-act="export-all" title="Download every library item as one backup file">Export library</button>
+        <label class="file-btn" title="Add items from a backup file">Import…<input type="file" name="lib-import" accept=".zip,application/zip" hidden /></label>
+        <span class="lib-status muted"></span>
+      </div>
       <div class="list lib-list"></div>`;
     this.list = this.el.querySelector('.lib-list')!;
     this.detail = this.el.querySelector('.lib-detail')!;
@@ -105,6 +111,7 @@ export class LibraryPanel {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-id], [data-act]');
       if (!t) return;
       if (t.dataset.id) { void this.select(t.dataset.id === this.selected ? null : t.dataset.id); return; }
+      if (t.dataset.act === 'export-all') { void this.exportItems(this.library.items, 'library'); return; }
       const item = this.item();
       if (!item) return;
       switch (t.dataset.act) {
@@ -114,6 +121,7 @@ export class LibraryPanel {
         case 'anchor-pick': this.picking = !this.picking; this.render(); break;
         case 'frame': this.preview.frame(); break;
         case 'place': this.onPlace?.(item.id); break;
+        case 'export': void this.exportItems([item], item.name); break;
         case 'close': void this.select(null); break;
         case 'delete':
           if (confirm(`Delete "${item.name}" from the library? This can't be undone.`)) {
@@ -128,6 +136,13 @@ export class LibraryPanel {
       if (act === 'close') void this.select(null);
       if (act === 'frame') this.preview.frame();
     });
+    this.el.addEventListener('change', (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.name !== 'lib-import' || !el.files?.[0]) return;
+      const file = el.files[0];
+      el.value = '';
+      void this.importFile(file);
+    });
     this.el.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
       const item = this.item();
@@ -139,6 +154,38 @@ export class LibraryPanel {
         this.setAnchor({ ...item.anchor, [el.name.slice(2)]: Number(el.value) });
       }
     });
+  }
+
+  private status(text: string): void {
+    this.el.querySelector('.lib-status')!.textContent = text;
+  }
+
+  private async exportItems(items: LibraryMeta[], label: string): Promise<void> {
+    if (!items.length) { this.status('Nothing to export yet.'); return; }
+    try {
+      this.status('Exporting…');
+      const full = await Promise.all(items.map(async (meta) => ({ meta, clip: await this.library.clip(meta.id) })));
+      downloadBlob(exportLibrary(full), backupName(label));
+      this.status(`Exported ${items.length} item${items.length === 1 ? '' : 's'}.`);
+    } catch (err) {
+      console.error(err);
+      this.status(`Export failed: ${(err as Error).message}`);
+    }
+  }
+
+  private async importFile(file: File): Promise<void> {
+    try {
+      this.status('Importing…');
+      const { items, damaged } = readBackup(new Uint8Array(await file.arrayBuffer()));
+      const { added, skipped } = await this.library.importItems(items);
+      const parts = [`Added ${added} item${added === 1 ? '' : 's'}`];
+      if (skipped) parts.push(`${skipped} already in the library`);
+      if (damaged.length) parts.push(`${damaged.length} damaged and skipped (${damaged.join(', ')})`);
+      this.status(parts.join(' · ') + '.');
+    } catch (err) {
+      console.error(err);
+      this.status((err as Error).message);
+    }
   }
 
   private render(): void {
@@ -158,7 +205,8 @@ export class LibraryPanel {
         </div>`).join('')
       : `<div class="empty">Your library is empty.<br /><br />
           To add a build: open the <b>Build</b> tab, select it, then press <b>Save to library</b> under "Selected blocks".<br /><br />
-          Saved builds stay in this browser and can be placed into any world.</div>`;
+          Saved builds stay in this browser and can be placed into any world.
+          Use <b>Export library</b> to back them up, and <b>Import…</b> to restore a backup.</div>`;
 
     this.detail.hidden = !item;
     if (item) this.renderDetail(item);
@@ -206,6 +254,7 @@ export class LibraryPanel {
         </div>
         <div class="row">
           <button data-act="place" class="primary">Place in world</button>
+          <button data-act="export" title="Download this item as a file">Export</button>
           <button data-act="close">Close</button>
           <span class="spacer"></span>
           <button data-act="delete" class="danger">Delete</button>

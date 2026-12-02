@@ -143,6 +143,28 @@ export class Library {
     return meta;
   }
 
+  /**
+   * Adds items from a backup. Items whose id is already in the library are skipped.
+   * Returns how many were added and skipped.
+   */
+  async importItems(items: { meta: LibraryMeta; clip: Clip }[]): Promise<{ added: number; skipped: number }> {
+    const fresh = items.filter((i) => !this.get(i.meta.id));
+    if (fresh.length) {
+      const db = await this.open();
+      const tx = db.transaction([META, CLIPS], 'readwrite');
+      for (const { meta, clip } of fresh) {
+        if (!meta.thumb && this.thumbnailer) meta.thumb = this.thumbnailer(clip, meta.anchor);
+        tx.objectStore(META).put(meta);
+        tx.objectStore(CLIPS).put(clip, meta.id);
+      }
+      await done(tx);
+      for (const { meta, clip } of fresh) { this.clips.set(meta.id, clip); this.items.push(meta); }
+      this.items.sort((a, b) => b.created - a.created);
+      this.emit();
+    }
+    return { added: fresh.length, skipped: items.length - fresh.length };
+  }
+
   async clip(id: string): Promise<Clip> {
     const cached = this.clips.get(id);
     if (cached) return cached;

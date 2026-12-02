@@ -100,7 +100,17 @@ Save builds once and place them in any world.
    block in the world, rotate/flip if you like, then **Place**.
 
 Library items are stored in this browser (IndexedDB), separately from any world. They're
-lost if you clear this site's data, and they don't carry over to another browser.
+lost if you clear this site's data, and they don't carry over to another browser, so back
+them up:
+
+- **Export library** (top of the Library tab) downloads every item as one zip, e.g.
+  `mc-buildit-library-2026-12-02.zip`. **Export** on an open item downloads just that one,
+  handy for sharing a build.
+- **Import…** adds the items from a backup zip. Items already in the library are skipped, so
+  importing the same backup twice doesn't create duplicates.
+
+Inside the zip: `manifest.json` (names, sizes, anchors, thumbnails) and, per item,
+`items/<id>/palette.json`, `positions.bin` and `blocks.bin` (the blocks, little-endian).
 
 ### Opus 5.5 setup
 
@@ -160,6 +170,7 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/nav.ts` | Directions and Nether conversion |
 | `src/build/*` | Selection shapes, edit history/clipboard, Opus design format, saving |
 | `src/library/library.ts` | Library storage (IndexedDB), cropping, anchors |
+| `src/library/backup.ts` | Library export/import zips |
 | `src/render/preview.ts` | Library item preview (orbit view, anchor, axes) and thumbnails |
 | `src/world/chunkWrite.ts` | Writing edited blocks back into chunk NBT |
 | `server/designer.ts` | Dev-server endpoint that calls Claude Opus 5.5 |
