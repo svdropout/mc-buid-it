@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { WorkerPool } from '../worker/pool';
 import type { BlockPick, ChunkMesh, Dimension, MeshBuffers } from '../world/types';
 import { CATEGORY, Landmark } from '../world/landmarks';
+import type { PreviewScene } from './preview';
 
 const SKY: Record<Dimension, number> = { overworld: 0x9cc4ff, nether: 0x3b1210, end: 0x17111f };
 
@@ -65,6 +66,11 @@ export class Viewer {
   onHover?: (p: BlockPick | null, sx: number, sy: number) => void;
   /** Called when a block is clicked (without dragging). */
   onBlockClick?: (p: BlockPick | null) => void;
+
+  /** When set, the view shows this library item preview instead of the world. */
+  private preview: PreviewScene | null = null;
+  /** Click (without dragging) while a preview is shown, in view pixels. */
+  onPreviewClick?: (sx: number, sy: number) => void;
 
   onCounts?: (totals: Record<string, number>) => void;
   onFrame?: (s: CameraState) => void;
@@ -218,6 +224,26 @@ export class Viewer {
     this.overlays.add(group);
   }
 
+  /** Shows a library item preview in place of the world, or returns to the world (null). */
+  setPreview(p: PreviewScene | null): void {
+    if (p === this.preview) return;
+    this.preview?.setActive(false);
+    this.preview = p;
+    this.labelLayer.hidden = !!p;
+    this.keys.clear();
+    if (p) {
+      p.setActive(true);
+      p.resize(this.container.clientWidth, this.container.clientHeight);
+      this.setHovered(null);
+      if (document.pointerLockElement === this.renderer.domElement) document.exitPointerLock();
+    } else {
+      this.pickKey = '';
+      this.lastChunkUpdate = 0;
+    }
+  }
+
+  get previewing(): boolean { return !!this.preview; }
+
   setPosition(x: number, y: number, z: number): void {
     this.camera.position.set(x, y, z);
     this.lastChunkUpdate = 0;
@@ -290,6 +316,7 @@ export class Viewer {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    this.preview?.resize(w, h);
   }
 
   private bindInput(): void {
@@ -304,6 +331,8 @@ export class Viewer {
     };
     el.addEventListener('pointerdown', (e) => {
       track(e);
+      downX = e.clientX; downY = e.clientY;
+      if (this.preview) return; // the preview's orbit controls handle dragging
       dragging = true; lx = downX = e.clientX; ly = downY = e.clientY;
       el.setPointerCapture(e.pointerId);
       el.focus();
@@ -311,7 +340,9 @@ export class Viewer {
     el.addEventListener('pointerup', (e) => {
       dragging = false;
       track(e);
-      if (e.button === 0 && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) this.click();
+      const isClick = e.button === 0 && Math.hypot(e.clientX - downX, e.clientY - downY) < 5;
+      if (this.preview) { if (isClick) this.onPreviewClick?.(this.pointer.x, this.pointer.y); return; }
+      if (isClick) this.click();
     });
     el.addEventListener('pointerleave', () => {
       this.pointer.inside = false;
@@ -320,6 +351,7 @@ export class Viewer {
     el.addEventListener('pointermove', (e) => {
       const locked = document.pointerLockElement === el;
       track(e);
+      if (this.preview) return;
       if (!dragging && !locked) return;
       const dx = locked ? e.movementX : e.clientX - lx;
       const dy = locked ? e.movementY : e.clientY - ly;
@@ -327,8 +359,9 @@ export class Viewer {
       this.yaw = (this.yaw + dx * 0.18 + 360) % 360;
       this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - dy * 0.003));
     });
-    el.addEventListener('dblclick', () => el.requestPointerLock());
+    el.addEventListener('dblclick', () => { if (!this.preview) el.requestPointerLock(); });
     el.addEventListener('wheel', (e) => {
+      if (this.preview) return; // zooms the preview instead
       e.preventDefault();
       this.speed = Math.max(2, Math.min(400, this.speed * (e.deltaY > 0 ? 0.85 : 1.18)));
     }, { passive: false });
@@ -348,6 +381,10 @@ export class Viewer {
   private tick(t: number): void {
     const dt = Math.min(0.1, (t - (this.lastTick || t)) / 1000);
     this.lastTick = t;
+    if (this.preview) {
+      this.preview.render(this.renderer);
+      return;
+    }
     this.move(dt);
     const yawR = (this.yaw * Math.PI) / 180;
     this.camera.rotation.set(this.pitch, -yawR, 0);

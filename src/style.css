@@ -217,3 +217,32 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 }
 .build [data-group=fill] { margin-bottom: 2px; }
 .fill-pane .hint { margin-top: 6px; line-height: 1.45; }
+
+/* ---- library ---- */
+.library .lib-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; cursor: pointer; }
+.library .lib-row:hover { background: var(--panel-2); }
+.library .lib-row.sel { background: #3a3520; }
+.library .lib-row img, .library .no-thumb { width: 72px; height: 54px; flex: none; border-radius: 5px; object-fit: cover; background: #1b1f27; box-shadow: inset 0 0 0 1px var(--line); }
+.library .sub { font-size: 11px; margin-top: 2px; }
+.lib-detail section { padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.lib-detail .hint { line-height: 1.45; }
+.build input.lib-name, .build input.lib-name-input {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; color: var(--text);
+}
+.build input.lib-name { width: 100%; font-size: 14px; font-weight: 600; }
+.build input.lib-name-input { flex: 1; min-width: 0; }
+.build button.on-toggle { border-color: var(--gold); color: var(--gold); }
+.gold { color: var(--gold); }
+
+/* Preview mode: the 3D view shows a library item instead of the world. */
+#view.previewing .minimap, #view.previewing .hud, #view.previewing .help,
+#view.previewing .block-tip, #view.previewing .block-card, #view.previewing .crosshair, #view.previewing .welcome { display: none !important; }
+.preview-bar {
+  position: absolute; left: 12px; top: 12px; padding: 8px 12px; border-radius: 8px; z-index: 4; line-height: 1.6;
+  background: #0d0f14cc; backdrop-filter: blur(4px);
+}
+.preview-bar .row { display: flex; gap: 6px; margin-top: 4px; }
+.preview-bar button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.preview-bar button:hover { border-color: var(--muted); }
+.axis-label { border-left: 0; color: var(--c); background: #0d0f14b0; }
+.axis-label.faint { opacity: 0.7; font-weight: 500; }

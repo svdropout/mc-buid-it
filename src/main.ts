@@ -1,10 +1,13 @@
 import './style.css';
 import { Editor } from './build/editor';
 import { requestWriteAccess, saveEdits } from './build/save';
+import { Library } from './library/library';
+import { PreviewScene, renderThumbnail } from './render/preview';
 import { compass } from './nav';
 import { Viewer } from './render/viewer';
 import { BlockPanel } from './ui/blockPanel';
 import { BuildPanel } from './ui/buildPanel';
+import { LibraryPanel } from './ui/libraryPanel';
 import { Minimap } from './ui/minimap';
 import { PlacesPanel } from './ui/placesPanel';
 import { WorkerPool } from './worker/pool';
@@ -24,16 +27,34 @@ const blocks = new BlockPanel();
 const places = new PlacesPanel();
 const tabBody = $('#tab-body');
 const editor = new Editor(pool);
+const library = new Library();
+library.thumbnailer = (clip) => renderThumbnail(viewer.renderer, clip);
+const preview = new PreviewScene(viewer.renderer.domElement, view);
+const libraryPanel = new LibraryPanel(library, preview);
+view.appendChild(libraryPanel.previewBar);
 const build = new BuildPanel({
-  editor, pool, viewer,
+  editor, pool, viewer, library,
   dim: () => viewer.dim,
   camera: () => viewer.state(),
   save: () => saveToWorld(),
   blockNames: () => blocks.allNames(),
+  worldName: () => world?.name ?? 'Unknown world',
 });
-tabBody.append(places.el, blocks.el, build.el);
+tabBody.append(places.el, blocks.el, build.el, libraryPanel.el);
 blocks.el.hidden = true;
 build.setVisible(false);
+libraryPanel.setVisible(false);
+libraryPanel.onPreview = (on) => {
+  viewer.setPreview(on ? preview : null);
+  view.classList.toggle('previewing', on);
+  if (on) showCard(null);
+};
+viewer.onPreviewClick = (x, y) => libraryPanel.handlePreviewClick(x, y);
+libraryPanel.onPlace = (id) => {
+  showTab('build');
+  build.startPlacing(id);
+};
+void library.load();
 editor.onTouched = (dim, positions) => {
   viewer.invalidateChunks(dim, positions);
   refreshMap(dim, positions);
@@ -257,14 +278,17 @@ cut.addEventListener('input', () => {
   applyView();
 });
 
-document.querySelector('.tabs')!.addEventListener('click', (e) => {
-  const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab;
-  if (!tab) return;
+function showTab(tab: string): void {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === tab));
+  if (tab === 'build' || tab === 'library') showCard(null);
   places.el.hidden = tab !== 'places';
   blocks.el.hidden = tab !== 'blocks';
+  libraryPanel.setVisible(tab === 'library');
   build.setVisible(tab === 'build');
-  if (tab === 'build') showCard(null);
+}
+document.querySelector('.tabs')!.addEventListener('click', (e) => {
+  const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab;
+  if (tab) showTab(tab);
 });
 
 blocks.onChange = () => applyView();
@@ -435,4 +459,4 @@ const worldUrl = new URLSearchParams(location.search).get('world');
 if (worldUrl) guardedLoad(() => fromUrl(worldUrl));
 
 // Handy for debugging in the browser console during development.
-if (import.meta.env.DEV) Object.assign(window, { buildit: { viewer, editor, pool, build, minimap } });
+if (import.meta.env.DEV) Object.assign(window, { buildit: { viewer, editor, pool, build, minimap, library, libraryPanel, preview } });

@@ -1,0 +1,215 @@
+// Library tab: saved builds, a 3D preview of the chosen one with its anchor, and
+// "Place in world", which hands the item to the Build tab.
+
+import type { Library, LibraryMeta, Vec3 } from '../library/library';
+import { defaultAnchor } from '../library/library';
+import type { PreviewScene } from '../render/preview';
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+export class LibraryPanel {
+  readonly el: HTMLDivElement;
+  /** Overlay for the 3D view while previewing (name, controls, back button). */
+  readonly previewBar: HTMLDivElement;
+  private list: HTMLDivElement;
+  private detail: HTMLDivElement;
+  private selected: string | null = null;
+  private picking = false;
+  private visible = false;
+  private loadToken = 0;
+  private message = '';
+
+  /** Called when the view should switch between the preview (true) and the world (false). */
+  onPreview?: (on: boolean) => void;
+  /** Called with an item id when "Place in world" is pressed. */
+  onPlace?: (id: string) => void;
+
+  constructor(private library: Library, private preview: PreviewScene) {
+    this.el = document.createElement('div');
+    this.el.className = 'panel library build';
+    this.el.innerHTML = `
+      <div class="lib-detail" hidden></div>
+      <div class="list lib-list"></div>`;
+    this.list = this.el.querySelector('.lib-list')!;
+    this.detail = this.el.querySelector('.lib-detail')!;
+
+    this.previewBar = document.createElement('div');
+    this.previewBar.className = 'preview-bar';
+    this.previewBar.hidden = true;
+
+    library.subscribe(() => this.render());
+    this.bind();
+    this.render();
+  }
+
+  // ---- public ---------------------------------------------------------------------
+
+  setVisible(on: boolean): void {
+    this.visible = on;
+    this.el.hidden = !on;
+    this.updatePreview();
+  }
+
+  /** A click in the 3D view while previewing: sets the anchor when picking is on. */
+  handlePreviewClick(sx: number, sy: number): void {
+    if (!this.picking || !this.selected) return;
+    const b = this.preview.pick(sx, sy);
+    if (!b) return;
+    this.picking = false;
+    this.setAnchor(b);
+  }
+
+  /** Opens an item (e.g. right after saving it). */
+  async select(id: string | null): Promise<void> {
+    this.selected = id;
+    this.picking = false;
+    this.message = '';
+    const token = ++this.loadToken;
+    const item = id ? this.library.get(id) : undefined;
+    if (item) {
+      try {
+        const clip = await this.library.clip(item.id);
+        if (token !== this.loadToken) return;
+        this.preview.setItem(clip, item.anchor);
+      } catch (err) {
+        this.message = (err as Error).message;
+      }
+    }
+    this.render();
+    this.updatePreview();
+  }
+
+  // ---- internals ------------------------------------------------------------------
+
+  private item(): LibraryMeta | undefined {
+    return this.selected ? this.library.get(this.selected) : undefined;
+  }
+
+  private updatePreview(): void {
+    const on = this.visible && !!this.item() && !this.message;
+    this.previewBar.hidden = !on;
+    this.onPreview?.(on);
+  }
+
+  private setAnchor(a: Vec3): void {
+    const item = this.item();
+    if (!item) return;
+    const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.round(v)));
+    const anchor = { x: clamp(a.x, item.sx), y: clamp(a.y, item.sy), z: clamp(a.z, item.sz) };
+    this.preview.setAnchor(anchor);
+    void this.library.update(item.id, { anchor });
+  }
+
+  private bind(): void {
+    this.el.addEventListener('click', async (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-id], [data-act]');
+      if (!t) return;
+      if (t.dataset.id) { void this.select(t.dataset.id === this.selected ? null : t.dataset.id); return; }
+      const item = this.item();
+      if (!item) return;
+      switch (t.dataset.act) {
+        case 'anchor-bottom': this.setAnchor(defaultAnchor(item.sx, item.sz)); break;
+        case 'anchor-corner': this.setAnchor({ x: 0, y: 0, z: 0 }); break;
+        case 'anchor-center': this.setAnchor({ x: item.sx / 2 - 0.5, y: item.sy / 2 - 0.5, z: item.sz / 2 - 0.5 }); break;
+        case 'anchor-pick': this.picking = !this.picking; this.render(); break;
+        case 'frame': this.preview.frame(); break;
+        case 'place': this.onPlace?.(item.id); break;
+        case 'close': void this.select(null); break;
+        case 'delete':
+          if (confirm(`Delete "${item.name}" from the library? This can't be undone.`)) {
+            await this.library.remove(item.id);
+            void this.select(null);
+          }
+          break;
+      }
+    });
+    this.previewBar.addEventListener('click', (e) => {
+      const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+      if (act === 'close') void this.select(null);
+      if (act === 'frame') this.preview.frame();
+    });
+    this.el.addEventListener('input', (e) => {
+      const el = e.target as HTMLInputElement;
+      const item = this.item();
+      if (!item) return;
+      if (el.name === 'lib-name') {
+        const name = el.value.trim();
+        if (name) void this.library.update(item.id, { name });
+      } else if (el.name.startsWith('a-') && el.value !== '') {
+        this.setAnchor({ ...item.anchor, [el.name.slice(2)]: Number(el.value) });
+      }
+    });
+  }
+
+  private render(): void {
+    const items = this.library.items;
+    const item = this.item();
+    if (this.selected && !item) this.selected = null;
+
+    this.list.innerHTML = items.length
+      ? items.map((it) => `
+        <div class="lib-row${it.id === this.selected ? ' sel' : ''}" data-id="${it.id}">
+          ${it.thumb ? `<img src="${it.thumb}" alt="" />` : '<div class="no-thumb"></div>'}
+          <div class="info">
+            <div class="title">${esc(it.name)}</div>
+            <div class="sub">${it.sx}×${it.sy}×${it.sz} · ${it.count.toLocaleString()} blocks</div>
+            <div class="sub">${new Date(it.created).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+          </div>
+        </div>`).join('')
+      : `<div class="empty">Your library is empty.<br /><br />
+          To add a build: open the <b>Build</b> tab, select it, then press <b>Save to library</b> under "Selected blocks".<br /><br />
+          Saved builds stay in this browser and can be placed into any world.</div>`;
+
+    this.detail.hidden = !item;
+    if (item) this.renderDetail(item);
+
+    if (item) {
+      this.previewBar.innerHTML = `
+        <div><b>${esc(item.name)}</b> <span class="muted">${item.sx}×${item.sy}×${item.sz}</span></div>
+        <div class="muted">${this.picking ? '<span class="gold">Click a block to make it the anchor</span>' : 'Drag to orbit · right-drag to pan · scroll to zoom'}</div>
+        <div class="row"><button data-act="frame">Reset view</button><button data-act="close">← Back to world</button></div>`;
+    }
+  }
+
+  private renderDetail(item: LibraryMeta): void {
+    const focused = document.activeElement;
+    // Don't rebuild while the user is typing in this section (it would drop their cursor).
+    if (focused instanceof HTMLInputElement && this.detail.contains(focused)) {
+      for (const k of ['x', 'y', 'z'] as const) {
+        const input = this.detail.querySelector<HTMLInputElement>(`[name="a-${k}"]`);
+        if (input && input !== focused) input.value = String(item.anchor[k]);
+      }
+      return;
+    }
+    const src = item.source ? `Saved from ${esc(item.source.world)} at ${item.source.x}, ${item.source.y}, ${item.source.z}` : '';
+    const num = (k: 'x' | 'y' | 'z', n: number) =>
+      `<label class="num">${k.toUpperCase()}<input type="number" name="a-${k}" min="0" max="${n - 1}" value="${item.anchor[k]}" /></label>`;
+    this.detail.innerHTML = `
+      <section>
+        <input class="lib-name" name="lib-name" value="${esc(item.name)}" title="Rename" />
+        <div class="muted sub">${item.sx}×${item.sy}×${item.sz} blocks (W×H×D) · ${item.count.toLocaleString()} blocks</div>
+        ${src ? `<div class="muted sub">${src}</div>` : ''}
+        ${this.message ? `<div class="note">${esc(this.message)}</div>` : ''}
+        <h4>Anchor</h4>
+        <div class="muted hint">The gold block is the anchor. When you place this item, the anchor goes on the block you click,
+          and the rest is laid out along the axes shown (+X east, +Z south, +Y up).</div>
+        <div class="grid3">
+          <span class="lbl">Anchor</span>${num('x', item.sx)}${num('y', item.sy)}${num('z', item.sz)}
+        </div>
+        <div class="row">
+          <button data-act="anchor-bottom" title="Middle of the bottom layer">Bottom middle</button>
+          <button data-act="anchor-corner" title="North-west corner of the bottom layer">Bottom corner</button>
+          <button data-act="anchor-center">Center</button>
+        </div>
+        <div class="row">
+          <button data-act="anchor-pick" class="${this.picking ? 'on-toggle' : ''}">${this.picking ? 'Click a block in the preview…' : 'Pick anchor in preview'}</button>
+        </div>
+        <div class="row">
+          <button data-act="place" class="primary">Place in world</button>
+          <button data-act="close">Close</button>
+          <span class="spacer"></span>
+          <button data-act="delete" class="danger">Delete</button>
+        </div>
+      </section>`;
+  }
+}

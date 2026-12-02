@@ -3,9 +3,10 @@
 import { designerStatus, requestDesign } from '../build/ai';
 import { DESIGN_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
 import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, fillBlock, fillLand, guessLand } from '../build/fill';
-import { Clip, Editor, Transform, transformClip, transformShapes } from '../build/editor';
+import { Clip, Editor, Transform, transformClip, transformPoint, transformShapes } from '../build/editor';
 import { clipGeometry, selectionGeometry } from '../build/ghost';
 import { SHAPE_LABELS, Selection, Shape, ShapeKind, ShapeOp, selectionFromShapes, selectionPositions } from '../build/shapes';
+import { cropClip, defaultAnchor, type Library, type Vec3 } from '../library/library';
 import type { CameraState, Viewer } from '../render/viewer';
 import type { WorkerPool } from '../worker/pool';
 import { displayName } from '../world/blocks';
@@ -25,7 +26,14 @@ interface Deps {
   save: () => void;
   /** Block names seen in the world, for the fill block suggestions. */
   blockNames: () => string[];
+  library: Library;
+  worldName: () => string;
+  /** Called after a selection is saved to the library. */
+  onSavedToLibrary?: (id: string) => void;
 }
+
+/** Largest selection (in blocks) that can be saved to the library. */
+const MAX_LIBRARY_BLOCKS = 2_000_000;
 
 const PRESETS: Record<string, string> = {
   house: 'A cozy two-room wooden house with a stone foundation, a pitched roof, windows on every side, a porch, and a furnished interior.',
@@ -51,7 +59,10 @@ export class BuildPanel {
   private selTimer = 0;
   private lastPick: BlockPick | null = null;
 
-  private paste = { turns: 0, flipX: false, flipZ: false, skipAir: true, origin: null as { x: number; y: number; z: number } | null };
+  /** Placing the clipboard or a library item: `point` is where its anchor block goes. */
+  private paste = { src: 'clipboard', turns: 0, flipX: false, flipZ: false, skipAir: true, point: null as Vec3 | null };
+  private libClip: { id: string; clip: Clip } | null = null;
+  private srcOptions = '';
   private fillKind: FillKind = 'block';
   private ai = { busy: false, abort: null as AbortController | null, lastLabel: '' };
   private message = '';
@@ -62,6 +73,11 @@ export class BuildPanel {
     this.el.innerHTML = this.template();
     this.bind();
     deps.editor.onChange = () => this.refresh();
+    deps.library.subscribe(() => {
+      if (this.paste.src !== 'clipboard' && !deps.library.get(this.paste.src)) this.setSource('clipboard');
+      this.updateGhost();
+      this.refresh();
+    });
     this.refresh();
     this.checkDesigner();
   }
@@ -78,20 +94,28 @@ export class BuildPanel {
       if (!this.shapes.length) this.addShape('box');
       else this.placeShape(this.activeShape()!, p);
     } else if (this.mode === 'paste') {
-      const clip = this.pasteClip();
-      if (!clip) return;
-      const bx = p.x + p.face[0], by = p.y + p.face[1], bz = p.z + p.face[2];
-      this.paste.origin = { x: bx - Math.floor(clip.sx / 2), y: by, z: bz - Math.floor(clip.sz / 2) };
+      // The anchor goes in the empty block next to the clicked face (on top of it, usually).
+      this.paste.point = { x: p.x + p.face[0], y: p.y + p.face[1], z: p.z + p.face[2] };
+      this.message = '';
       this.updateGhost();
     }
     this.refresh();
+  }
+
+  /** Switches to placing a library item (from the Library tab). */
+  startPlacing(id: string): void {
+    this.setSource(id);
+    this.setMode('paste');
+    this.message = this.paste.point ? '' : 'Click a block in the world: the item\'s anchor goes on it.';
+    this.refresh();
+    this.el.querySelector('.place-section')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Clears selection and previews (world or dimension changed). */
   reset(): void {
     this.shapes = [];
     this.selection = null;
-    this.paste.origin = null;
+    this.paste.point = null;
     this.ai.abort?.abort();
     this.message = '';
     this.deps.viewer.setSelectionGeometry(null);
@@ -106,6 +130,7 @@ export class BuildPanel {
     if (!on) {
       this.deps.viewer.setSelectionGeometry(null);
       this.deps.viewer.setGhostGeometry(null);
+      this.deps.viewer.setSelected(null);
     } else {
       this.updateSelectionMesh();
       this.updateGhost();
@@ -165,16 +190,45 @@ export class BuildPanel {
 
   // ---- paste preview ----------------------------------------------------------
 
-  private pasteClip(): Clip | null {
-    const clip = this.deps.editor.clipboard;
-    return clip ? transformClip(clip, this.paste.turns, this.paste.flipX, this.paste.flipZ) : null;
+  /** What would be placed, untransformed, with its anchor (null while a library item loads). */
+  private source(): { clip: Clip; anchor: Vec3; name: string; count: number } | null {
+    if (this.paste.src === 'clipboard') {
+      const clip = this.deps.editor.clipboard;
+      return clip ? { clip, anchor: defaultAnchor(clip.sx, clip.sz), name: 'Clipboard', count: clip.blocks.idx.length } : null;
+    }
+    const item = this.deps.library.get(this.paste.src);
+    if (!item || this.libClip?.id !== item.id) return null;
+    return { clip: this.libClip.clip, anchor: item.anchor, name: item.name, count: item.count };
+  }
+
+  /** The rotated/flipped clip and the corner it goes at, once a point is chosen. */
+  private placement(): { clip: Clip; x: number; y: number; z: number } | null {
+    const src = this.source(), pt = this.paste.point;
+    if (!src || !pt) return null;
+    const { turns, flipX, flipZ } = this.paste;
+    const clip = transformClip(src.clip, turns, flipX, flipZ);
+    const a = transformPoint(src.anchor, src.clip.sx, src.clip.sz, turns, flipX, flipZ);
+    return { clip, x: pt.x - a.x, y: pt.y - a.y, z: pt.z - a.z };
+  }
+
+  private setSource(src: string): void {
+    this.paste.src = src;
+    this.updateGhost();
+    if (src !== 'clipboard' && this.libClip?.id !== src) {
+      this.deps.library.clip(src).then((clip) => {
+        this.libClip = { id: src, clip };
+        this.updateGhost();
+        this.refresh();
+      }, (err) => { this.message = (err as Error).message; this.refresh(); });
+    }
   }
 
   private updateGhost(): void {
     if (!this.active) return;
-    const clip = this.pasteClip();
-    const o = this.paste.origin;
-    this.deps.viewer.setGhostGeometry(clip && o && this.mode === 'paste' ? clipGeometry(clip, o.x, o.y, o.z, this.paste.skipAir) : null);
+    const on = this.mode === 'paste';
+    const pl = on ? this.placement() : null;
+    this.deps.viewer.setGhostGeometry(pl ? clipGeometry(pl.clip, pl.x, pl.y, pl.z, this.paste.skipAir) : null);
+    this.deps.viewer.setSelected(on ? this.paste.point : null); // gold box = anchor point
   }
 
   private setMode(m: ClickMode): void {
@@ -233,21 +287,33 @@ export class BuildPanel {
           if (moved) { this.shapes = transformShapes(this.shapes, sel, t); this.selectionChanged(); }
         });
         break;
+      case 'save-lib':
+        if (sel) await this.run('Saving to library', async () => {
+          if (sel.count > MAX_LIBRARY_BLOCKS) throw new Error(`That selection is too big for the library (${sel.count.toLocaleString()} blocks; the limit is ${MAX_LIBRARY_BLOCKS.toLocaleString()}).`);
+          const { clip, offset, count } = cropClip(await editor.readClip(dim, sel));
+          const nameInput = this.input('lib-name');
+          const item = await this.deps.library.add(nameInput.value, clip, count, {
+            world: this.deps.worldName(), dim, x: sel.x + offset.x, y: sel.y + offset.y, z: sel.z + offset.z,
+          });
+          nameInput.value = '';
+          this.message = `Saved "${item.name}" (${count.toLocaleString()} blocks) to the library.`;
+          this.deps.onSavedToLibrary?.(item.id);
+        });
+        break;
       case 'paste-start':
-        if (!editor.clipboard) break;
         this.setMode('paste');
-        if (!this.paste.origin && sel) this.paste.origin = { x: sel.x, y: sel.y, z: sel.z };
+        if (!this.paste.point && sel) this.paste.point = { x: sel.x + Math.floor(sel.sx / 2), y: sel.y, z: sel.z + Math.floor(sel.sz / 2) };
         this.updateGhost();
         break;
       case 'paste-place': {
-        const clip = this.pasteClip(), o = this.paste.origin;
-        if (clip && o) await this.run('Pasting', async () => {
-          await editor.paste(dim, clip, o.x, o.y, o.z, this.paste.skipAir);
+        const pl = this.placement(), src = this.source();
+        if (pl && src) await this.run('Placing', async () => {
+          await editor.paste(dim, pl.clip, pl.x, pl.y, pl.z, this.paste.skipAir, src.name === 'Clipboard' ? 'Paste' : `Place ${src.name}`);
         });
         break;
       }
       case 'paste-cancel':
-        this.paste.origin = null;
+        this.paste.point = null;
         this.setMode('shape');
         break;
       case 'preset-house': case 'preset-tower': case 'preset-cave': case 'preset-garden':
@@ -401,7 +467,7 @@ export class BuildPanel {
         <span>Click in the world to</span>
         <div class="seg" data-group="mode">
           <button data-mode="shape">Select</button>
-          <button data-mode="paste">Paste</button>
+          <button data-mode="paste">Place</button>
         </div>
       </div>
       <div class="build-msg" hidden></div>
@@ -430,6 +496,10 @@ export class BuildPanel {
           <button data-act="remove" class="danger">Remove blocks</button>
           <button data-act="copy">Copy</button>
           <button data-act="clear-sel">Clear selection</button>
+        </div>
+        <div class="row">
+          <input name="lib-name" class="lib-name-input" placeholder="Name, e.g. Oak cottage" autocomplete="off" />
+          <button data-act="save-lib" title="Save the selected blocks as a library item">Save to library</button>
         </div>
         <h4>Move, rotate, flip</h4>
         <div class="grid3">
@@ -482,8 +552,9 @@ export class BuildPanel {
           </div>
         </div>
       </section>
-      <section>
-        <h3>Paste</h3>
+      <section class="place-section">
+        <h3>Place (paste or library)</h3>
+        <label class="line">Place <select name="p-src"></select></label>
         <div class="paste-info muted"></div>
         <div class="row">
           <label class="line">Rotate <select name="p-rot"><option value="0">0°</option><option value="90">90° ↻</option><option value="180">180°</option><option value="270">90° ↺</option></select></label>
@@ -491,9 +562,9 @@ export class BuildPanel {
           <label class="line"><input type="checkbox" name="p-fz" /> Flip N–S</label>
         </div>
         <label class="line"><input type="checkbox" name="p-air" checked /> Skip air (keep what's already there)</label>
-        <div class="paste-pos grid3">${xyz('p-', 'Corner')}</div>
+        <div class="paste-pos grid3">${xyz('p-', 'Anchor at')}</div>
         <div class="row">
-          <button data-act="paste-start">Choose where…</button>
+          <button data-act="paste-start">Choose point…</button>
           <button data-act="paste-place" class="primary">Place</button>
           <button data-act="paste-cancel">Cancel</button>
         </div>
@@ -555,13 +626,14 @@ export class BuildPanel {
         this.selectionChanged();
       } else if (name === 'anchor') this.anchor = el.value as Anchor;
       else if (name.startsWith('p-')) {
-        if (name === 'p-rot') this.paste.turns = Number(el.value) / 90;
+        if (name === 'p-src') this.setSource(el.value);
+        else if (name === 'p-rot') this.paste.turns = Number(el.value) / 90;
         else if (name === 'p-fx') this.paste.flipX = el.checked;
         else if (name === 'p-fz') this.paste.flipZ = el.checked;
         else if (name === 'p-air') this.paste.skipAir = el.checked;
         else if (el.value !== '') {
-          this.paste.origin ??= { x: 0, y: 0, z: 0 };
-          this.paste.origin[name.slice(2) as 'x' | 'y' | 'z'] = Math.round(Number(el.value));
+          this.paste.point ??= { x: 0, y: 0, z: 0 };
+          this.paste.point[name.slice(2) as 'x' | 'y' | 'z'] = Math.round(Number(el.value));
         }
         this.updateGhost();
         this.refresh();
@@ -606,18 +678,28 @@ export class BuildPanel {
     q('.sel-summary').textContent = sel
       ? `${sel.count.toLocaleString()} blocks selected · box ${sel.sx}×${sel.sy}×${sel.sz} at ${sel.x}, ${sel.y}, ${sel.z}`
       : 'Nothing selected.';
-    for (const a of ['remove', 'copy', 'transform']) q<HTMLButtonElement>(`[data-act="${a}"]`).disabled = !sel || editor.busy;
+    for (const a of ['remove', 'copy', 'transform', 'save-lib']) q<HTMLButtonElement>(`[data-act="${a}"]`).disabled = !sel || editor.busy;
 
-    // Paste.
-    const clip = this.pasteClip();
-    q('.paste-info').textContent = clip
-      ? `Clipboard: ${clip.blocks.idx.length.toLocaleString()} blocks, ${clip.sx}×${clip.sy}×${clip.sz}. ${this.mode === 'paste' ? 'Click where the clipboard should go.' : ''}`
-      : 'Copy a selection first.';
-    const o = this.paste.origin;
-    q('.paste-pos').hidden = !(clip && o && this.mode === 'paste');
-    if (o) { this.setValue('p-x', o.x); this.setValue('p-y', o.y); this.setValue('p-z', o.z); }
-    q<HTMLButtonElement>('[data-act="paste-start"]').disabled = !clip;
-    q<HTMLButtonElement>('[data-act="paste-place"]').disabled = !(clip && o && this.mode === 'paste') || editor.busy;
+    // Place: clipboard or a library item.
+    const lib = this.deps.library.items;
+    const clipN = editor.clipboard?.blocks.idx.length;
+    const options = `<option value="clipboard">Clipboard${clipN ? ` (${clipN.toLocaleString()} blocks)` : ' (empty)'}</option>`
+      + (lib.length ? `<optgroup label="Library">${lib.map((it) => `<option value="${it.id}">${esc(it.name)} · ${it.sx}×${it.sy}×${it.sz}</option>`).join('')}</optgroup>` : '');
+    const srcSel = this.el.querySelector<HTMLSelectElement>('[name="p-src"]')!;
+    if (options !== this.srcOptions) { srcSel.innerHTML = options; this.srcOptions = options; }
+    if (srcSel.value !== this.paste.src) srcSel.value = this.paste.src;
+    const src = this.source(), pt = this.paste.point, placing = this.mode === 'paste';
+    const what = this.paste.src === 'clipboard' ? 'Clipboard' : 'Item';
+    q('.paste-info').textContent = src
+      ? `${what}: ${src.count.toLocaleString()} blocks, ${src.clip.sx}×${src.clip.sy}×${src.clip.sz}. `
+        + (!placing ? 'Press "Choose point…" or switch to Place mode.'
+          : pt ? 'The gold block is the anchor point. Click elsewhere to move it.'
+          : 'Click a block in the world: the anchor goes on it.')
+      : this.paste.src === 'clipboard' ? 'Copy a selection first, or choose a library item.' : 'Loading the library item…';
+    q('.paste-pos').hidden = !(placing && pt);
+    if (pt) { this.setValue('p-x', pt.x); this.setValue('p-y', pt.y); this.setValue('p-z', pt.z); }
+    q<HTMLButtonElement>('[data-act="paste-start"]').disabled = placing;
+    q<HTMLButtonElement>('[data-act="paste-place"]').disabled = !(src && pt && placing) || editor.busy;
     q<HTMLButtonElement>('[data-act="paste-cancel"]').hidden = this.mode !== 'paste';
 
     // Fill.

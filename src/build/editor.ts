@@ -229,6 +229,19 @@ export function transformClip(clip: Clip, turns: number, flipX: boolean, flipZ: 
   return { sx, sy: clip.sy, sz, positions: out, blocks: { palette, idx: clip.blocks.idx } };
 }
 
+/** Where one block of a clip ends up after transformClip with the same arguments. */
+export function transformPoint(p: { x: number; y: number; z: number }, sx: number, sz: number, turns: number, flipX: boolean, flipZ: boolean): { x: number; y: number; z: number } {
+  turns = ((turns % 4) + 4) % 4;
+  let x = p.x, z = p.z, d = sz, w = sx;
+  if (flipX) x = sx - 1 - x;
+  if (flipZ) z = sz - 1 - z;
+  for (let k = 0; k < turns; k++) {
+    [x, z] = [d - 1 - z, x];
+    [w, d] = [d, w];
+  }
+  return { x, y: p.y, z };
+}
+
 /** Applies the same rotate/mirror (around the selection's box) to the shapes that made it. */
 export function transformShapes(shapes: Shape[], sel: Selection, t: Transform): Shape[] {
   const turns = ((t.turns % 4) + 4) % 4;

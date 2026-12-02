@@ -50,7 +50,7 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
 ## Build mode
 
 Open the **Build** tab. The switch at the top decides what a click in the 3D view does:
-**Select** or **Paste**.
+**Select** or **Place**.
 
 **Selecting.** Pick a shape (Rectangle, Sphere, Cone, Pyramid, Cylinder) and click a block
 to place it. Set its corner and X/Y/Z size in the panel. Add more shapes with **Add**,
@@ -64,8 +64,10 @@ sits on top of it ("floor"), or digs down from it ("top").
 - **Move, rotate, flip:** shift the blocks by X/Y/Z, rotate 90/180/270° around the
   selection's center, and/or mirror them. Stairs, doors, logs and other oriented blocks are
   turned to match.
-- **Paste:** choose rotation/flip, click where it should go (a colored preview shows the
-  result), adjust the corner if needed, then **Place**.
+- **Save to library:** keep the selected blocks as a library item (see below).
+- **Place (paste or library):** choose the clipboard or a library item, and rotation/flip.
+  In **Place** mode, click a block: the item's anchor goes on it (the gold box), with a
+  colored preview of the result. Adjust the anchor point if needed, then **Place**.
 - **Fill**, in one of three ways:
   - **Block:** fill with any block (e.g. `stone`, `oak_planks`, `glass`). It can replace
     everything, only empty space, or only solid blocks.
@@ -80,6 +82,25 @@ sits on top of it ("floor"), or digs down from it ("top").
     **Try another design** swaps in a new one.
 
 Everything can be undone (Ctrl+Z / Ctrl+Shift+Z).
+
+## Library
+
+Save builds once and place them in any world.
+
+1. **Save:** in the Build tab, select the build, type a name under "Selected blocks" and press
+   **Save to library**. Empty (air) layers around it are trimmed.
+2. **Preview:** open the **Library** tab and click an item. The 3D view switches to the item on
+   its own: drag to orbit, right-drag to pan, scroll to zoom. **← Back to world** returns.
+3. **Anchor:** the gold block is the anchor. When placing, the anchor goes on the block you
+   click, and the rest is laid out along the axes shown (+X east, +Y up, +Z south). The grid
+   is the ground the anchor sits on. It starts at the middle of the bottom layer; change it
+   with the X/Y/Z fields, the presets, or **Pick anchor in preview** and click a block. For
+   example, set Y to 1 to sink a one-block foundation into the ground.
+4. **Place:** press **Place in world** (or pick the item in the Build tab's Place list), click a
+   block in the world, rotate/flip if you like, then **Place**.
+
+Library items are stored in this browser (IndexedDB), separately from any world. They're
+lost if you clear this site's data, and they don't carry over to another browser.
 
 ### Opus 5.5 setup
 
@@ -135,8 +156,10 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/world/landmarks.ts` | Landmark categories |
 | `src/worker/world.worker.ts` | Background scanning (map, landmarks) and chunk meshing |
 | `src/render/viewer.ts` | three.js scene, camera, chunk streaming |
-| `src/ui/*` | Places, Blocks and Map panels |
+| `src/ui/*` | Places, Blocks, Build, Library and Map panels |
 | `src/nav.ts` | Directions and Nether conversion |
 | `src/build/*` | Selection shapes, edit history/clipboard, Opus design format, saving |
+| `src/library/library.ts` | Library storage (IndexedDB), cropping, anchors |
+| `src/render/preview.ts` | Library item preview (orbit view, anchor, axes) and thumbnails |
 | `src/world/chunkWrite.ts` | Writing edited blocks back into chunk NBT |
 | `server/designer.ts` | Dev-server endpoint that calls Claude Opus 5.5 |
