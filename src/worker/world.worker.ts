@@ -2,9 +2,9 @@
 // Reads region files, scans them for the map/landmarks, and builds chunk meshes.
 
 import { BlockRegistry } from '../world/blocks';
-import { Chunk, blockAt, decodeChunk } from '../world/chunk';
+import { Chunk, blockAt, decodeChunk, propsAt } from '../world/chunk';
 import { RegionFile } from '../world/region';
-import { ChunkMesh, Dimension, MeshBuffers, RegionScan } from '../world/types';
+import { BlockPick, ChunkMesh, Dimension, MeshBuffers, RegionScan } from '../world/types';
 
 type Files = Record<Dimension, Record<string, Blob>>;
 
@@ -12,7 +12,8 @@ export type WorkerRequest =
   | { type: 'init'; files: Files }
   | { type: 'scan'; dim: Dimension; rx: number; rz: number }
   | { type: 'mesh'; dim: Dimension; cx: number; cz: number }
-  | { type: 'view'; hidden: string[]; cutY: number | null };
+  | { type: 'view'; hidden: string[]; cutY: number | null }
+  | { type: 'pick'; dim: Dimension; origin: [number, number, number]; dir: [number, number, number]; max: number };
 
 const reg = new BlockRegistry();
 let files: Files = { overworld: {}, nether: {}, end: {} };
@@ -307,6 +308,42 @@ async function mesh(dim: Dimension, cx: number, cz: number): Promise<ChunkMesh> 
   return result;
 }
 
+// ---- picking ------------------------------------------------------------------
+
+/**
+ * Steps through voxels along a ray (Amanatides & Woo) and returns the first
+ * block you can actually see: not air, not hidden, not above the cut, and
+ * entered from a non-solid voxel (so starting inside rock doesn't count).
+ */
+async function pick(dim: Dimension, o: [number, number, number], d: [number, number, number], max: number): Promise<BlockPick | null> {
+  let x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
+  const sx = Math.sign(d[0]), sy = Math.sign(d[1]), sz = Math.sign(d[2]);
+  const ax = Math.abs(d[0]), ay = Math.abs(d[1]), az = Math.abs(d[2]);
+  const next = (p: number, v: number, s: number, a: number) =>
+    a === 0 ? Infinity : (s > 0 ? v + 1 - p : p - v) / a;
+  let tx = next(o[0], x, sx, ax), ty = next(o[1], y, sy, ay), tz = next(o[2], z, sz, az);
+  const dx = ax ? 1 / ax : Infinity, dy = ay ? 1 / ay : Infinity, dz = az ? 1 / az : Infinity;
+  let face: [number, number, number] = [0, 0, 0];
+  let t = 0;
+  let prevOpen = false;
+  let chunk: Chunk | null = null, ccx = NaN, ccz = NaN;
+
+  for (let steps = 0; t <= max && steps < 4096; steps++) {
+    const cx = x >> 4, cz = z >> 4;
+    if (cx !== ccx || cz !== ccz) { ccx = cx; ccz = cz; chunk = await getChunk(dim, cx, cz); }
+    const id = chunk && y <= cutY ? blockAt(chunk, x & 15, y, z & 15) : 0;
+    const visible = id !== 0 && reg.shape[id] !== SHAPE_NONE && !reg.hidden[id];
+    if (visible && prevOpen) {
+      return { name: reg.names[id], props: propsAt(chunk!, x & 15, y, z & 15), x, y, z, face, distance: t };
+    }
+    prevOpen = !visible || !reg.occludes[id];
+    if (tx < ty && tx < tz) { x += sx; t = tx; tx += dx; face = [-sx, 0, 0]; }
+    else if (ty < tz) { y += sy; t = ty; ty += dy; face = [0, -sy, 0]; }
+    else { z += sz; t = tz; tz += dz; face = [0, 0, -sz]; }
+  }
+  return null;
+}
+
 // ---- messaging --------------------------------------------------------------
 
 function transferables(m: MeshBuffers | null): Transferable[] {
@@ -336,6 +373,9 @@ self.onmessage = async (ev: MessageEvent<{ id: number; req: WorkerRequest }>) =>
         self.postMessage({ id, ok: true, result: r }, t);
         break;
       }
+      case 'pick':
+        self.postMessage({ id, ok: true, result: await pick(req.dim, req.origin, req.dir, req.max) });
+        break;
       case 'mesh': {
         const m = await mesh(req.dim, req.cx, req.cz);
         self.postMessage({ id, ok: true, result: m }, [...transferables(m.opaque), ...transferables(m.water)]);

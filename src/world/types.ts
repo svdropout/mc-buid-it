@@ -86,3 +86,13 @@ export interface ChunkMesh {
   /** Visible-or-hidden block counts in this chunk, by block name. */
   counts: Record<string, number>;
 }
+
+/** The block under the cursor, found by casting a ray through the world. */
+export interface BlockPick {
+  name: string; // e.g. "minecraft:oak_log"
+  props: string; // block-state properties, e.g. "axis=y"
+  x: number; y: number; z: number;
+  /** Normal of the face that was hit. */
+  face: [number, number, number];
+  distance: number;
+}

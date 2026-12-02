@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { WorkerPool } from '../worker/pool';
-import type { ChunkMesh, Dimension, MeshBuffers } from '../world/types';
+import type { BlockPick, ChunkMesh, Dimension, MeshBuffers } from '../world/types';
 import { CATEGORY, Landmark } from '../world/landmarks';
 
 const SKY: Record<Dimension, number> = { overworld: 0x9cc4ff, nether: 0x3b1210, end: 0x17111f };
@@ -51,6 +51,20 @@ export class Viewer {
   landmarks: Landmark[] = [];
   visibleCats = new Set<string>();
 
+  // Block picking: what's under the cursor (or the crosshair when the mouse is captured).
+  private pointer = { x: 0, y: 0, inside: false };
+  private pickBusy = false;
+  private pickKey = '';
+  private lastPickAt = 0;
+  private raycaster = new THREE.Raycaster();
+  private hoverBox: THREE.LineSegments;
+  private selectBox: THREE.LineSegments;
+  hovered: BlockPick | null = null;
+  /** Called with the block under the cursor (null for none) and its screen position. */
+  onHover?: (p: BlockPick | null, sx: number, sy: number) => void;
+  /** Called when a block is clicked (without dragging). */
+  onBlockClick?: (p: BlockPick | null) => void;
+
   onCounts?: (totals: Record<string, number>) => void;
   onFrame?: (s: CameraState) => void;
   onProgress?: (loaded: number, wanted: number) => void;
@@ -73,6 +87,26 @@ export class Viewer {
     );
     this.beacon.visible = false;
     this.scene.add(this.beacon);
+
+    const box = (color: number, opacity: number) => {
+      const b = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.02, 1.02)),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false }),
+      );
+      b.renderOrder = 10;
+      b.visible = false;
+      // A faint fill makes the block stand out even when the outline is tiny.
+      const fill = new THREE.Mesh(
+        new THREE.BoxGeometry(1.02, 1.02, 1.02),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, depthTest: false, depthWrite: false }),
+      );
+      fill.renderOrder = 9;
+      b.add(fill);
+      this.scene.add(b);
+      return b;
+    };
+    this.hoverBox = box(0xffffff, 0.9);
+    this.selectBox = box(0xffe066, 1);
 
     this.labelLayer = document.createElement('div');
     this.labelLayer.className = 'labels';
@@ -115,6 +149,7 @@ export class Viewer {
   /** Call after hidden blocks or the cut height change: every loaded chunk gets rebuilt. */
   invalidateMeshes(): void {
     this.version++;
+    this.pickKey = ''; // what's under the cursor may have changed
     this.lastChunkUpdate = 0;
   }
 
@@ -137,6 +172,12 @@ export class Viewer {
     const dx = x - p.x, dy = y - p.y, dz = z - p.z;
     this.yaw = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
     this.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  }
+
+  /** Outline a block in gold (e.g. the one shown in the info card), or clear it. */
+  setSelected(p: { x: number; y: number; z: number } | null): void {
+    this.selectBox.visible = !!p;
+    if (p) this.selectBox.position.set(p.x + 0.5, p.y + 0.5, p.z + 0.5);
   }
 
   setTarget(l: Landmark | null): void {
@@ -170,6 +211,8 @@ export class Viewer {
     this.countsDirty = true;
     this.lastChunkUpdate = 0;
     this.updateBeacon();
+    this.setSelected(null);
+    this.setHovered(null);
   }
 
   private disposeGroup(g: THREE.Group): void {
@@ -187,15 +230,31 @@ export class Viewer {
   private bindInput(): void {
     const el = this.renderer.domElement;
     el.tabIndex = 0;
-    let dragging = false, lx = 0, ly = 0;
+    let dragging = false, lx = 0, ly = 0, downX = 0, downY = 0;
+    const track = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      this.pointer.x = e.clientX - r.left;
+      this.pointer.y = e.clientY - r.top;
+      this.pointer.inside = true;
+    };
     el.addEventListener('pointerdown', (e) => {
-      dragging = true; lx = e.clientX; ly = e.clientY;
+      track(e);
+      dragging = true; lx = downX = e.clientX; ly = downY = e.clientY;
       el.setPointerCapture(e.pointerId);
       el.focus();
     });
-    el.addEventListener('pointerup', () => { dragging = false; });
+    el.addEventListener('pointerup', (e) => {
+      dragging = false;
+      track(e);
+      if (e.button === 0 && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) this.click();
+    });
+    el.addEventListener('pointerleave', () => {
+      this.pointer.inside = false;
+      if (document.pointerLockElement !== el) this.setHovered(null);
+    });
     el.addEventListener('pointermove', (e) => {
       const locked = document.pointerLockElement === el;
+      track(e);
       if (!dragging && !locked) return;
       const dx = locked ? e.movementX : e.clientX - lx;
       const dy = locked ? e.movementY : e.clientY - ly;
@@ -238,6 +297,7 @@ export class Viewer {
       for (const l of this.loaded.values()) for (const [k, v] of Object.entries(l.counts)) totals[k] = (totals[k] ?? 0) + v;
       this.onCounts?.(totals);
     }
+    this.maybePick(t);
     this.renderer.render(this.scene, this.camera);
     this.updateLabels();
     this.onFrame?.(this.state());
@@ -343,6 +403,55 @@ export class Viewer {
     this.chunkRoot.add(group);
     this.loaded.set(key, { group, counts: m.counts, version });
     this.countsDirty = true;
+  }
+
+  /** Screen point to pick at: the cursor, or the center when the mouse is captured. */
+  private pickPoint(): [number, number] | null {
+    if (document.pointerLockElement === this.renderer.domElement) {
+      return [this.container.clientWidth / 2, this.container.clientHeight / 2];
+    }
+    return this.pointer.inside ? [this.pointer.x, this.pointer.y] : null;
+  }
+
+  private async pickAt(sx: number, sy: number): Promise<BlockPick | null> {
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    this.raycaster.setFromCamera(new THREE.Vector2((sx / w) * 2 - 1, -(sy / h) * 2 + 1), this.camera);
+    const { origin: o, direction: d } = this.raycaster.ray;
+    return this.pool.pick(this.dim, [o.x, o.y, o.z], [d.x, d.y, d.z], this.renderDistance * 16 + 32);
+  }
+
+  /** Re-pick when the camera or cursor has moved, at most every 50 ms, one at a time. */
+  private maybePick(t: number): void {
+    const pt = this.pickPoint();
+    if (!pt) return;
+    const p = this.camera.position;
+    const key = [p.x, p.y, p.z, this.yaw, this.pitch, pt[0], pt[1]].map((n) => n.toFixed(2)).join(',');
+    if (key === this.pickKey || this.pickBusy || t - this.lastPickAt < 50) return;
+    this.pickKey = key;
+    this.pickBusy = true;
+    this.lastPickAt = t;
+    const gen = this.generation;
+    this.pickAt(pt[0], pt[1]).then(
+      (r) => {
+        this.pickBusy = false;
+        if (gen === this.generation && this.pickPoint()) this.setHovered(r, pt[0], pt[1]);
+      },
+      () => { this.pickBusy = false; },
+    );
+  }
+
+  private setHovered(r: BlockPick | null, sx = 0, sy = 0): void {
+    this.hovered = r;
+    this.hoverBox.visible = !!r;
+    if (r) this.hoverBox.position.set(r.x + 0.5, r.y + 0.5, r.z + 0.5);
+    this.onHover?.(r, sx, sy);
+  }
+
+  private async click(): Promise<void> {
+    const pt = this.pickPoint();
+    if (!pt) return;
+    const r = await this.pickAt(pt[0], pt[1]);
+    this.onBlockClick?.(r);
   }
 
   private updateLabels(): void {

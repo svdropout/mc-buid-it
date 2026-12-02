@@ -5,9 +5,10 @@ import { BlockPanel } from './ui/blockPanel';
 import { Minimap } from './ui/minimap';
 import { PlacesPanel } from './ui/placesPanel';
 import { WorkerPool } from './worker/pool';
+import { blockInfo, displayName } from './world/blocks';
 import { Landmark, landmarksFromScan, landmarksFromWorld } from './world/landmarks';
 import { WorldFiles, fromDrop, fromFileList, fromUrl, fromZip, readWorldInfo, regionBlobs } from './world/source';
-import { DIMENSIONS, DIM_LABEL, Dimension, WorldInfo } from './world/types';
+import { BlockPick, DIMENSIONS, DIM_LABEL, Dimension, WorldInfo } from './world/types';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -53,6 +54,7 @@ function setDimension(dim: Dimension, convertPosition = true): void {
     else viewer.setPosition(p.x * f, dim === 'nether' ? 70 : Math.max(p.y, 64), p.z * f);
   }
   viewer.setDimension(dim);
+  showCard(null);
   viewer.addAvailable(available[dim]);
   minimap.dim = dim;
   dimSelect.value = dim;
@@ -257,6 +259,83 @@ viewer.onFrame = (s) => {
     <div>Facing <b>${f}</b> · chunk ${Math.floor(s.x / 16)}, ${Math.floor(s.z / 16)}</div>
     <div class="muted">Speed ${Math.round(viewer.speed)} blocks/s</div>`;
 };
+
+// ---- block under the cursor ---------------------------------------------------
+
+const tip = document.createElement('div');
+tip.className = 'block-tip';
+tip.hidden = true;
+const card = document.createElement('div');
+card.className = 'block-card';
+card.hidden = true;
+const crosshair = document.createElement('div');
+crosshair.className = 'crosshair';
+crosshair.hidden = true;
+view.append(tip, card, crosshair);
+
+function swatch(name: string): string {
+  const [r, g, b] = blockInfo(name).color;
+  return `<span class="swatch" style="background:rgb(${r},${g},${b})"></span>`;
+}
+
+viewer.onHover = (p, sx, sy) => {
+  if (!p) { tip.hidden = true; return; }
+  tip.hidden = false;
+  tip.innerHTML = `${swatch(p.name)}<b>${escapeHtml(displayName(p.name))}</b><span class="muted">${p.x}, ${p.y}, ${p.z}</span>`;
+  // Keep the tooltip inside the view.
+  const x = Math.min(sx + 16, view.clientWidth - tip.offsetWidth - 8);
+  const y = Math.min(sy + 18, view.clientHeight - tip.offsetHeight - 8);
+  tip.style.transform = `translate(${x}px, ${y}px)`;
+};
+
+let shown: BlockPick | null = null;
+function showCard(p: BlockPick | null): void {
+  shown = p;
+  viewer.setSelected(p);
+  if (!p) { card.hidden = true; return; }
+  const count = blocks.count(p.name);
+  const props = p.props
+    ? `<div class="props">${p.props.split(', ').map((kv) => `<code>${escapeHtml(kv)}</code>`).join('')}</div>`
+    : '';
+  card.hidden = false;
+  card.innerHTML = `
+    <button class="close" data-act="close" title="Close">×</button>
+    <div class="card-head">${swatch(p.name)}<b>${escapeHtml(displayName(p.name))}</b></div>
+    <div class="muted id">${escapeHtml(p.name)}</div>
+    ${props}
+    <dl>
+      <dt>Position</dt><dd>X ${p.x} · Y ${p.y} · Z ${p.z}</dd>
+      <dt>Distance</dt><dd>${Math.round(p.distance)} blocks</dd>
+      <dt>Nearby</dt><dd>${count ? count.toLocaleString() + ' in the loaded area' : '—'}</dd>
+    </dl>
+    <div class="card-actions">
+      <button data-act="hide">Hide this block</button>
+      <button data-act="solo">Show only this</button>
+      <button data-act="copy">Copy coordinates</button>
+    </div>`;
+}
+
+viewer.onBlockClick = (p) => showCard(p);
+card.addEventListener('click', async (e) => {
+  const act = (e.target as HTMLElement).dataset.act;
+  if (!act || !shown) return;
+  if (act === 'close') showCard(null);
+  if (act === 'hide') { blocks.hide(shown.name); showCard(null); }
+  if (act === 'solo') blocks.solo(shown.name);
+  if (act === 'copy') {
+    const btn = e.target as HTMLButtonElement;
+    try {
+      await navigator.clipboard.writeText(`${shown.x} ${shown.y} ${shown.z}`);
+      btn.textContent = 'Copied';
+    } catch {
+      btn.textContent = `${shown.x} ${shown.y} ${shown.z}`;
+    }
+  }
+});
+window.addEventListener('keydown', (e) => { if (e.code === 'Escape') showCard(null); });
+document.addEventListener('pointerlockchange', () => {
+  crosshair.hidden = document.pointerLockElement !== viewer.renderer.domElement;
+});
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

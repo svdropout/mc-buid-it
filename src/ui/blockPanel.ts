@@ -67,6 +67,23 @@ export class BlockPanel {
     this.queueRender();
   }
 
+  /** How many of this block are in the loaded area. */
+  count(name: string): number {
+    return this.counts[name] ?? 0;
+  }
+
+  hide(name: string): void {
+    this.hidden.add(name);
+    this.changed();
+  }
+
+  /** Hide every block type except this one. */
+  solo(name: string): void {
+    this.names.add(name);
+    this.hidden = new Set([...this.names].filter((n) => n !== name));
+    this.changed();
+  }
+
   reset(): void {
     this.names.clear();
     this.counts = {};

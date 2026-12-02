@@ -1,7 +1,7 @@
 // Main-thread side of the world workers. Requests for the same region always
 // go to the same worker so its region/chunk caches stay warm.
 
-import type { ChunkMesh, Dimension, RegionScan } from '../world/types';
+import type { BlockPick, ChunkMesh, Dimension, RegionScan } from '../world/types';
 import type { WorkerRequest } from './world.worker';
 
 interface Pending { resolve: (v: unknown) => void; reject: (e: Error) => void }
@@ -58,6 +58,12 @@ export class WorkerPool {
 
   scan(dim: Dimension, rx: number, rz: number): Promise<RegionScan> {
     return this.call(this.workerFor(rx, rz), { type: 'scan', dim, rx, rz });
+  }
+
+  /** First visible block along a ray, or null. */
+  pick(dim: Dimension, origin: [number, number, number], dir: [number, number, number], max: number): Promise<BlockPick | null> {
+    const w = this.workerFor(Math.floor(origin[0] / 512), Math.floor(origin[2] / 512));
+    return this.call(w, { type: 'pick', dim, origin, dir, max });
   }
 
   mesh(dim: Dimension, cx: number, cz: number): Promise<ChunkMesh> {

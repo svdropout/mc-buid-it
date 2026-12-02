@@ -9,6 +9,8 @@ export interface Section {
   pal: Uint16Array;
   /** 4096 palette indices (y*256 + z*16 + x), or null when the section is one block. */
   idx: Uint8Array | Uint16Array | null;
+  /** Block-state properties per palette entry (e.g. "axis=y"), when any exist. */
+  props?: string[];
 }
 
 export interface Chunk {
@@ -74,13 +76,20 @@ function decodeSection(sec: NbtCompound, reg: BlockRegistry): Section | null {
   const palette = nbt.list(states ? states.palette : sec.Palette);
   if (palette.length === 0) return null;
   const pal = new Uint16Array(palette.length);
+  let props: string[] | undefined;
   for (let i = 0; i < palette.length; i++) {
-    pal[i] = reg.id(nbt.str(nbt.obj(palette[i])?.Name, 'minecraft:air'));
+    const entry = nbt.obj(palette[i]);
+    pal[i] = reg.id(nbt.str(entry?.Name, 'minecraft:air'));
+    const p = nbt.obj(entry?.Properties);
+    if (p) {
+      props ??= new Array(palette.length).fill('');
+      props[i] = Object.entries(p).map(([k, v]) => `${k}=${String(v)}`).join(', ');
+    }
   }
   const data = states ? states.data : sec.BlockStates;
   const idx = palette.length > 1 && data instanceof NbtLongArray ? unpack(data, palette.length) : null;
   if (!idx && pal[0] === 0) return null; // all air
-  return { pal, idx };
+  return { pal, idx, props };
 }
 
 function bboxOf(v: unknown): [number, number, number, number, number, number] | undefined {
@@ -188,4 +197,12 @@ export function blockAt(c: Chunk, x: number, y: number, z: number): number {
   const s = c.sections[si];
   if (!s) return 0;
   return s.idx ? s.pal[s.idx[((y & 15) << 8) | (z << 4) | x]] : s.pal[0];
+}
+
+/** Block-state properties at chunk-local x/z and world y, or "" if none. */
+export function propsAt(c: Chunk, x: number, y: number, z: number): string {
+  const si = (y >> 4) - c.minSy;
+  const s = si >= 0 && si < c.sections.length ? c.sections[si] : null;
+  if (!s?.props) return '';
+  return s.props[s.idx ? s.idx[((y & 15) << 8) | (z << 4) | x] : 0] ?? '';
 }

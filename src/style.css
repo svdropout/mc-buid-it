@@ -134,3 +134,31 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .minimap-bar button.on { border-color: var(--accent); color: var(--accent-2); }
 .minimap canvas { flex: 1; width: 100%; min-height: 0; cursor: crosshair; }
 .minimap-coords { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #fffc; text-shadow: 0 1px 2px #000; pointer-events: none; font-variant-numeric: tabular-nums; }
+
+/* ---- block tooltip / info card ---- */
+.block-tip {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+  border-radius: 6px; background: #0d0f14e0; pointer-events: none; white-space: nowrap; font-size: 12px; z-index: 3;
+  font-variant-numeric: tabular-nums;
+}
+.block-tip b { text-transform: capitalize; }
+.block-tip .swatch, .block-card .swatch { flex: none; }
+.block-card {
+  position: absolute; right: 12px; top: 12px; width: 260px; padding: 12px; border-radius: 10px; z-index: 4;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 24px #0008;
+}
+.block-card .close { position: absolute; right: 6px; top: 4px; background: none; border: 0; font-size: 18px; color: var(--muted); cursor: pointer; }
+.block-card .close:hover { color: var(--text); }
+.card-head { display: flex; align-items: center; gap: 8px; font-size: 15px; text-transform: capitalize; padding-right: 20px; }
+.card-head .swatch { width: 18px; height: 18px; }
+.block-card .id { font-size: 11px; margin: 2px 0 6px 26px; }
+.props { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.props code { font-size: 11px; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+.block-card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.block-card dt { color: var(--muted); }
+.block-card dd { margin: 0; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.card-actions button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+.card-actions button:hover { border-color: var(--muted); }
+.crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; z-index: 3;
+  background: linear-gradient(#fff, #fff) center / 2px 100% no-repeat, linear-gradient(#fff, #fff) center / 100% 2px no-repeat; mix-blend-mode: difference; }
