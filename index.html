@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MC Buildit</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%236aa84f'/><rect y='10' width='16' height='6' fill='%238b5e3c'/></svg>" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand"><span class="logo"></span>MC Buildit</div>
+      <label class="btn">Open world folder<input id="open-folder" type="file" webkitdirectory multiple hidden /></label>
+      <label class="btn ghost">Open .zip<input id="open-zip" type="file" accept=".zip" hidden /></label>
+      <div id="world-name" class="world-name"></div>
+      <div class="spacer"></div>
+      <div id="status" class="status"></div>
+      <label class="ctl">Dimension
+        <select id="dim">
+          <option value="overworld">Overworld</option>
+          <option value="nether">Nether</option>
+          <option value="end">The End</option>
+        </select>
+      </label>
+      <label class="ctl">View <input id="render-dist" type="range" min="4" max="24" value="10" /><span id="render-dist-val">10</span></label>
+      <label class="ctl" title="Hide every block above this height to see inside caves and buildings">Cut above Y
+        <input id="cut-y" type="range" min="-64" max="321" value="321" /><span id="cut-y-val">off</span></label>
+    </header>
+    <div class="layout">
+      <aside class="sidebar">
+        <nav class="tabs">
+          <button data-tab="places" class="on">Places</button>
+          <button data-tab="blocks">Blocks <span id="block-summary"></span></button>
+        </nav>
+        <div id="tab-body"></div>
+      </aside>
+      <main id="view">
+        <div id="welcome" class="welcome">
+          <h1>MC Buildit</h1>
+          <p>Explore a Minecraft Java Edition world in 3D, choose which blocks to show, and find your way to landmarks.</p>
+          <p><b>Open world folder</b> and pick a save from<br />
+            <code>~/Library/Application Support/minecraft/saves/</code> (Mac) or <code>%appdata%\.minecraft\saves\</code> (Windows),<br />
+            or drag a world folder or .zip onto this page.</p>
+          <p class="muted">Everything stays in your browser. Nothing is uploaded.</p>
+        </div>
+        <div id="hud" class="hud" hidden></div>
+        <div class="help" id="help">
+          <b>Move</b> WASD · <b>Up/down</b> Space / Shift · <b>Fast</b> Ctrl · <b>Look</b> drag (double-click to capture mouse) · <b>Speed</b> scroll
+        </div>
+        <div id="drop" class="drop" hidden>Drop a world folder or .zip</div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,191 @@
+// Decodes chunk NBT (Java Edition 1.16+) into compact palette sections.
+
+import { BlockRegistry } from './blocks';
+import { NbtCompound, NbtLongArray, nbt } from './nbt';
+import { Dimension, SpawnerFound, StructureFound } from './types';
+
+export interface Section {
+  /** Global block ids for this section's palette. */
+  pal: Uint16Array;
+  /** 4096 palette indices (y*256 + z*16 + x), or null when the section is one block. */
+  idx: Uint8Array | Uint16Array | null;
+}
+
+export interface Chunk {
+  cx: number;
+  cz: number;
+  minSy: number; // lowest section Y
+  sections: (Section | null)[];
+  hasTerrain: boolean;
+  structures: StructureFound[];
+  spawners: SpawnerFound[];
+}
+
+const TERRAIN_STATUSES = new Set([
+  'full', 'spawn', 'light', 'initialize_light', 'features',
+  'postprocessed', 'fullchunk', 'heightmaps', 'decorated', 'lighted', 'mobs_spawned', 'finalized',
+]);
+
+// Pre-1.18 structure keys were capitalised words.
+const LEGACY_STRUCTURES: Record<string, string> = {
+  fortress: 'fortress', stronghold: 'stronghold', monument: 'monument', mansion: 'mansion',
+  mineshaft: 'mineshaft', village: 'village', desert_pyramid: 'desert_pyramid',
+  jungle_pyramid: 'jungle_pyramid', igloo: 'igloo', swamp_hut: 'swamp_hut',
+  ocean_ruin: 'ocean_ruin', shipwreck: 'shipwreck', buried_treasure: 'buried_treasure',
+  pillager_outpost: 'pillager_outpost', endcity: 'end_city', bastion_remnant: 'bastion_remnant',
+  ruined_portal: 'ruined_portal', nether_fossil: 'nether_fossil',
+};
+
+function normalizeStructure(key: string): string {
+  if (key.includes(':')) return key.toLowerCase();
+  const k = key.toLowerCase();
+  return 'minecraft:' + (LEGACY_STRUCTURES[k] ?? k);
+}
+
+function stripNs(s: string): string {
+  return s.startsWith('minecraft:') ? s.slice(10) : s;
+}
+
+function unpack(data: NbtLongArray, palLen: number): Uint8Array | Uint16Array {
+  const out = palLen <= 256 ? new Uint8Array(4096) : new Uint16Array(4096);
+  const longs = data.length;
+  if (longs === 0) return out;
+  const perLong = Math.ceil(4096 / longs);
+  const bits = Math.floor(64 / perLong);
+  const mask = bits >= 32 ? 0xffffffff : (1 << bits) - 1;
+  const w = data.words;
+  let li = 0, k = 0;
+  for (let i = 0; i < 4096; i++) {
+    const off = k * bits;
+    const hi = w[li * 2], lo = w[li * 2 + 1];
+    let v: number;
+    if (off + bits <= 32) v = (lo >>> off) & mask;
+    else if (off >= 32) v = (hi >>> (off - 32)) & mask;
+    else v = ((lo >>> off) | (hi << (32 - off))) & mask;
+    out[i] = v < palLen ? v : 0;
+    if (++k === perLong) { k = 0; li++; }
+  }
+  return out;
+}
+
+function decodeSection(sec: NbtCompound, reg: BlockRegistry): Section | null {
+  // 1.18+: block_states { palette, data }. 1.16-1.17: Palette + BlockStates.
+  const states = nbt.obj(sec.block_states);
+  const palette = nbt.list(states ? states.palette : sec.Palette);
+  if (palette.length === 0) return null;
+  const pal = new Uint16Array(palette.length);
+  for (let i = 0; i < palette.length; i++) {
+    pal[i] = reg.id(nbt.str(nbt.obj(palette[i])?.Name, 'minecraft:air'));
+  }
+  const data = states ? states.data : sec.BlockStates;
+  const idx = palette.length > 1 && data instanceof NbtLongArray ? unpack(data, palette.length) : null;
+  if (!idx && pal[0] === 0) return null; // all air
+  return { pal, idx };
+}
+
+function bboxOf(v: unknown): [number, number, number, number, number, number] | undefined {
+  if (v instanceof Int32Array && v.length === 6) return [v[0], v[1], v[2], v[3], v[4], v[5]];
+  return undefined;
+}
+
+function readStructures(starts: NbtCompound | undefined, dim: Dimension): StructureFound[] {
+  const out: StructureFound[] = [];
+  if (!starts) return out;
+  for (const [key, raw] of Object.entries(starts)) {
+    const s = nbt.obj(raw);
+    if (!s || nbt.str(s.id) === 'INVALID') continue;
+    const children = nbt.list(s.Children).map((c) => nbt.obj(c)).filter((c): c is NbtCompound => !!c);
+    let box = bboxOf(s.BB);
+    const extra: StructureFound['extra'] = [];
+    for (const c of children) {
+      const b = bboxOf(c.BB);
+      if (!b) continue;
+      box = box
+        ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.min(box[2], b[2]),
+           Math.max(box[3], b[3]), Math.max(box[4], b[4]), Math.max(box[5], b[5])]
+        : b;
+      const pid = stripNs(nbt.str(c.id)).toLowerCase();
+      if (pid === 'shpr') {
+        extra.push({ label: 'End portal room', x: (b[0] + b[3]) >> 1, y: b[1] + 2, z: (b[2] + b[5]) >> 1 });
+      }
+    }
+    if (!box) {
+      const cx = nbt.num(s.ChunkX), cz = nbt.num(s.ChunkZ);
+      box = [cx * 16, 64, cz * 16, cx * 16 + 15, 64, cz * 16 + 15];
+    }
+    out.push({
+      type: normalizeStructure(nbt.str(s.id) || key),
+      dim,
+      x: (box[0] + box[3]) >> 1,
+      y: (box[1] + box[4]) >> 1,
+      z: (box[2] + box[5]) >> 1,
+      bbox: box,
+      extra: extra.length ? extra : undefined,
+    });
+  }
+  return out;
+}
+
+function readSpawners(entities: unknown[], dim: Dimension): SpawnerFound[] {
+  const out: SpawnerFound[] = [];
+  for (const raw of entities) {
+    const e = nbt.obj(raw);
+    if (!e) continue;
+    const id = stripNs(nbt.str(e.id)).toLowerCase();
+    if (id !== 'mob_spawner' && id !== 'trial_spawner') continue;
+    const data = nbt.obj(e.SpawnData);
+    const mob = nbt.str(nbt.obj(data?.entity)?.id) || nbt.str(data?.id) || nbt.str(e.EntityId) || 'unknown';
+    out.push({ dim, x: nbt.num(e.x), y: nbt.num(e.y), z: nbt.num(e.z), mob, trial: id === 'trial_spawner' });
+  }
+  return out;
+}
+
+export function decodeChunk(root: NbtCompound, reg: BlockRegistry, dim: Dimension): Chunk {
+  // 1.18+ stores fields at the root; older versions nest them under "Level".
+  const level = nbt.obj(root.Level) ?? root;
+  const cx = nbt.num(level.xPos), cz = nbt.num(level.zPos);
+  const status = stripNs(nbt.str(level.Status, 'full'));
+  const rawSections = nbt.list(level.sections ?? level.Sections);
+
+  let minSy = Infinity, maxSy = -Infinity;
+  const decoded: [number, Section][] = [];
+  if (TERRAIN_STATUSES.has(status)) {
+    for (const raw of rawSections) {
+      const s = nbt.obj(raw);
+      if (!s) continue;
+      const sy = nbt.num(s.Y);
+      const sec = decodeSection(s, reg);
+      if (!sec) continue;
+      decoded.push([sy, sec]);
+      minSy = Math.min(minSy, sy);
+      maxSy = Math.max(maxSy, sy);
+    }
+  }
+  const sections: (Section | null)[] = [];
+  if (decoded.length) {
+    sections.length = maxSy - minSy + 1;
+    sections.fill(null);
+    for (const [sy, sec] of decoded) sections[sy - minSy] = sec;
+  }
+
+  const structuresTag = nbt.obj(level.structures) ?? nbt.obj(level.Structures);
+  const starts = nbt.obj(structuresTag?.starts) ?? nbt.obj(structuresTag?.Starts);
+
+  return {
+    cx, cz,
+    minSy: decoded.length ? minSy : 0,
+    sections,
+    hasTerrain: decoded.length > 0,
+    structures: readStructures(starts, dim),
+    spawners: readSpawners(nbt.list(level.block_entities ?? level.TileEntities), dim),
+  };
+}
+
+/** Block id at chunk-local x/z (0-15) and world y. Returns 0 (air) outside data. */
+export function blockAt(c: Chunk, x: number, y: number, z: number): number {
+  const si = (y >> 4) - c.minSy;
+  if (si < 0 || si >= c.sections.length) return 0;
+  const s = c.sections[si];
+  if (!s) return 0;
+  return s.idx ? s.pal[s.idx[((y & 15) << 8) | (z << 4) | x]] : s.pal[0];
+}

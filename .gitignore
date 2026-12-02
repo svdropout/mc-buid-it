@@ -1,0 +1,4 @@
+node_modules
+dist
+public/test-world.zip
+.DS_Store
