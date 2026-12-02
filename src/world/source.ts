@@ -145,3 +145,23 @@ export async function readWorldInfo(files: WorldFiles): Promise<WorldInfo> {
     },
   };
 }
+
+/** The parts of a world we read, from a folder opened with the File System Access API. */
+export async function fromDirectoryHandle(dir: FileSystemDirectoryHandle): Promise<WorldFiles> {
+  const out: WorldFiles = new Map();
+  try {
+    out.set('level.dat', await (await dir.getFileHandle('level.dat')).getFile());
+  } catch {
+    throw new Error('No level.dat in that folder. Pick the world folder itself (the one containing level.dat and region/).');
+  }
+  for (const sub of ['region', 'DIM-1/region', 'DIM1/region', 'playerdata']) {
+    let d: FileSystemDirectoryHandle = dir;
+    try {
+      for (const seg of sub.split('/')) d = await d.getDirectoryHandle(seg);
+    } catch { continue; } // folder doesn't exist in this world
+    for await (const [name, h] of d.entries()) {
+      if (h.kind === 'file') out.set(`${sub}/${name}`, await (h as FileSystemFileHandle).getFile());
+    }
+  }
+  return out;
+}

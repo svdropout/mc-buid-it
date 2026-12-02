@@ -67,6 +67,11 @@ export class BlockPanel {
     this.queueRender();
   }
 
+  /** Every block name seen in the world so far. */
+  allNames(): string[] {
+    return [...this.names];
+  }
+
   /** How many of this block are in the loaded area. */
   count(name: string): number {
     return this.counts[name] ?? 0;
@@ -120,7 +125,7 @@ export class BlockPanel {
       </div>`;
     }).join('');
     this.list.innerHTML = html || '<div class="empty">No blocks yet. Open a world to begin.</div>';
-    this.el.dataset.summary = `${this.names.size - hiddenCount} of ${this.names.size} shown`;
+    this.el.dataset.summary = hiddenCount ? `${this.names.size - hiddenCount}/${this.names.size}` : '';
     this.el.dispatchEvent(new CustomEvent('summary'));
   }
 }

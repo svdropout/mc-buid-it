@@ -2,8 +2,12 @@
 // Reads region files, scans them for the map/landmarks, and builds chunk meshes.
 
 import { BlockRegistry } from '../world/blocks';
-import { Chunk, blockAt, decodeChunk, propsAt } from '../world/chunk';
-import { RegionFile } from '../world/region';
+import { zlibSync } from 'fflate';
+import { Chunk, blockAt, decodeChunk, propsAt, setBlock } from '../world/chunk';
+import { keyX, keyY, keyZ, localKey, patchChunk } from '../world/chunkWrite';
+import { readTagged, writeTagged } from '../world/nbt';
+import { RawChunk, RegionFile, buildRegion, rawChunk, regionTimestamps } from '../world/region';
+import { formatState, parseState, propsString } from '../world/state';
 import { BlockPick, ChunkMesh, Dimension, MeshBuffers, RegionScan } from '../world/types';
 
 type Files = Record<Dimension, Record<string, Blob>>;
@@ -13,7 +17,19 @@ export type WorkerRequest =
   | { type: 'scan'; dim: Dimension; rx: number; rz: number }
   | { type: 'mesh'; dim: Dimension; cx: number; cz: number }
   | { type: 'view'; hidden: string[]; cutY: number | null }
-  | { type: 'pick'; dim: Dimension; origin: [number, number, number]; dir: [number, number, number]; max: number };
+  | { type: 'pick'; dim: Dimension; origin: [number, number, number]; dir: [number, number, number]; max: number }
+  /** Apply block changes: positions are [x, y, z, ...]; states[i] = palette[idx[i]]. */
+  | { type: 'edit'; dim: Dimension; positions: Int32Array; palette: string[]; idx: Uint16Array }
+  | { type: 'read'; dim: Dimension; positions: Int32Array }
+  | { type: 'surface'; dim: Dimension; x0: number; z0: number; w: number; d: number; fromY: number }
+  | { type: 'export'; dim: Dimension; rx: number; rz: number }
+  | { type: 'mapPatch'; dim: Dimension; x0: number; z0: number; x1: number; z1: number };
+
+/** Recomputed map pixels for a rectangle of columns (inclusive bounds). */
+export interface MapPatch { dim: Dimension; x0: number; z0: number; w: number; d: number; rgba: Uint8ClampedArray; heights: Int16Array }
+
+/** Block states for a list of positions, stored as a palette plus indices. */
+export interface BlockList { palette: string[]; idx: Uint16Array }
 
 const reg = new BlockRegistry();
 let files: Files = { overworld: {}, nether: {}, end: {} };
@@ -35,7 +51,37 @@ class Lru<V> {
     this.map.set(k, v);
     while (this.map.size > this.max) this.map.delete(this.map.keys().next().value as string);
   }
+  delete(k: string): void { this.map.delete(k); }
   clear(): void { this.map.clear(); }
+}
+
+// ---- edits: an overlay of changed blocks on top of the world files -----------------
+
+/** dim -> "cx,cz" -> local key -> block state */
+let overlay: Record<Dimension, Map<string, Map<number, string>>> = { overworld: new Map(), nether: new Map(), end: new Map() };
+const parsedStates = new Map<string, { id: number; props: string }>();
+
+function stateIds(state: string): { id: number; props: string } {
+  let p = parsedStates.get(state);
+  if (!p) {
+    const st = parseState(state);
+    p = { id: reg.id(st.name), props: propsString(st.props) };
+    parsedStates.set(state, p);
+  }
+  return p;
+}
+
+function applyOverlay(dim: Dimension, c: Chunk): void {
+  const ov = overlay[dim].get(`${c.cx},${c.cz}`);
+  if (!ov) return;
+  for (const [k, state] of ov) {
+    const { id, props } = stateIds(state);
+    setBlock(c, keyX(k), keyY(k), keyZ(k), id, props);
+  }
+}
+
+function emptyChunk(cx: number, cz: number): Chunk {
+  return { cx, cz, minSy: 0, sections: [], hasTerrain: false, structures: [], spawners: [] };
 }
 
 const regions = new Lru<Promise<RegionFile | null>>(8);
@@ -58,7 +104,11 @@ async function getChunk(dim: Dimension, cx: number, cz: number): Promise<Chunk |
   if (hit !== undefined) return hit;
   const region = await loadRegion(dim, cx >> 5, cz >> 5);
   const nbtRoot = region?.readChunk(cx & 31, cz & 31) ?? null;
-  const chunk = nbtRoot ? decodeChunk(nbtRoot, reg, dim) : null;
+  let chunk = nbtRoot ? decodeChunk(nbtRoot, reg, dim) : null;
+  if (overlay[dim].has(`${cx},${cz}`)) {
+    chunk ??= emptyChunk(cx, cz);
+    applyOverlay(dim, chunk);
+  }
   chunks.set(key, chunk && chunk.hasTerrain ? chunk : null);
   return chunk && chunk.hasTerrain ? chunk : null;
 }
@@ -85,6 +135,7 @@ async function scan(dim: Dimension, rx: number, rz: number): Promise<RegionScan>
       const root = region.readChunk(lx, lz);
       if (!root) continue;
       const c = decodeChunk(root, reg, dim);
+      applyOverlay(dim, c);
       out.structures.push(...c.structures);
       out.spawners.push(...c.spawners);
       if (!c.hasTerrain) continue;
@@ -344,6 +395,123 @@ async function pick(dim: Dimension, o: [number, number, number], d: [number, num
   return null;
 }
 
+/**
+ * Map pixels for columns x0..x1, z0..z1 after edits. The row south of the box is
+ * included too, because its slope shading depends on the heights just north of it.
+ */
+async function mapPatch(dim: Dimension, x0: number, z0: number, x1: number, z1: number): Promise<MapPatch> {
+  const w = x1 - x0 + 1, d = z1 - z0 + 2; // rows z0 .. z1 + 1
+  // One extra row to the north (z0 - 1) supplies heights for shading the first row.
+  const rows = d + 1;
+  const rgba = new Uint8ClampedArray(w * rows * 4);
+  const heights = new Int16Array(w * rows).fill(-32768);
+  for (let r = 0; r < rows; r++) {
+    const z = z0 - 1 + r;
+    for (let i = 0; i < w; i++) {
+      const x = x0 + i;
+      const c = await getChunk(dim, x >> 4, z >> 4);
+      if (c) columnColor(c, x & 15, z & 15, dim, rgba, heights, r * w + i);
+    }
+  }
+  for (let r = rows - 1; r >= 1; r--) {
+    for (let i = 0; i < w; i++) {
+      const k = r * w + i, h = heights[k], hn = heights[k - w];
+      if (h === -32768 || hn === -32768) continue;
+      const f = h > hn ? 1.12 : h < hn ? 0.82 : 1;
+      if (f !== 1) { rgba[k * 4] *= f; rgba[k * 4 + 1] *= f; rgba[k * 4 + 2] *= f; }
+    }
+  }
+  // Drop the helper row.
+  return { dim, x0, z0, w, d, rgba: rgba.slice(w * 4), heights: heights.slice(w) };
+}
+
+// ---- edits, reads, ground heights, saving ---------------------------------------------
+
+function applyEdit(dim: Dimension, positions: Int32Array, palette: string[], idx: Uint16Array): void {
+  const touched = new Set<string>();
+  for (let i = 0; i < idx.length; i++) {
+    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+    const ck = `${x >> 4},${z >> 4}`;
+    let m = overlay[dim].get(ck);
+    if (!m) overlay[dim].set(ck, (m = new Map()));
+    m.set(localKey(x, y, z), palette[idx[i]]);
+    touched.add(ck);
+  }
+  for (const ck of touched) chunks.delete(`${dim}:${ck}`);
+}
+
+async function readBlocks(dim: Dimension, positions: Int32Array): Promise<BlockList> {
+  const palette: string[] = [];
+  const lookup = new Map<string, number>();
+  const n = positions.length / 3;
+  const idx = new Uint16Array(n);
+  let chunk: Chunk | null = null, ccx = NaN, ccz = NaN;
+  for (let i = 0; i < n; i++) {
+    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+    if (x >> 4 !== ccx || z >> 4 !== ccz) { ccx = x >> 4; ccz = z >> 4; chunk = await getChunk(dim, ccx, ccz); }
+    const state = chunk ? formatState(reg.names[blockAt(chunk, x & 15, y, z & 15)], propsAt(chunk, x & 15, y, z & 15)) : 'minecraft:air';
+    let p = lookup.get(state);
+    if (p === undefined) { p = palette.length; palette.push(state); lookup.set(state, p); }
+    idx[i] = p;
+  }
+  return { palette, idx };
+}
+
+const NOT_GROUND = /(leaves|_log$|_wood$|vine|mushroom_block|bamboo)/;
+
+/** Top ground block per column (ignores plants, trees and water surface), scanning down from fromY. */
+async function surface(dim: Dimension, x0: number, z0: number, w: number, d: number, fromY: number) {
+  const heights = new Int16Array(w * d);
+  const names: string[] = new Array(w * d);
+  for (let dz = 0; dz < d; dz++) {
+    for (let dx = 0; dx < w; dx++) {
+      const x = x0 + dx, z = z0 + dz;
+      const c = await getChunk(dim, x >> 4, z >> 4);
+      let y = fromY, found = 'minecraft:air';
+      if (c) {
+        for (; y > fromY - 160; y--) {
+          const id = blockAt(c, x & 15, y, z & 15);
+          const sh = reg.shape[id];
+          if (sh === SHAPE_NONE || sh === SHAPE_CROSS || sh === 3) continue;
+          if (NOT_GROUND.test(reg.names[id])) continue;
+          found = reg.names[id];
+          break;
+        }
+      }
+      heights[dz * w + dx] = y;
+      names[dz * w + dx] = found;
+    }
+  }
+  return { heights, names };
+}
+
+/** Rebuilds one region file with every edit in it. Chunks never generated in-game are skipped. */
+async function exportRegion(dim: Dimension, rx: number, rz: number): Promise<{ bytes: Uint8Array | null; skipped: number }> {
+  const region = await loadRegion(dim, rx, rz);
+  const out: (RawChunk | null)[] = new Array(1024).fill(null);
+  const times = region ? regionTimestamps(region) : new Uint32Array(1024);
+  let changed = 0, skipped = 0;
+  const now = Math.floor(Date.now() / 1000);
+  for (let lz = 0; lz < 32; lz++) {
+    for (let lx = 0; lx < 32; lx++) {
+      const i = lx + lz * 32;
+      const cx = rx * 32 + lx, cz = rz * 32 + lz;
+      const raw = region ? rawChunk(region, lx, lz) : null;
+      const edits = overlay[dim].get(`${cx},${cz}`);
+      if (!edits?.size) { out[i] = raw; continue; }
+      if (!raw || !region) { skipped += edits.size; continue; }
+      const root = region.readChunkBytes(lx, lz);
+      if (!root) { out[i] = raw; skipped += edits.size; continue; }
+      const { name, root: tree } = readTagged(root);
+      patchChunk(tree, edits);
+      out[i] = { compression: 2, data: zlibSync(writeTagged(name, tree)) };
+      times[i] = now;
+      changed++;
+    }
+  }
+  return { bytes: changed ? buildRegion(out, times) : null, skipped };
+}
+
 // ---- messaging --------------------------------------------------------------
 
 function transferables(m: MeshBuffers | null): Transferable[] {
@@ -358,6 +526,7 @@ self.onmessage = async (ev: MessageEvent<{ id: number; req: WorkerRequest }>) =>
         files = req.files;
         regions.clear();
         chunks.clear();
+        overlay = { overworld: new Map(), nether: new Map(), end: new Map() };
         self.postMessage({ id, ok: true });
         break;
       case 'view':
@@ -371,6 +540,30 @@ self.onmessage = async (ev: MessageEvent<{ id: number; req: WorkerRequest }>) =>
         if (r.map) t.push(r.map.buffer);
         if (r.heights) t.push(r.heights.buffer);
         self.postMessage({ id, ok: true, result: r }, t);
+        break;
+      }
+      case 'edit':
+        applyEdit(req.dim, req.positions, req.palette, req.idx);
+        self.postMessage({ id, ok: true });
+        break;
+      case 'read': {
+        const r = await readBlocks(req.dim, req.positions);
+        self.postMessage({ id, ok: true, result: r }, [r.idx.buffer]);
+        break;
+      }
+      case 'surface': {
+        const r = await surface(req.dim, req.x0, req.z0, req.w, req.d, req.fromY);
+        self.postMessage({ id, ok: true, result: r }, [r.heights.buffer]);
+        break;
+      }
+      case 'mapPatch': {
+        const r = await mapPatch(req.dim, req.x0, req.z0, req.x1, req.z1);
+        self.postMessage({ id, ok: true, result: r }, [r.rgba.buffer, r.heights.buffer]);
+        break;
+      }
+      case 'export': {
+        const r = await exportRegion(req.dim, req.rx, req.rz);
+        self.postMessage({ id, ok: true, result: r }, r.bytes ? [r.bytes.buffer] : []);
         break;
       }
       case 'pick':

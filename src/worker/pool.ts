@@ -2,7 +2,8 @@
 // go to the same worker so its region/chunk caches stay warm.
 
 import type { BlockPick, ChunkMesh, Dimension, RegionScan } from '../world/types';
-import type { WorkerRequest } from './world.worker';
+import type { BlockList, MapPatch, WorkerRequest } from './world.worker';
+export type { BlockList, MapPatch } from './world.worker';
 
 interface Pending { resolve: (v: unknown) => void; reject: (e: Error) => void }
 
@@ -54,6 +55,31 @@ export class WorkerPool {
   /** Which blocks to leave out of meshes, and an optional Y above which nothing is drawn. */
   setView(hidden: string[], cutY: number | null): Promise<unknown> {
     return this.broadcast({ type: 'view', hidden, cutY });
+  }
+
+  /** Applies block changes in every worker (each keeps its own copy of the edit overlay). */
+  edit(dim: Dimension, positions: Int32Array, palette: string[], idx: Uint16Array): Promise<unknown> {
+    return this.broadcast({ type: 'edit', dim, positions, palette, idx });
+  }
+
+  /** Current block states (including edits) at a list of [x, y, z] positions. */
+  read(dim: Dimension, positions: Int32Array): Promise<BlockList> {
+    if (!positions.length) return Promise.resolve({ palette: [], idx: new Uint16Array(0) });
+    return this.call(this.workerFor(Math.floor(positions[0] / 512), Math.floor(positions[2] / 512)), { type: 'read', dim, positions });
+  }
+
+  surface(dim: Dimension, x0: number, z0: number, w: number, d: number, fromY: number): Promise<{ heights: Int16Array; names: string[] }> {
+    return this.call(this.workerFor(Math.floor(x0 / 512), Math.floor(z0 / 512)), { type: 'surface', dim, x0, z0, w, d, fromY });
+  }
+
+  /** Fresh map pixels for a rectangle of columns, including edits. */
+  mapPatch(dim: Dimension, x0: number, z0: number, x1: number, z1: number): Promise<MapPatch> {
+    return this.call(this.workerFor(Math.floor(x0 / 512), Math.floor(z0 / 512)), { type: 'mapPatch', dim, x0, z0, x1, z1 });
+  }
+
+  /** A rebuilt region file with all edits written in, or null bytes if nothing in it changed. */
+  exportRegion(dim: Dimension, rx: number, rz: number): Promise<{ bytes: Uint8Array | null; skipped: number }> {
+    return this.call(this.workerFor(rx, rz), { type: 'export', dim, rx, rz });
   }
 
   scan(dim: Dimension, rx: number, rz: number): Promise<RegionScan> {

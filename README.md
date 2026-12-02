@@ -47,6 +47,67 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
 - **Cut above Y**: removes every block above a height, giving a cross-section.
 - **Map**: drag to pan, scroll to zoom, click to move there, click a marker to select it.
 
+## Build mode
+
+Open the **Build** tab. The switch at the top decides what a click in the 3D view does:
+**Select** or **Paste**.
+
+**Selecting.** Pick a shape (Rectangle, Sphere, Cone, Pyramid, Cylinder) and click a block
+to place it. Set its corner and X/Y/Z size in the panel. Add more shapes with **Add**,
+**Subtract** or **Intersect** to carve the selection (e.g. a box minus a sphere). The
+"Clicked block is the shape's…" setting chooses whether the shape is centered on the block,
+sits on top of it ("floor"), or digs down from it ("top").
+
+**With a selection you can:**
+- **Remove blocks:** set everything selected to air.
+- **Copy:** put the selected blocks on the clipboard.
+- **Move, rotate, flip:** shift the blocks by X/Y/Z, rotate 90/180/270° around the
+  selection's center, and/or mirror them. Stairs, doors, logs and other oriented blocks are
+  turned to match.
+- **Paste:** choose rotation/flip, click where it should go (a colored preview shows the
+  result), adjust the corner if needed, then **Place**.
+- **Fill**, in one of three ways:
+  - **Block:** fill with any block (e.g. `stone`, `oak_planks`, `glass`). It can replace
+    everything, only empty space, or only solid blocks.
+  - **Land:** fill like natural ground: grass (or sand, snow…) where it meets the sky, a few
+    layers of dirt, then stone (deepslate below Y 0). "Match surroundings" picks the material
+    from the ground nearby. By default it only fills empty space, so it's handy for filling
+    holes.
+  - **Opus 5.5:** describe what to make (house, tower, cave, garden, or anything else).
+    Claude Opus 5.5 designs it to fit the selected volume, the terrain and what's in there now,
+    and only places blocks inside the selection's shape. To build on the ground, use a
+    Rectangle with "floor" and click the ground; for a cave, select a volume underground.
+    **Try another design** swaps in a new one.
+
+Everything can be undone (Ctrl+Z / Ctrl+Shift+Z).
+
+### Opus 5.5 setup
+
+Fill with Opus needs an Anthropic API key on the dev server. The key stays on the server and
+is never sent to the browser. Create `.env.local` in the project folder:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Then restart `npm run dev`. Step-by-step instructions are in [API-KEY.md](API-KEY.md). Each
+design is one Opus 5.5 request (high effort, adaptive thinking, structured JSON output).
+
+### Saving to your world
+
+Edits stay in the app until you click **Save to world…**. **Close the world in Minecraft
+first**, or the game will overwrite your changes when it saves.
+
+- **Chrome / Edge:** opening the world with **Open world folder** lets the app write back
+  into it. The first save asks for permission. Before overwriting, the original region files
+  are copied to `mcbuildit-backups/<date>/` inside the world folder.
+- **Other browsers (or worlds opened from a .zip):** the changed region files download as a
+  zip that you copy into the world folder yourself.
+
+Only blocks are changed. Lighting and heightmaps of edited chunks are marked for Minecraft
+to recompute. Chests or spawners whose block was replaced lose their contents, and pasted
+chests are empty. Edits in chunks Minecraft has never generated aren't saved.
+
 ## What it can find, and what it can't
 
 Landmarks come from data saved in the world, so only **areas that have been
@@ -76,3 +137,6 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/render/viewer.ts` | three.js scene, camera, chunk streaming |
 | `src/ui/*` | Places, Blocks and Map panels |
 | `src/nav.ts` | Directions and Nether conversion |
+| `src/build/*` | Selection shapes, edit history/clipboard, Opus design format, saving |
+| `src/world/chunkWrite.ts` | Writing edited blocks back into chunk NBT |
+| `server/designer.ts` | Dev-server endpoint that calls Claude Opus 5.5 |

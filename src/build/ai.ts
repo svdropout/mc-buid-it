@@ -1,0 +1,53 @@
+// Browser side of the Opus designer: calls the dev server's /api/design endpoint.
+
+import type { Design, DesignEvent, DesignRequest } from './design';
+
+export interface DesignerStatus {
+  available: boolean;
+  keyConfigured: boolean;
+  model?: string;
+}
+
+export async function designerStatus(): Promise<DesignerStatus> {
+  try {
+    const res = await fetch('/api/status');
+    if (!res.ok) return { available: false, keyConfigured: false };
+    const j = await res.json();
+    return { available: !!j.designer, keyConfigured: !!j.keyConfigured, model: j.model };
+  } catch {
+    return { available: false, keyConfigured: false };
+  }
+}
+
+/** Streams progress events, resolves with the finished design. */
+export async function requestDesign(
+  req: DesignRequest,
+  onProgress: (e: Extract<DesignEvent, { type: 'progress' }>) => void,
+  signal?: AbortSignal,
+): Promise<{ design: Design; usage: { input: number; output: number } }> {
+  const res = await fetch('/api/design', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(`The designer isn't available (HTTP ${res.status}). It needs \`npm run dev\`.`);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (value) buf += value;
+    let nl: number;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      const e = JSON.parse(line) as DesignEvent;
+      if (e.type === 'progress') onProgress(e);
+      else if (e.type === 'error') throw new Error(e.message);
+      else return { design: e.design, usage: e.usage };
+    }
+    if (done) break;
+  }
+  throw new Error('The designer stopped without returning a design.');
+}

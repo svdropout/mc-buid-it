@@ -25,6 +25,7 @@ export class Viewer {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(70, 1, 0.1, 4000);
   private chunkRoot = new THREE.Group();
+  private overlays = new THREE.Group();
   private solidMat: THREE.MeshBasicMaterial;
   private waterMat: THREE.MeshBasicMaterial;
 
@@ -78,7 +79,7 @@ export class Viewer {
     this.waterMat = new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false,
     });
-    this.scene.add(this.chunkRoot);
+    this.scene.add(this.chunkRoot, this.overlays);
     this.camera.rotation.order = 'YXZ';
 
     this.beacon = new THREE.Mesh(
@@ -151,6 +152,70 @@ export class Viewer {
     this.version++;
     this.pickKey = ''; // what's under the cursor may have changed
     this.lastChunkUpdate = 0;
+  }
+
+  /** Rebuild only the chunks an edit touched, plus neighbours (their border faces may change). */
+  invalidateChunks(dim: Dimension, positions: Int32Array): void {
+    if (dim !== this.dim) return;
+    const base = new Set<string>();
+    for (let i = 0; i < positions.length; i += 3) base.add(`${positions[i] >> 4},${positions[i + 2] >> 4}`);
+    const all = new Set<string>(base);
+    for (const k of base) {
+      const [cx, cz] = k.split(',').map(Number);
+      all.add(`${cx + 1},${cz}`); all.add(`${cx - 1},${cz}`); all.add(`${cx},${cz + 1}`); all.add(`${cx},${cz - 1}`);
+    }
+    for (const k of base) this.available.add(k);
+    for (const k of all) { const l = this.loaded.get(k); if (l) l.version = -1; }
+    this.pickKey = '';
+    this.lastChunkUpdate = 0;
+  }
+
+  /** Translucent shell showing the current build selection. */
+  setSelectionGeometry(g: THREE.BufferGeometry | null): void {
+    this.replaceOverlay('selection', g, [
+      new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0.32, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0.1, depthWrite: false, depthTest: false }),
+    ]);
+  }
+
+  /** Colored preview of blocks about to be placed (paste). */
+  setGhostGeometry(g: THREE.BufferGeometry | null): void {
+    this.replaceOverlay('ghost', g, [
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.15, depthWrite: false, depthTest: false }),
+    ]);
+  }
+
+  /** Gold wireframe box marking the AI build area (min corner + size), or null to hide. */
+  setAreaBox(box: { x: number; y: number; z: number; sx: number; sy: number; sz: number } | null): void {
+    this.overlays.getObjectByName('area')?.removeFromParent();
+    if (!box) return;
+    const g = new THREE.BoxGeometry(box.sx, box.sy, box.sz);
+    const group = new THREE.Group();
+    group.name = 'area';
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0xffe066, depthTest: false, transparent: true }));
+    edges.renderOrder = 11;
+    const fill = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.12, depthWrite: false }));
+    group.add(edges, fill);
+    group.position.set(box.x + box.sx / 2, box.y + box.sy / 2, box.z + box.sz / 2);
+    this.overlays.add(group);
+  }
+
+  private replaceOverlay(name: string, g: THREE.BufferGeometry | null, mats: THREE.Material[]): void {
+    const old = this.overlays.getObjectByName(name);
+    if (old) {
+      old.removeFromParent();
+      old.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
+    }
+    if (!g) return;
+    const group = new THREE.Group();
+    group.name = name;
+    mats.forEach((m, i) => {
+      const mesh = new THREE.Mesh(i === 0 ? g : g, m);
+      mesh.renderOrder = 5 + i;
+      group.add(mesh);
+    });
+    this.overlays.add(group);
   }
 
   setPosition(x: number, y: number, z: number): void {

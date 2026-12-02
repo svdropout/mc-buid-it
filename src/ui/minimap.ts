@@ -3,13 +3,15 @@
 import type { CameraState } from '../render/viewer';
 import { CATEGORY, Landmark } from '../world/landmarks';
 import type { Dimension } from '../world/types';
+import type { MapPatch } from '../worker/pool';
 
 export class Minimap {
   readonly el: HTMLDivElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private coords: HTMLDivElement;
-  private tiles = new Map<string, ImageBitmap>();
+  // One 512×512 canvas per region, so edits can repaint just the changed pixels.
+  private tiles = new Map<string, HTMLCanvasElement>();
   private heights = new Map<string, Int16Array>();
 
   centerX = 0;
@@ -48,11 +50,39 @@ export class Minimap {
   addTile(dim: Dimension, rx: number, rz: number, rgba: Uint8ClampedArray, heights: Int16Array | null): void {
     const key = `${dim}:${rx},${rz}`;
     if (heights) this.heights.set(key, heights);
-    createImageBitmap(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, 512, 512)).then((bmp) => this.tiles.set(key, bmp));
+    this.tile(key).getContext('2d')!.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, 512, 512), 0, 0);
+  }
+
+  private tile(key: string): HTMLCanvasElement {
+    let c = this.tiles.get(key);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = c.height = 512;
+      this.tiles.set(key, c);
+    }
+    return c;
+  }
+
+  /** Repaints the map (and stored heights) for a rectangle of columns after an edit. */
+  applyPatch(p: MapPatch): void {
+    const img = new ImageData(p.rgba as Uint8ClampedArray<ArrayBuffer>, p.w, p.d);
+    for (let rz = p.z0 >> 9; rz <= (p.z0 + p.d - 1) >> 9; rz++) {
+      for (let rx = p.x0 >> 9; rx <= (p.x0 + p.w - 1) >> 9; rx++) {
+        const key = `${p.dim}:${rx},${rz}`;
+        // Offset of the patch inside this tile, and the part of the patch that lands in it.
+        const ox = p.x0 - rx * 512, oz = p.z0 - rz * 512;
+        const sx = Math.max(0, -ox), sz = Math.max(0, -oz);
+        const ex = Math.min(p.w, 512 - ox), ez = Math.min(p.d, 512 - oz);
+        if (ex <= sx || ez <= sz) continue;
+        this.tile(key).getContext('2d')!.putImageData(img, ox, oz, sx, sz, ex - sx, ez - sz);
+        let hs = this.heights.get(key);
+        if (!hs) this.heights.set(key, (hs = new Int16Array(512 * 512).fill(-32768)));
+        for (let z = sz; z < ez; z++) hs.set(p.heights.subarray(z * p.w + sx, z * p.w + ex), (oz + z) * 512 + ox + sx);
+      }
+    }
   }
 
   clear(): void {
-    for (const b of this.tiles.values()) b.close();
     this.tiles.clear();
     this.heights.clear();
   }

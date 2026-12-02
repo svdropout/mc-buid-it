@@ -48,7 +48,7 @@ function stripNs(s: string): string {
   return s.startsWith('minecraft:') ? s.slice(10) : s;
 }
 
-function unpack(data: NbtLongArray, palLen: number): Uint8Array | Uint16Array {
+export function unpack(data: NbtLongArray, palLen: number): Uint8Array | Uint16Array {
   const out = palLen <= 256 ? new Uint8Array(4096) : new Uint16Array(4096);
   const longs = data.length;
   if (longs === 0) return out;
@@ -83,7 +83,7 @@ function decodeSection(sec: NbtCompound, reg: BlockRegistry): Section | null {
     const p = nbt.obj(entry?.Properties);
     if (p) {
       props ??= new Array(palette.length).fill('');
-      props[i] = Object.entries(p).map(([k, v]) => `${k}=${String(v)}`).join(', ');
+      props[i] = Object.entries(p).map(([k, v]) => `${k}=${String(v)}`).join(',');
     }
   }
   const data = states ? states.data : sec.BlockStates;
@@ -205,4 +205,61 @@ export function propsAt(c: Chunk, x: number, y: number, z: number): string {
   const s = si >= 0 && si < c.sections.length ? c.sections[si] : null;
   if (!s?.props) return '';
   return s.props[s.idx ? s.idx[((y & 15) << 8) | (z << 4) | x] : 0] ?? '';
+}
+
+/** Sets a block in a decoded chunk, growing palettes and sections as needed. */
+export function setBlock(c: Chunk, x: number, y: number, z: number, id: number, props: string): void {
+  const sy = y >> 4;
+  if (!c.sections.length) c.minSy = sy;
+  if (sy < c.minSy) {
+    c.sections.unshift(...new Array<Section | null>(c.minSy - sy).fill(null));
+    c.minSy = sy;
+  }
+  const si = sy - c.minSy;
+  while (c.sections.length <= si) c.sections.push(null);
+  let s = c.sections[si];
+  if (!s) {
+    if (id === 0) return; // air into an empty section: nothing to do
+    s = { pal: Uint16Array.of(0), idx: null };
+    c.sections[si] = s;
+  }
+  let p = -1;
+  for (let i = 0; i < s.pal.length; i++) {
+    if (s.pal[i] === id && (s.props?.[i] ?? '') === props) { p = i; break; }
+  }
+  if (p < 0) {
+    p = s.pal.length;
+    const pal = new Uint16Array(p + 1);
+    pal.set(s.pal);
+    pal[p] = id;
+    s.pal = pal;
+    if (props || s.props) {
+      s.props ??= new Array(p).fill('');
+      s.props.push(props);
+    }
+  }
+  const i = ((y & 15) << 8) | (z << 4) | x;
+  if (!s.idx) {
+    if (p === 0) return;
+    s.idx = s.pal.length > 256 ? new Uint16Array(4096) : new Uint8Array(4096);
+  } else if (p > 255 && s.idx instanceof Uint8Array) {
+    s.idx = Uint16Array.from(s.idx);
+  }
+  s.idx[i] = p;
+  c.hasTerrain = true;
+}
+
+/** Packs 4096 palette indices into long words the way 1.16+ stores them (no spanning). */
+export function packIndices(ids: ArrayLike<number>, paletteLen: number): Uint32Array {
+  const bits = Math.max(4, Math.ceil(Math.log2(paletteLen)));
+  const perLong = Math.floor(64 / bits);
+  const longs = Math.ceil(4096 / perLong);
+  const words = new Uint32Array(longs * 2);
+  for (let i = 0; i < 4096; i++) {
+    const li = Math.floor(i / perLong), off = (i % perLong) * bits, v = ids[i];
+    if (off + bits <= 32) words[li * 2 + 1] |= v << off;
+    else if (off >= 32) words[li * 2] |= v << (off - 32);
+    else { words[li * 2 + 1] |= v << off; words[li * 2] |= v >>> (32 - off); }
+  }
+  return words;
 }

@@ -1,13 +1,16 @@
 import './style.css';
+import { Editor } from './build/editor';
+import { requestWriteAccess, saveEdits } from './build/save';
 import { compass } from './nav';
 import { Viewer } from './render/viewer';
 import { BlockPanel } from './ui/blockPanel';
+import { BuildPanel } from './ui/buildPanel';
 import { Minimap } from './ui/minimap';
 import { PlacesPanel } from './ui/placesPanel';
 import { WorkerPool } from './worker/pool';
 import { blockInfo, displayName } from './world/blocks';
 import { Landmark, landmarksFromScan, landmarksFromWorld } from './world/landmarks';
-import { WorldFiles, fromDrop, fromFileList, fromUrl, fromZip, readWorldInfo, regionBlobs } from './world/source';
+import { WorldFiles, fromDirectoryHandle, fromDrop, fromFileList, fromUrl, fromZip, readWorldInfo, regionBlobs } from './world/source';
 import { BlockPick, DIMENSIONS, DIM_LABEL, Dimension, WorldInfo } from './world/types';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -20,8 +23,37 @@ view.appendChild(minimap.el);
 const blocks = new BlockPanel();
 const places = new PlacesPanel();
 const tabBody = $('#tab-body');
-tabBody.append(places.el, blocks.el);
+const editor = new Editor(pool);
+const build = new BuildPanel({
+  editor, pool, viewer,
+  dim: () => viewer.dim,
+  camera: () => viewer.state(),
+  save: () => saveToWorld(),
+  blockNames: () => blocks.allNames(),
+});
+tabBody.append(places.el, blocks.el, build.el);
 blocks.el.hidden = true;
+build.setVisible(false);
+editor.onTouched = (dim, positions) => {
+  viewer.invalidateChunks(dim, positions);
+  refreshMap(dim, positions);
+};
+
+/** Recolours the map under an edit (bounding box of the changed columns). */
+async function refreshMap(dim: Dimension, positions: Int32Array): Promise<void> {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i], z = positions[i + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x;
+    if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  if (x0 > x1) return;
+  try {
+    minimap.applyPatch(await pool.mapPatch(dim, x0, z0, x1, z1));
+  } catch (err) {
+    console.error('Map refresh failed', err);
+  }
+}
 
 const status = $('#status');
 const hud = $('#hud');
@@ -30,6 +62,8 @@ const dimSelect = $<HTMLSelectElement>('#dim');
 // ---- app state ----------------------------------------------------------------
 
 let world: WorldInfo | null = null;
+/** Set when the world was opened with write access (Chrome/Edge), so edits can be saved in place. */
+let worldHandle: FileSystemDirectoryHandle | null = null;
 let loadId = 0;
 const available: Record<Dimension, number[]> = { overworld: [], nether: [], end: [] };
 
@@ -55,6 +89,7 @@ function setDimension(dim: Dimension, convertPosition = true): void {
   }
   viewer.setDimension(dim);
   showCard(null);
+  build.reset();
   viewer.addAvailable(available[dim]);
   minimap.dim = dim;
   dimSelect.value = dim;
@@ -62,8 +97,11 @@ function setDimension(dim: Dimension, convertPosition = true): void {
 
 // ---- loading a world ------------------------------------------------------------
 
-async function loadWorld(files: WorldFiles): Promise<void> {
+async function loadWorld(files: WorldFiles, handle: FileSystemDirectoryHandle | null = null): Promise<void> {
   const id = ++loadId;
+  worldHandle = handle;
+  editor.reset();
+  build.reset();
   status.textContent = 'Reading world…';
   const info = await readWorldInfo(files);
   world = info;
@@ -139,9 +177,14 @@ async function scanAll(info: WorldInfo, id: number, near: { x: number; z: number
   if (id === loadId && total === 0) status.textContent = 'No region files found in this world.';
 }
 
-async function guardedLoad(get: () => Promise<WorldFiles> | WorldFiles): Promise<void> {
+function confirmDiscard(): boolean {
+  return !editor.changedRegions.length || confirm('You have unsaved build changes. Open another world and discard them?');
+}
+
+async function guardedLoad(get: () => Promise<WorldFiles> | WorldFiles, handle: FileSystemDirectoryHandle | null = null): Promise<void> {
+  if (!confirmDiscard()) return;
   try {
-    await loadWorld(await get());
+    await loadWorld(await get(), handle);
   } catch (err) {
     console.error(err);
     status.textContent = '';
@@ -151,6 +194,17 @@ async function guardedLoad(get: () => Promise<WorldFiles> | WorldFiles): Promise
 
 // ---- wiring ---------------------------------------------------------------------
 
+// Chrome/Edge can open the folder with write access, so build changes can be saved in place.
+$('#open-folder-btn').addEventListener('click', async (e) => {
+  if (!window.showDirectoryPicker) return; // falls through to the plain folder input
+  e.preventDefault();
+  try {
+    const handle = await window.showDirectoryPicker({ id: 'mc-world', mode: 'read' });
+    guardedLoad(() => fromDirectoryHandle(handle), handle);
+  } catch (err) {
+    if ((err as Error).name !== 'AbortError') alert((err as Error).message);
+  }
+});
 $<HTMLInputElement>('#open-folder').addEventListener('change', (e) => {
   const input = e.target as HTMLInputElement;
   if (input.files?.length) guardedLoad(() => fromFileList(input.files!));
@@ -209,6 +263,8 @@ document.querySelector('.tabs')!.addEventListener('click', (e) => {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === tab));
   places.el.hidden = tab !== 'places';
   blocks.el.hidden = tab !== 'blocks';
+  build.setVisible(tab === 'build');
+  if (tab === 'build') showCard(null);
 });
 
 blocks.onChange = () => applyView();
@@ -295,7 +351,7 @@ function showCard(p: BlockPick | null): void {
   if (!p) { card.hidden = true; return; }
   const count = blocks.count(p.name);
   const props = p.props
-    ? `<div class="props">${p.props.split(', ').map((kv) => `<code>${escapeHtml(kv)}</code>`).join('')}</div>`
+    ? `<div class="props">${p.props.split(',').map((kv) => `<code>${escapeHtml(kv)}</code>`).join('')}</div>`
     : '';
   card.hidden = false;
   card.innerHTML = `
@@ -315,7 +371,7 @@ function showCard(p: BlockPick | null): void {
     </div>`;
 }
 
-viewer.onBlockClick = (p) => showCard(p);
+viewer.onBlockClick = (p) => (build.active ? build.handleClick(p) : showCard(p));
 card.addEventListener('click', async (e) => {
   const act = (e.target as HTMLElement).dataset.act;
   if (!act || !shown) return;
@@ -332,7 +388,40 @@ card.addEventListener('click', async (e) => {
     }
   }
 });
-window.addEventListener('keydown', (e) => { if (e.code === 'Escape') showCard(null); });
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') showCard(null);
+  const a = document.activeElement;
+  const typing = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement;
+  if (!typing && build.active && build.handleKey(e)) e.preventDefault();
+});
+window.addEventListener('beforeunload', (e) => {
+  if (editor.changedRegions.length) e.preventDefault();
+});
+
+// ---- saving build changes ----------------------------------------------------------
+
+async function saveToWorld(): Promise<void> {
+  if (!world || !editor.changedRegions.length) return;
+  const direct = await requestWriteAccess(worldHandle);
+  const ok = confirm(direct
+    ? 'Save your changes into the world folder?\n\n• Close the world in Minecraft first (or it will overwrite these changes).\n• The original region files are backed up to mcbuildit-backups/ inside the world folder.'
+    : worldHandle
+      ? 'Write access to the world folder wasn\'t granted, so the changed region files will download as a zip instead.\n\nClose the world in Minecraft, back up the world, then copy the zip\'s folders into it.'
+      : 'Your browser can\'t write to the world folder, so the changed region files will download as a zip.\n\nClose the world in Minecraft, back up the world, then copy the zip\'s folders into it.');
+  if (!ok) return;
+  try {
+    const r = await saveEdits(editor, pool, worldHandle, direct, world.name, (msg) => { status.textContent = msg; });
+    status.textContent = '';
+    const skipped = r.skipped ? `\n\n${r.skipped.toLocaleString()} changed blocks were in chunks Minecraft hasn't generated yet and weren't saved.` : '';
+    alert(r.mode === 'folder'
+      ? `Saved ${r.files.length} region file${r.files.length === 1 ? '' : 's'}. Backups are in ${r.backupFolder}.${skipped}`
+      : `Downloaded ${r.files.length} region file${r.files.length === 1 ? '' : 's'} as a zip.${skipped}`);
+  } catch (err) {
+    console.error(err);
+    status.textContent = '';
+    alert(`Saving failed: ${(err as Error).message}. Nothing was changed in the world.`);
+  }
+}
 document.addEventListener('pointerlockchange', () => {
   crosshair.hidden = document.pointerLockElement !== viewer.renderer.domElement;
 });
@@ -344,3 +433,6 @@ function escapeHtml(s: string): string {
 // ?world=<url to a .zip> loads a world straight away (handy for testing and sharing).
 const worldUrl = new URLSearchParams(location.search).get('world');
 if (worldUrl) guardedLoad(() => fromUrl(worldUrl));
+
+// Handy for debugging in the browser console during development.
+if (import.meta.env.DEV) Object.assign(window, { buildit: { viewer, editor, pool, build, minimap } });

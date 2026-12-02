@@ -9,7 +9,7 @@
   <body>
     <header class="topbar">
       <div class="brand"><span class="logo"></span>MC Buildit</div>
-      <label class="btn">Open world folder<input id="open-folder" type="file" webkitdirectory multiple hidden /></label>
+      <label class="btn" id="open-folder-btn">Open world folder<input id="open-folder" type="file" webkitdirectory multiple hidden /></label>
       <label class="btn ghost">Open .zip<input id="open-zip" type="file" accept=".zip" hidden /></label>
       <div id="world-name" class="world-name"></div>
       <div class="spacer"></div>
@@ -30,6 +30,7 @@
         <nav class="tabs">
           <button data-tab="places" class="on">Places</button>
           <button data-tab="blocks">Blocks <span id="block-summary"></span></button>
+          <button data-tab="build">Build</button>
         </nav>
         <div id="tab-body"></div>
       </aside>

@@ -162,3 +162,58 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .card-actions button:hover { border-color: var(--muted); }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; z-index: 3;
   background: linear-gradient(#fff, #fff) center / 2px 100% no-repeat, linear-gradient(#fff, #fff) center / 100% 2px no-repeat; mix-blend-mode: difference; }
+
+/* ---- build panel ---- */
+.build { font-size: 12px; }
+.build .build-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+.build section { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.build h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+.build h4 { margin: 10px 0 6px; font-size: 12px; font-weight: 600; }
+.build button {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; cursor: pointer; white-space: nowrap;
+}
+.build button:hover:not(:disabled) { border-color: var(--muted); }
+.build button:disabled { opacity: 0.4; cursor: default; }
+.build button.primary { background: var(--accent); border-color: var(--accent); color: #0d1a08; font-weight: 600; }
+.build button.danger { border-color: #7a3030; color: #ffb4a8; }
+.build .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.build .spacer { flex: 1; }
+.build .line { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); margin-top: 6px; }
+.build select, .build input[type=number], .build textarea {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 5px; color: var(--text);
+}
+.build textarea { width: 100%; margin-top: 8px; resize: vertical; font: inherit; }
+.modebar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.build .seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); }
+.build .seg button + button { border-left: 1px solid var(--line); }
+.build .seg button.on { background: var(--accent); color: #0d1a08; font-weight: 600; }
+.seg.ops { margin-top: 8px; }
+.shape-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.shape-list { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+.shape-row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 5px; cursor: pointer; }
+.shape-row:hover { background: var(--panel-2); }
+.shape-row.on { background: #1d3448; box-shadow: inset 0 0 0 1px #4fc3ff66; }
+.shape-row .nm { flex: 1; }
+.build .shape-row button { padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 14px; }
+.op { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font-weight: 700; color: #111; }
+.op-add { background: #8fd16f; } .op-subtract { background: #ff8a80; } .op-intersect { background: #ffd54f; }
+.grid3 { display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 4px 6px; align-items: center; margin-top: 8px; }
+.grid3 .lbl { color: var(--muted); }
+.num { display: flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
+.num input { width: 100%; min-width: 0; }
+.grid3 .flip { grid-column: 1 / -1; }
+.sel-summary, .paste-info, .area-info { margin-top: 8px; }
+.build .hint { padding: 4px 0; }
+.build-msg { padding: 8px 12px; background: #2a2414; color: var(--gold); border-bottom: 1px solid #4a4220; }
+.ai-status { margin-top: 8px; line-height: 1.45; }
+.ai-status b { color: var(--text); }
+.note { padding: 6px 8px; border-radius: 6px; background: #2a2414; color: #f0dca0; margin-bottom: 6px; line-height: 1.45; }
+.note code, .build code { background: #0004; padding: 0 4px; border-radius: 3px; }
+.changes { border-top: 1px solid var(--line); border-bottom: 0 !important; background: var(--panel); }
+.changes-info { margin-top: 6px; }
+.build input[name=f-block] {
+  width: 100%; margin-top: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; color: var(--text);
+}
+.build [data-group=fill] { margin-bottom: 2px; }
+.fill-pane .hint { margin-top: 6px; line-height: 1.45; }
