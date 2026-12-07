@@ -22,7 +22,19 @@ export interface LibraryMeta {
   thumb: string;
   /** Where it was saved from, for reference. */
   source?: { world: string; dim: string; x: number; y: number; z: number };
+  /** Last change to the name or anchor (ms). The newest change wins when syncing. Older items lack it. */
+  modified?: number;
+  /** The account this item is synced with (set by sync; never exported). */
+  syncedTo?: string;
 }
+
+/** A change made in this browser, for sync to send to the account. */
+export type LocalChange =
+  | { type: 'add'; meta: LibraryMeta }
+  | { type: 'update'; meta: LibraryMeta }
+  | { type: 'remove'; meta: LibraryMeta };
+
+export const modifiedAt = (m: LibraryMeta): number => m.modified ?? m.created;
 
 const DB_NAME = 'mc-buildit';
 const META = 'library-meta';
@@ -96,6 +108,12 @@ export class Library {
   private listeners = new Set<() => void>();
   /** Renders a thumbnail for a new item (set by the app, which owns the renderer). */
   thumbnailer?: (clip: Clip, anchor: Vec3) => string;
+  /** Called after each change made here (not for changes that came from the account). */
+  onLocalChange?: (c: LocalChange) => void;
+
+  private markLoaded!: () => void;
+  /** Resolves once the library has been read from this browser. */
+  readonly loaded = new Promise<void>((r) => { this.markLoaded = r; });
 
   subscribe(fn: () => void): void { this.listeners.add(fn); }
   private emit(): void { for (const fn of this.listeners) fn(); }
@@ -117,16 +135,19 @@ export class Library {
       console.error('Could not open the library', err);
       this.items = [];
     }
+    this.markLoaded();
     this.emit();
   }
 
   /** Saves a clip (already cropped) as a new item. */
   async add(name: string, clip: Clip, count: number, source?: LibraryMeta['source']): Promise<LibraryMeta> {
     const anchor = defaultAnchor(clip.sx, clip.sz);
+    const now = Date.now();
     const meta: LibraryMeta = {
       id: crypto.randomUUID(),
       name: name.trim() || `Build ${this.items.length + 1}`,
-      created: Date.now(),
+      created: now,
+      modified: now,
       sx: clip.sx, sy: clip.sy, sz: clip.sz,
       count, anchor,
       thumb: this.thumbnailer?.(clip, anchor) ?? '',
@@ -140,6 +161,7 @@ export class Library {
     this.clips.set(meta.id, clip);
     this.items.unshift(meta);
     this.emit();
+    this.onLocalChange?.({ type: 'add', meta });
     return meta;
   }
 
@@ -153,6 +175,7 @@ export class Library {
       const db = await this.open();
       const tx = db.transaction([META, CLIPS], 'readwrite');
       for (const { meta, clip } of fresh) {
+        delete meta.syncedTo;
         if (!meta.thumb && this.thumbnailer) meta.thumb = this.thumbnailer(clip, meta.anchor);
         tx.objectStore(META).put(meta);
         tx.objectStore(CLIPS).put(clip, meta.id);
@@ -161,6 +184,7 @@ export class Library {
       for (const { meta, clip } of fresh) { this.clips.set(meta.id, clip); this.items.push(meta); }
       this.items.sort((a, b) => b.created - a.created);
       this.emit();
+      for (const { meta } of fresh) this.onLocalChange?.({ type: 'add', meta });
     }
     return { added: fresh.length, skipped: items.length - fresh.length };
   }
@@ -178,15 +202,51 @@ export class Library {
   async update(id: string, patch: Partial<Pick<LibraryMeta, 'name' | 'anchor'>>): Promise<void> {
     const item = this.get(id);
     if (!item) return;
-    Object.assign(item, patch);
-    const db = await this.open();
-    const tx = db.transaction(META, 'readwrite');
-    tx.objectStore(META).put(item);
-    await done(tx);
+    Object.assign(item, patch, { modified: Date.now() });
+    await this.writeMeta(item);
     this.emit();
+    this.onLocalChange?.({ type: 'update', meta: item });
   }
 
   async remove(id: string): Promise<void> {
+    const item = this.get(id);
+    await this.dropLocal(id);
+    if (item) this.onLocalChange?.({ type: 'remove', meta: item });
+  }
+
+  // ---- for sync: changes that came from the account (no onLocalChange) -------------
+
+  private async writeMeta(meta: LibraryMeta): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(META, 'readwrite');
+    tx.objectStore(META).put(meta);
+    await done(tx);
+  }
+
+  /** Adds or replaces an item. Pass the clip for a new item; leave it out to change only the metadata. */
+  async putFromCloud(meta: LibraryMeta, clip?: Clip): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction([META, CLIPS], 'readwrite');
+    tx.objectStore(META).put(meta);
+    if (clip) tx.objectStore(CLIPS).put(clip, meta.id);
+    await done(tx);
+    if (clip) this.clips.set(meta.id, clip);
+    const i = this.items.findIndex((x) => x.id === meta.id);
+    if (i >= 0) this.items[i] = meta; else this.items.push(meta);
+    this.items.sort((a, b) => b.created - a.created);
+    this.emit();
+  }
+
+  /** Records which account an item is synced with. */
+  async setSynced(id: string, user: string): Promise<void> {
+    const item = this.get(id);
+    if (!item || item.syncedTo === user) return;
+    item.syncedTo = user;
+    await this.writeMeta(item);
+  }
+
+  /** Removes an item from this browser only. */
+  async dropLocal(id: string): Promise<void> {
     const db = await this.open();
     const tx = db.transaction([META, CLIPS], 'readwrite');
     tx.objectStore(META).delete(id);

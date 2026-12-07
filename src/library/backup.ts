@@ -42,7 +42,9 @@ export function exportLibrary(items: { meta: LibraryMeta; clip: Clip }[]): Blob 
     files[dir + 'positions.bin'] = toLE(clip.positions);
     files[dir + 'blocks.bin'] = toLE(clip.blocks.idx);
   }
-  const manifest = { format: FORMAT, version: VERSION, exported: new Date().toISOString(), items: items.map((i) => i.meta) };
+  // syncedTo is this browser's link to an account: leave it out of files.
+  const metas = items.map(({ meta }) => { const { syncedTo: _, ...rest } = meta; return rest; });
+  const manifest = { format: FORMAT, version: VERSION, exported: new Date().toISOString(), items: metas };
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 1));
   const zip = zipSync(files, { level: 6 });
   return new Blob([zip as BlobPart], { type: 'application/zip' });
@@ -74,13 +76,9 @@ export function readBackup(data: Uint8Array): { items: { meta: LibraryMeta; clip
 }
 
 function readItem(m: Partial<LibraryMeta>, files: Record<string, Uint8Array>): { meta: LibraryMeta; clip: Clip } {
-  const int = (v: unknown, lo: number, hi: number) => {
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new Error(`Bad number ${v}`);
-    return v;
-  };
-  if (typeof m.id !== 'string' || !/^[\w-]{1,64}$/.test(m.id)) throw new Error('Bad id');
-  const sx = int(m.sx, 1, MAX_SIDE), sy = int(m.sy, 1, MAX_SIDE), sz = int(m.sz, 1, MAX_SIDE);
-  const dir = `items/${m.id}/`;
+  const meta = cleanMeta(m);
+  const { sx, sy, sz } = meta;
+  const dir = `items/${meta.id}/`;
   const pal = files[dir + 'palette.json'], pos = files[dir + 'positions.bin'], blk = files[dir + 'blocks.bin'];
   if (!pal || !pos || !blk) throw new Error('Missing block data');
   const palette = JSON.parse(strFromU8(pal)) as unknown;
@@ -93,23 +91,39 @@ function readItem(m: Partial<LibraryMeta>, files: Record<string, Uint8Array>): {
     const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
     if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) throw new Error('Block outside the item');
   }
+  if (typeof m.count !== 'number') meta.count = idx.length;
+  return { meta, clip: { sx, sy, sz, positions, blocks: { palette: palette as string[], idx } } };
+}
+
+/**
+ * Checks item metadata from outside this browser (a backup file or the account) and keeps only
+ * safe values. Throws if the id or size is unusable.
+ */
+export function cleanMeta(m: Partial<LibraryMeta>): LibraryMeta {
+  const int = (v: unknown, lo: number, hi: number) => {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new Error(`Bad number ${v}`);
+    return v;
+  };
+  if (typeof m.id !== 'string' || !/^[\w-]{1,64}$/.test(m.id)) throw new Error('Bad id');
+  const sx = int(m.sx, 1, MAX_SIDE), sy = int(m.sy, 1, MAX_SIDE), sz = int(m.sz, 1, MAX_SIDE);
   const a = m.anchor ?? { x: 0, y: 0, z: 0 };
   const clampA = (v: unknown, n: number) => Math.max(0, Math.min(n - 1, Math.round(Number(v) || 0)));
-  const meta: LibraryMeta = {
+  const created = typeof m.created === 'number' && Number.isFinite(m.created) ? m.created : Date.now();
+  return {
     id: m.id,
     name: (typeof m.name === 'string' && m.name.trim()) ? m.name.trim().slice(0, 120) : 'Imported build',
-    created: typeof m.created === 'number' ? m.created : Date.now(),
+    created,
+    modified: typeof m.modified === 'number' && Number.isFinite(m.modified) ? m.modified : created,
     sx, sy, sz,
-    count: typeof m.count === 'number' ? m.count : idx.length,
+    count: typeof m.count === 'number' && m.count >= 0 ? Math.floor(m.count) : 0,
     anchor: { x: clampA(a.x, sx), y: clampA(a.y, sy), z: clampA(a.z, sz) },
     // Only keep thumbnails that are plain PNG data URLs.
-    thumb: typeof m.thumb === 'string' && m.thumb.startsWith('data:image/png;base64,') ? m.thumb : '',
+    thumb: typeof m.thumb === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]*$/.test(m.thumb) ? m.thumb : '',
     source: m.source && typeof m.source === 'object' ? {
-      world: String(m.source.world ?? '').slice(0, 200), dim: String(m.source.dim ?? ''),
+      world: String(m.source.world ?? '').slice(0, 200), dim: String(m.source.dim ?? '').slice(0, 40),
       x: Number(m.source.x) || 0, y: Number(m.source.y) || 0, z: Number(m.source.z) || 0,
     } : undefined,
   };
-  return { meta, clip: { sx, sy, sz, positions, blocks: { palette: palette as string[], idx } } };
 }
 
 /** Saves a blob through the browser's download prompt. */

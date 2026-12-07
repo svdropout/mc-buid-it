@@ -35,6 +35,7 @@ export class LibraryPanel {
         <label class="file-btn" title="Add items from a backup file">Import…<input type="file" name="lib-import" accept=".zip,application/zip" hidden /></label>
         <span class="lib-status muted"></span>
       </div>
+      <div class="lib-sync muted" hidden></div>
       <div class="list lib-list"></div>`;
     this.list = this.el.querySelector('.lib-list')!;
     this.detail = this.el.querySelector('.lib-detail')!;
@@ -83,6 +84,14 @@ export class LibraryPanel {
     }
     this.render();
     this.updatePreview();
+  }
+
+  /** Shows the account sync status under the Export/Import buttons. */
+  setSync(text: string, bad: boolean): void {
+    const el = this.el.querySelector<HTMLElement>('.lib-sync')!;
+    el.textContent = text;
+    el.hidden = !text;
+    el.classList.toggle('bad', bad);
   }
 
   // ---- internals ------------------------------------------------------------------
@@ -191,7 +200,12 @@ export class LibraryPanel {
   private render(): void {
     const items = this.library.items;
     const item = this.item();
-    if (this.selected && !item) this.selected = null;
+    if (this.selected && !item) {
+      // The open item was removed (here or by sync): leave the preview.
+      this.selected = null;
+      this.picking = false;
+      queueMicrotask(() => this.updatePreview());
+    }
 
     this.list.innerHTML = items.length
       ? items.map((it) => `
@@ -205,7 +219,7 @@ export class LibraryPanel {
         </div>`).join('')
       : `<div class="empty">Your library is empty.<br /><br />
           To add a build: open the <b>Build</b> tab, select it, then press <b>Save to library</b> under "Selected blocks".<br /><br />
-          Saved builds stay in this browser and can be placed into any world.
+          Saved builds stay in this browser (and in your account, if you sign in) and can be placed into any world.
           Use <b>Export library</b> to back them up, and <b>Import…</b> to restore a backup.</div>`;
 
     this.detail.hidden = !item;

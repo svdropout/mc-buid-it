@@ -251,3 +251,29 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .build .file-btn:hover { border-color: var(--muted); }
 .lib-status { flex-basis: 100%; font-size: 11px; line-height: 1.4; }
 .lib-status:empty { display: none; }
+
+/* ---- account menu (header) ---- */
+.account { position: relative; }
+.account-btn { border: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.account-btn.signed-in::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
+.account-pop {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: 300px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+  box-shadow: 0 10px 30px #0008; display: flex; flex-direction: column; gap: 8px; line-height: 1.45;
+}
+.account-pop form { display: flex; flex-direction: column; gap: 8px; }
+.account-pop p { margin: 0; }
+.account-pop .small { font-size: 12px; }
+.account-pop .email { overflow-wrap: anywhere; }
+.account-pop .row { display: flex; gap: 6px; align-items: center; }
+.account-pop button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.account-pop button:hover:not(:disabled) { border-color: var(--muted); }
+.account-pop button:disabled { opacity: 0.6; cursor: default; }
+.account-pop button.primary { background: var(--accent); border-color: var(--accent); color: #0d1a08; font-weight: 600; }
+.account-pop input[type=email] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; }
+.account-pop a { color: var(--accent-2); }
+.account-pop .note { margin: 0; }
+.sync-line { color: var(--muted); }
+.sync-line.bad { color: #f0a0a0; }
+.lib-sync { padding: 0 12px 8px; font-size: 12px; }
+.lib-sync.bad { color: #f0a0a0; }

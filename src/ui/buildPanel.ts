@@ -1,6 +1,7 @@
 // Build mode: select volumes, remove / copy / paste / move blocks, and AI builds.
 
 import { designerStatus, requestDesign } from '../build/ai';
+import { account } from '../cloud/supabase';
 import { DESIGN_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
 import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, fillBlock, fillLand, guessLand } from '../build/fill';
 import { Clip, Editor, Transform, transformClip, transformPoint, transformShapes } from '../build/editor';
@@ -413,7 +414,7 @@ export class BuildPanel {
         prompt: retry ? `${prompt}\n\n(Make a different design from last time.)` : prompt,
         w, d, h, terrain, ground: groundNames, contents, shape: this.describeShape(sel), facing, dimension: dim,
       };
-      const { design, usage } = await requestDesign(req, (e) => {
+      const { design, usage, quota } = await requestDesign(req, (e) => {
         status.textContent = e.phase === 'thinking'
           ? `Opus is designing… ${e.seconds}s`
           : `Writing the build plan… ${e.chars.toLocaleString()} characters, ${e.seconds}s`;
@@ -423,7 +424,7 @@ export class BuildPanel {
       const cs = designChanges(design, sel.x, sel.y, sel.z, keep);
       this.ai.lastLabel = `Opus: ${design.title}`;
       await editor.apply(dim, this.ai.lastLabel, cs);
-      status.innerHTML = `<b>${esc(design.title)}</b> — ${esc(design.description)}<br><span class="muted">${design.operations.length} operations, ${cs.size.toLocaleString()} blocks · ${usage.input.toLocaleString()} in / ${usage.output.toLocaleString()} out tokens</span>`;
+      status.innerHTML = `<b>${esc(design.title)}</b> — ${esc(design.description)}<br><span class="muted">${design.operations.length} operations, ${cs.size.toLocaleString()} blocks · ${usage.input.toLocaleString()} in / ${usage.output.toLocaleString()} out tokens${quota ? ` · ${quota.limit - quota.used} of ${quota.limit} designs left today` : ''}</span>`;
     } catch (err) {
       status.textContent = (err as Error).name === 'AbortError' ? 'Cancelled.' : (err as Error).message;
     } finally {
@@ -433,11 +434,18 @@ export class BuildPanel {
     }
   }
 
+  /** Re-checks whether Opus designs can be used (after signing in or out). */
+  refreshDesigner(): void { void this.checkDesigner(); }
+
   private async checkDesigner(): Promise<void> {
     const s = await designerStatus();
     const el = this.el.querySelector<HTMLElement>('.ai-key')!;
-    if (!s.available) el.innerHTML = 'AI building needs the local dev server (<code>npm run dev</code>).';
-    else if (!s.keyConfigured) el.innerHTML = 'Add <code>ANTHROPIC_API_KEY=…</code> to <code>.env.local</code> in the project folder, then restart <code>npm run dev</code>.';
+    if (!s.available) el.innerHTML = 'Opus designs aren\'t available here: the server that calls Opus isn\'t running.';
+    else if (!s.keyConfigured) {
+      el.innerHTML = import.meta.env.DEV
+        ? 'Add <code>ANTHROPIC_API_KEY=…</code> to <code>.env.local</code> in the project folder, then restart <code>npm run dev</code>.'
+        : 'Opus designs aren\'t set up on this site yet (the server has no Anthropic API key).';
+    } else if (s.signInRequired && !account.user) el.innerHTML = '<b>Sign in</b> (top right) to use Opus designs.';
     else el.textContent = '';
     el.hidden = !el.innerHTML;
   }

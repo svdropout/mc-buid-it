@@ -4,7 +4,8 @@ A browser tool for exploring Minecraft **Java Edition** worlds: fly around in 3D
 choose which block types to show, see where you are, and get directions to
 landmarks such as spawn, fortresses, strongholds, monuments, dungeons and ancient cities.
 
-Everything runs locally in the browser. World files are never uploaded.
+Everything runs in the browser and world files are never uploaded. Signing in (optional) keeps
+your saved library items in your account; see [Accounts and hosting](#accounts-and-hosting).
 
 ## Run it
 
@@ -124,6 +125,11 @@ ANTHROPIC_API_KEY=sk-ant-...
 Then restart `npm run dev`. Step-by-step instructions are in [API-KEY.md](API-KEY.md). Each
 design is one Opus 5.5 request (high effort, adaptive thinking, structured JSON output).
 
+When accounts are set up (the `VITE_SUPABASE_*` settings below), designs need a signed-in user
+and each user gets **20 per day**. Without those settings (plain local use) there's no sign-in
+and no limit. To change the limit, change `daily_limit` in `public.use_design_quota()` with a
+new migration.
+
 ### Saving to your world
 
 Edits stay in the app until you click **Save to world…**. **Close the world in Minecraft
@@ -138,6 +144,51 @@ first**, or the game will overwrite your changes when it saves.
 Only blocks are changed. Lighting and heightmaps of edited chunks are marked for Minecraft
 to recompute. Chests or spawners whose block was replaced lose their contents, and pasted
 chests are empty. Edits in chunks Minecraft has never generated aren't saved.
+
+## Accounts and hosting
+
+The site is hosted on **Vercel** (the static app plus two functions in `api/`) with **Supabase**
+for accounts and the cloud library. Pushing to `main` on GitHub deploys it.
+
+**Signing in** uses an emailed link (no passwords). Signed out, everything works as before
+and the library stays in this browser. Signed in:
+
+- The library syncs with the account: items only in this browser are uploaded, items only
+  in the account are downloaded, and renames, anchor changes and deletes go both ways (the
+  newest change wins). This browser's copy (IndexedDB) is always the working copy, so it
+  keeps working offline and catches up later.
+- Signing out keeps the library in this browser. If a different account signs in on the same
+  browser, the first account's items are removed from the browser (they stay in that account).
+- Opus designs are allowed, up to the daily limit.
+
+**Settings** (`.env.local` locally; Vercel → Settings → Environment Variables when hosted):
+
+| Name | What | Secret? |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | Used only by the server to call Opus | **Yes**: never give it a `VITE_` prefix |
+| `VITE_SUPABASE_URL` | `https://<project ref>.supabase.co` | No (public) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key (`sb_publishable_…`) | No (public; access rules protect the data) |
+
+See `.env.example`. The Supabase secret / service-role key isn't used anywhere.
+
+**Database**: migrations are in `supabase/migrations/` and are applied with the Supabase CLI
+(`supabase db push --remote`). They create:
+
+- `library_items`: one row per item, readable and writable only by its owner (row level security).
+- Storage bucket `library`: one zip per item at `<user id>/<item id>.zip`, in the same format as
+  an exported backup, private to its owner.
+- `design_usage` and `use_design_quota()`: the daily Opus limit. Users can read their own count;
+  only the function changes it.
+
+Sign-in redirect URLs (localhost:5178 and `https://mc-buildit*.vercel.app`) are in
+`supabase/config.jsonc` and pushed with `supabase config push`. Add your own domain there if you
+set one up. Supabase's built-in email sender only allows a few emails per hour; for real use,
+set up custom SMTP (for example Resend) in the Supabase dashboard.
+
+**Moving to other services**: only `src/cloud/supabase.ts` (sign-in) and
+`src/library/cloudStore.ts` (the cloud library) talk to Supabase from the browser, and the
+server's only Supabase call is the quota check in `server/designHandler.ts`. The functions in
+`api/` are plain Node request handlers.
 
 ## What it can find, and what it can't
 
@@ -171,6 +222,13 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/build/*` | Selection shapes, edit history/clipboard, Opus design format, saving |
 | `src/library/library.ts` | Library storage (IndexedDB), cropping, anchors |
 | `src/library/backup.ts` | Library export/import zips |
+| `src/library/sync.ts` | Keeps the library in step with the signed-in account |
+| `src/library/cloudStore.ts` | The account's copy of the library (Supabase table + storage) |
+| `src/cloud/supabase.ts` | Sign-in (Supabase Auth) |
+| `src/ui/account.ts` | Header account menu |
 | `src/render/preview.ts` | Library item preview (orbit view, anchor, axes) and thumbnails |
 | `src/world/chunkWrite.ts` | Writing edited blocks back into chunk NBT |
-| `server/designer.ts` | Dev-server endpoint that calls Claude Opus 5.5 |
+| `server/designHandler.ts` | The Opus designer endpoint (calls Claude Opus 5.5, checks sign-in and the daily limit) |
+| `server/designer.ts` | Serves that endpoint from the Vite dev server |
+| `api/` | The same endpoint as Vercel functions for the hosted site |
+| `supabase/` | Database migrations and auth settings |

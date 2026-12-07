@@ -2,6 +2,9 @@ import './style.css';
 import { Editor } from './build/editor';
 import { requestWriteAccess, saveEdits } from './build/save';
 import { Library } from './library/library';
+import { LibrarySync } from './library/sync';
+import { account } from './cloud/supabase';
+import { AccountMenu } from './ui/account';
 import { PreviewScene, renderThumbnail } from './render/preview';
 import { compass } from './nav';
 import { Viewer } from './render/viewer';
@@ -54,6 +57,12 @@ libraryPanel.onPlace = (id) => {
   showTab('build');
   build.startPlacing(id);
 };
+// Accounts: sync starts once the library has loaded from this browser.
+const sync = account.enabled ? new LibrarySync(library) : null;
+const accountMenu = new AccountMenu(sync);
+$('#account-slot').replaceWith(accountMenu.el);
+sync?.subscribe(() => libraryPanel.setSync(sync.state.text, sync.state.error));
+account.subscribe(() => build.refreshDesigner());
 void library.load();
 editor.onTouched = (dim, positions) => {
   viewer.invalidateChunks(dim, positions);
@@ -459,4 +468,4 @@ const worldUrl = new URLSearchParams(location.search).get('world');
 if (worldUrl) guardedLoad(() => fromUrl(worldUrl));
 
 // Handy for debugging in the browser console during development.
-if (import.meta.env.DEV) Object.assign(window, { buildit: { viewer, editor, pool, build, minimap, library, libraryPanel, preview } });
+if (import.meta.env.DEV) Object.assign(window, { buildit: { viewer, editor, pool, build, minimap, library, libraryPanel, preview, sync, account } });

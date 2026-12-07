@@ -24,6 +24,7 @@
       <label class="ctl">View <input id="render-dist" type="range" min="4" max="24" value="10" /><span id="render-dist-val">10</span></label>
       <label class="ctl" title="Hide every block above this height to see inside caves and buildings">Cut above Y
         <input id="cut-y" type="range" min="-64" max="321" value="321" /><span id="cut-y-val">off</span></label>
+      <div id="account-slot"></div>
     </header>
     <div class="layout">
       <aside class="sidebar">
@@ -42,7 +43,7 @@
           <p><b>Open world folder</b> and pick a save from<br />
             <code>~/Library/Application Support/minecraft/saves/</code> (Mac) or <code>%appdata%\.minecraft\saves\</code> (Windows),<br />
             or drag a world folder or .zip onto this page.</p>
-          <p class="muted">Everything stays in your browser. Nothing is uploaded.</p>
+          <p class="muted">Worlds stay in your browser and are never uploaded. If you sign in, only your saved library items are kept in your account.</p>
         </div>
         <div id="hud" class="hud" hidden></div>
         <div class="help" id="help">
