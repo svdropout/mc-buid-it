@@ -20,6 +20,8 @@ export interface ServerEnv {
   ANTHROPIC_API_KEY?: string;
   VITE_SUPABASE_URL?: string;
   VITE_SUPABASE_PUBLISHABLE_KEY?: string;
+  /** Set by Vercel. When hosted, designs always need accounts, so the key can't be used freely. */
+  VERCEL?: string;
 }
 
 const SYSTEM = `You are an expert Minecraft (Java Edition) builder. You design one thing at a time
@@ -158,7 +160,10 @@ class UserError extends Error {}
  */
 async function useQuota(env: ServerEnv, authHeader: string | undefined): Promise<DesignQuota | undefined> {
   const url = env.VITE_SUPABASE_URL, key = env.VITE_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return undefined; // no accounts set up (plain local use): no limit
+  if (!url || !key) {
+    if (env.VERCEL) throw new UserError('Opus designs are turned off: accounts aren\'t set up on this server yet.');
+    return undefined; // plain local use without accounts: no sign-in, no limit
+  }
   const token = /^Bearer (\S+)$/.exec(authHeader ?? '')?.[1];
   if (!token) throw new UserError('Sign in (top right) to use Opus designs.');
   const res = await fetch(`${url}/rest/v1/rpc/use_design_quota`, {
@@ -180,7 +185,7 @@ export function handleStatus(env: ServerEnv, res: ServerResponse): void {
     designer: true,
     keyConfigured: !!env.ANTHROPIC_API_KEY,
     model: MODEL,
-    signInRequired: !!(env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY),
+    signInRequired: !!(env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY) || !!env.VERCEL,
   }));
 }
 
