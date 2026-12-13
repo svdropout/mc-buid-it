@@ -4,3 +4,4 @@ public/test-world.zip
 .DS_Store
 .env.local
 .env*.local
+build-server

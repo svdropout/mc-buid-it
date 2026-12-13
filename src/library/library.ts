@@ -245,6 +245,14 @@ export class Library {
     await this.writeMeta(item);
   }
 
+  /** Forgets which account an item was synced with. */
+  async clearSynced(id: string): Promise<void> {
+    const item = this.get(id);
+    if (!item?.syncedTo) return;
+    delete item.syncedTo;
+    await this.writeMeta(item);
+  }
+
   /** Removes an item from this browser only. */
   async dropLocal(id: string): Promise<void> {
     const db = await this.open();

@@ -1,15 +1,17 @@
-// Dev-server routes for the Opus designer. The hosted site uses the same handlers from api/.
+// Dev-server routes: the Vite dev server answers /api/* with the same handlers as production.
 
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { handleDesign, handleStatus, type ServerEnv } from './designHandler';
+import { createApi } from './api.js';
+import type { ServerEnv } from './designHandler.js';
 
 export function designerPlugin(env: ServerEnv): Plugin {
   return {
-    name: 'mc-buildit-designer',
+    name: 'mc-buildit-api',
     configureServer(server) {
-      server.middlewares.use('/api/status', (_req: IncomingMessage, res: ServerResponse) => handleStatus(env, res));
-      server.middlewares.use('/api/design', (req: IncomingMessage, res: ServerResponse) => { void handleDesign(env, req, res); });
+      const api = createApi(env);
+      server.middlewares.use((req, res, next) => {
+        api(req, res).then((handled) => { if (!handled) next(); }, next);
+      });
     },
   };
 }

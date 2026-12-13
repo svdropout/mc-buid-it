@@ -11,13 +11,16 @@
 // - Items in this browser that are synced with a different account are removed from this browser
 //   when someone else signs in (they're still in that other account).
 
-import { account, supabase, type User } from '../cloud/supabase';
-import { SupabaseStore, type CloudStore, type RemoteItem } from './cloudStore';
+import { account, type User } from '../cloud/account';
+import { HttpStore, type CloudStore, type RemoteItem } from './cloudStore';
 import { modifiedAt, type Library, type LibraryMeta, type LocalChange } from './library';
 
 export interface SyncState { busy: boolean; text: string; error: boolean }
 
 const TOMBSTONES = 'mcb-library-deleted';
+/** Which account system this browser's sync marks belong to (bump when the account system changes). */
+const BACKEND = 'mcb-sync-backend';
+const BACKEND_NOW = 'server-v1';
 const REFRESH_AFTER = 60_000;
 
 type Tombstones = Record<string, { user: string; at: number }>;
@@ -43,9 +46,10 @@ export class LibrarySync {
 
   constructor(private library: Library) {
     library.onLocalChange = (c) => { void this.enqueue(() => this.push(c)); };
+    void this.enqueue(() => this.forgetOldAccounts());
     account.subscribe((user) => {
       this.user = user;
-      this.store = user && supabase ? new SupabaseStore(supabase, user.id) : null;
+      this.store = user ? new HttpStore(() => account.expired()) : null;
       if (user) void this.syncNow();
       else this.set({ busy: false, error: false, text: account.enabled ? 'Saved in this browser only. Sign in to keep it in your account.' : '' });
     });
@@ -55,6 +59,19 @@ export class LibrarySync {
   }
 
   subscribe(fn: () => void): void { this.listeners.add(fn); }
+
+  /**
+   * After a change of account system, items here are still marked as synced with accounts that
+   * no longer exist, and sync would remove them from this browser. Clear those marks once, so
+   * the items upload to whichever account signs in next.
+   */
+  private async forgetOldAccounts(): Promise<void> {
+    if (localStorage.getItem(BACKEND) === BACKEND_NOW) return;
+    await this.library.loaded;
+    for (const item of this.library.items) if (item.syncedTo) await this.library.clearSynced(item.id);
+    localStorage.removeItem(TOMBSTONES);
+    localStorage.setItem(BACKEND, BACKEND_NOW);
+  }
 
   private set(s: Partial<SyncState>): void {
     this.state = { ...this.state, ...s };
@@ -68,8 +85,9 @@ export class LibrarySync {
   }
 
   private fail(err: unknown): void {
+    if (!this.user) return; // signed out meanwhile (e.g. the session ended): nothing to retry
     console.error('Library sync failed', err);
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = (err instanceof Error ? err.message : String(err)).replace(/\.$/, '');
     const offline = !navigator.onLine || /fetch|network/i.test(msg);
     this.set({ busy: false, error: true, text: offline ? 'Offline: changes are saved here and will sync when you\'re back online.' : `Sync problem: ${msg}. It will try again.` });
     clearTimeout(this.retry);

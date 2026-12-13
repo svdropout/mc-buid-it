@@ -1,7 +1,6 @@
-// Browser side of the Opus designer: calls the server's /api/design endpoint
-// (the dev server locally, a Vercel function when hosted).
+// Browser side of the Opus designer: calls the server's /api/design endpoint (the dev server
+// locally, server/main.ts when hosted). The sign-in cookie goes along automatically.
 
-import { account } from '../cloud/supabase';
 import type { Design, DesignEvent, DesignQuota, DesignRequest } from './design';
 
 export interface DesignerStatus {
@@ -29,10 +28,9 @@ export async function requestDesign(
   onProgress: (e: Extract<DesignEvent, { type: 'progress' }>) => void,
   signal?: AbortSignal,
 ): Promise<{ design: Design; usage: { input: number; output: number }; quota?: DesignQuota }> {
-  const token = await account.token();
   const res = await fetch('/api/design', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify(req),
     signal,
   });

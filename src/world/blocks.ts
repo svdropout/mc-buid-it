@@ -228,10 +228,6 @@ export function displayName(name: string): string {
   return short(name).replace(/_/g, ' ');
 }
 
-export function isAir(name: string): boolean {
-  return NONE.has(short(name));
-}
-
 /** A shared name <-> numeric id table so hot loops work on numbers. */
 export class BlockRegistry {
   names: string[] = [];

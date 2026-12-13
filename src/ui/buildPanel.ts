@@ -1,7 +1,7 @@
 // Build mode: select volumes, remove / copy / paste / move blocks, and AI builds.
 
 import { designerStatus, requestDesign } from '../build/ai';
-import { account } from '../cloud/supabase';
+import { account } from '../cloud/account';
 import { DESIGN_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
 import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, fillBlock, fillLand, guessLand } from '../build/fill';
 import { Clip, Editor, Transform, transformClip, transformPoint, transformShapes } from '../build/editor';

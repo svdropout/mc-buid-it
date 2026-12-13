@@ -1,13 +1,11 @@
-// The Opus designer endpoint, shared by the Vite dev server (server/designer.ts) and the hosted
-// Vercel functions (api/). The Anthropic API key stays on the server; the browser never sees it.
+// The Opus designer endpoint (routed by server/api.ts). The Anthropic API key stays on the
+// server; the browser never sees it.
 //
 // GET  /api/status                       ->  { designer, keyConfigured, model, signInRequired }
 // POST /api/design  (body: DesignRequest) ->  newline-delimited DesignEvent JSON
 //
-// When Supabase is configured, designs need a signed-in user (Authorization: Bearer <token>)
-// and each one uses up one of that user's daily designs (public.use_design_quota()).
-//
-// Imports use .js extensions so the hosted function can load them as plain ES modules.
+// When accounts are set up (a database), designs need a signed-in user and each one uses up one
+// of that user's daily designs. The caller (api.ts) checks that and passes useQuota.
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
@@ -18,11 +16,14 @@ const MODEL = 'claude-opus-5-5';
 
 export interface ServerEnv {
   ANTHROPIC_API_KEY?: string;
-  VITE_SUPABASE_URL?: string;
-  VITE_SUPABASE_PUBLISHABLE_KEY?: string;
-  /** Set by Vercel. When hosted, designs always need accounts, so the key can't be used freely. */
-  VERCEL?: string;
+  /** Postgres connection string. Without it there are no accounts. */
+  DATABASE_URL?: string;
+  /** True when running on a host (Railway). Hosted, designs always need accounts. */
+  hosted?: boolean;
 }
+
+/** Opus designs each user can run per UTC day. */
+export const DAILY_DESIGNS = 20;
 
 const SYSTEM = `You are an expert Minecraft (Java Edition) builder. You design one thing at a time
 inside a volume the player selected, and describe it as a list of shape operations.
@@ -84,12 +85,15 @@ function describe(req: DesignRequest): string {
   ].join('\n');
 }
 
-/** The request body as text. Vercel may have parsed it already (req.body); the dev server hasn't. */
+/** The request body as text (designs are small; anything over 1 MB is refused). */
 async function readBody(req: IncomingMessage): Promise<string> {
-  const pre = (req as IncomingMessage & { body?: unknown }).body;
-  if (pre !== undefined) return typeof pre === 'string' ? pre : Buffer.isBuffer(pre) ? pre.toString('utf8') : JSON.stringify(pre);
   const parts: Buffer[] = [];
-  for await (const chunk of req) parts.push(chunk as Buffer);
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > 1024 * 1024) throw new UserError('The request is too large.');
+    parts.push(chunk as Buffer);
+  }
   return Buffer.concat(parts).toString('utf8');
 }
 
@@ -152,47 +156,28 @@ function friendlyError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-class UserError extends Error {}
+export class UserError extends Error {}
 
-/**
- * Checks the caller's sign-in and uses up one of their designs for today. The user's own token
- * does both: Supabase rejects a bad token, and the database function counts per user.
- */
-async function useQuota(env: ServerEnv, authHeader: string | undefined): Promise<DesignQuota | undefined> {
-  const url = env.VITE_SUPABASE_URL, key = env.VITE_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) {
-    if (env.VERCEL) throw new UserError('Opus designs are turned off: accounts aren\'t set up on this server yet.');
-    return undefined; // plain local use without accounts: no sign-in, no limit
-  }
-  const token = /^Bearer (\S+)$/.exec(authHeader ?? '')?.[1];
-  if (!token) throw new UserError('Sign in (top right) to use Opus designs.');
-  const res = await fetch(`${url}/rest/v1/rpc/use_design_quota`, {
-    method: 'POST',
-    headers: { apikey: key, authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: '{}',
-  });
-  if (res.status === 401 || res.status === 403) throw new UserError('Your sign-in has expired. Sign out and sign in again.');
-  if (!res.ok) throw new Error(`Couldn't check your daily design limit (HTTP ${res.status}). Try again.`);
-  const q = await res.json() as { allowed: boolean; used: number; limit: number };
-  if (!q.allowed) throw new UserError(`You've used all ${q.limit} Opus designs for today. More are available after midnight UTC.`);
-  return { used: q.used, limit: q.limit };
-}
-
-export function handleStatus(env: ServerEnv, res: ServerResponse): void {
+export function handleStatus(env: ServerEnv, res: ServerResponse, accounts: boolean): void {
   res.setHeader('content-type', 'application/json');
   res.setHeader('cache-control', 'no-store');
   res.end(JSON.stringify({
     designer: true,
     keyConfigured: !!env.ANTHROPIC_API_KEY,
     model: MODEL,
-    signInRequired: !!(env.VITE_SUPABASE_URL && env.VITE_SUPABASE_PUBLISHABLE_KEY) || !!env.VERCEL,
+    signInRequired: accounts || !!env.hosted,
   }));
 }
 
 let client: Anthropic | null = null;
 let clientKey: string | undefined;
 
-export async function handleDesign(env: ServerEnv, req: IncomingMessage, res: ServerResponse): Promise<void> {
+/**
+ * Runs one design. useQuota checks the caller may design and uses up one of today's designs; it
+ * throws a UserError when they can't.
+ */
+export async function handleDesign(env: ServerEnv, req: IncomingMessage, res: ServerResponse,
+  useQuota: () => Promise<DesignQuota | undefined>): Promise<void> {
   if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
   res.setHeader('content-type', 'application/x-ndjson');
   res.setHeader('cache-control', 'no-store');
@@ -205,7 +190,7 @@ export async function handleDesign(env: ServerEnv, req: IncomingMessage, res: Se
     const problem = validRequest(body);
     if (problem) throw new UserError(problem);
     if (!env.ANTHROPIC_API_KEY) throw new Error('authentication: no api key');
-    const quota = await useQuota(env, req.headers.authorization);
+    const quota = await useQuota();
     if (!client || clientKey !== env.ANTHROPIC_API_KEY) {
       client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
       clientKey = env.ANTHROPIC_API_KEY;
