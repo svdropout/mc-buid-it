@@ -115,8 +115,9 @@ Inside the zip: `manifest.json` (names, sizes, anchors, thumbnails) and, per ite
 
 ### Opus 5.5 setup
 
-Fill with Opus needs an Anthropic API key on the dev server. The key stays on the server and
-is never sent to the browser. Create `.env.local` in the project folder:
+Fill with Opus needs an Anthropic API key on the server (on Railway, the service's Variables).
+The key stays on the server and is never sent to the browser. Locally, create `.env.local` in
+the project folder:
 
 ```
 ANTHROPIC_API_KEY=sk-ant-...
@@ -125,10 +126,9 @@ ANTHROPIC_API_KEY=sk-ant-...
 Then restart `npm run dev`. Step-by-step instructions are in [API-KEY.md](API-KEY.md). Each
 design is one Opus 5.5 request (high effort, adaptive thinking, structured JSON output).
 
-When accounts are set up (the `VITE_SUPABASE_*` settings below), designs need a signed-in user
-and each user gets **20 per day**. Without those settings (plain local use) there's no sign-in
-and no limit. To change the limit, change `daily_limit` in `public.use_design_quota()` with a
-new migration.
+When accounts are set up (a `DATABASE_URL`, see below), designs need a signed-in user and each
+user gets **20 per day**. Without a database (plain local use) there's no sign-in and no limit.
+To change the limit, change `DAILY_DESIGNS` in `server/designHandler.ts`.
 
 ### Saving to your world
 
@@ -147,11 +147,18 @@ chests are empty. Edits in chunks Minecraft has never generated aren't saved.
 
 ## Accounts and hosting
 
-The site is hosted on **Vercel** (the static app plus two functions in `api/`) with **Supabase**
-for accounts and the cloud library. Pushing to `main` on GitHub deploys it.
+The site runs on **Railway**: one Node server (`server/main.ts`) serves the built app and the
+`/api` routes, and a Railway **Postgres** database holds accounts, the cloud library and the
+daily design counts. Nothing else is needed, so it can move to any host that runs Node and
+Postgres.
 
-**Signing in** uses an emailed link (no passwords). Signed out, everything works as before
-and the library stays in this browser. Signed in:
+```
+npm run build   # the app into dist/, the server into build-server/
+npm start       # node build-server/main.js (reads PORT, DATABASE_URL, ANTHROPIC_API_KEY)
+```
+
+**Signing in** uses an email and password. Signed out, everything works as before and the
+library stays in this browser. Signed in:
 
 - The library syncs with the account: items only in this browser are uploaded, items only
   in the account are downloaded, and renames, anchor changes and deletes go both ways (the
@@ -160,35 +167,29 @@ and the library stays in this browser. Signed in:
 - Signing out keeps the library in this browser. If a different account signs in on the same
   browser, the first account's items are removed from the browser (they stay in that account).
 - Opus designs are allowed, up to the daily limit.
+- There's no password reset by email (there's no email service). Signed in, you can change
+  your password from the account menu.
 
-**Settings** (`.env.local` locally; Vercel → Settings → Environment Variables when hosted):
+How accounts are protected (`server/auth.ts`): passwords are hashed with scrypt; the session is
+a random token in an HttpOnly, SameSite=Lax cookie and only its hash is stored; requests that
+change anything must come from the site itself (Origin check); failed sign-ins and new
+accounts are rate limited; every library query is limited to the signed-in user's rows.
+
+**Settings** (`.env.local` locally; the Railway service's Variables when hosted):
 
 | Name | What | Secret? |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | Used only by the server to call Opus | **Yes**: never give it a `VITE_` prefix |
-| `VITE_SUPABASE_URL` | `https://<project ref>.supabase.co` | No (public) |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key (`sb_publishable_…`) | No (public; access rules protect the data) |
+| `ANTHROPIC_API_KEY` | Used only by the server to call Opus | **Yes** |
+| `DATABASE_URL` | Postgres connection string (on Railway: `${{Postgres.DATABASE_URL}}`) | **Yes** |
 
-See `.env.example`. The Supabase secret / service-role key isn't used anywhere.
+Nothing is sent to the browser except what the API returns, so no setting needs a `VITE_`
+prefix. The Railway database has no public address, so local development uses its own
+Postgres (put its `DATABASE_URL` in `.env.local`) or runs without accounts. If you ever enable
+a public TCP proxy on the database, set `DATABASE_PUBLIC_URL` and `npm run dev` will use it.
 
-**Database**: migrations are in `supabase/migrations/` and are applied with the Supabase CLI
-(`supabase db push --remote`). They create:
-
-- `library_items`: one row per item, readable and writable only by its owner (row level security).
-- Storage bucket `library`: one zip per item at `<user id>/<item id>.zip`, in the same format as
-  an exported backup, private to its owner.
-- `design_usage` and `use_design_quota()`: the daily Opus limit. Users can read their own count;
-  only the function changes it.
-
-Sign-in redirect URLs (localhost:5178 and `https://mc-buildit*.vercel.app`) are in
-`supabase/config.jsonc` and pushed with `supabase config push`. Add your own domain there if you
-set one up. Supabase's built-in email sender only allows a few emails per hour; for real use,
-set up custom SMTP (for example Resend) in the Supabase dashboard.
-
-**Moving to other services**: only `src/cloud/supabase.ts` (sign-in) and
-`src/library/cloudStore.ts` (the cloud library) talk to Supabase from the browser, and the
-server's only Supabase call is the quota check in `server/designHandler.ts`. The functions in
-`api/` are plain Node request handlers.
+**Database**: the server creates its tables when it starts (`server/db.ts`): `users`,
+`sessions`, `library_items` (one row per item), `library_files` (one zip per item, in the same
+format as an exported backup) and `design_usage`.
 
 ## What it can find, and what it can't
 
@@ -223,12 +224,15 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/library/library.ts` | Library storage (IndexedDB), cropping, anchors |
 | `src/library/backup.ts` | Library export/import zips |
 | `src/library/sync.ts` | Keeps the library in step with the signed-in account |
-| `src/library/cloudStore.ts` | The account's copy of the library (Supabase table + storage) |
-| `src/cloud/supabase.ts` | Sign-in (Supabase Auth) |
+| `src/library/cloudStore.ts` | The account's copy of the library (calls `/api/library`) |
+| `src/cloud/account.ts` | Sign-in state and calls to `/api/auth` |
 | `src/ui/account.ts` | Header account menu |
 | `src/render/preview.ts` | Library item preview (orbit view, anchor, axes) and thumbnails |
 | `src/world/chunkWrite.ts` | Writing edited blocks back into chunk NBT |
-| `server/designHandler.ts` | The Opus designer endpoint (calls Claude Opus 5.5, checks sign-in and the daily limit) |
-| `server/designer.ts` | Serves that endpoint from the Vite dev server |
-| `api/` | The same endpoint as Vercel functions for the hosted site |
-| `supabase/` | Database migrations and auth settings |
+| `server/main.ts` | Production server: the built app plus the API |
+| `server/api.ts` | All `/api` routes (shared by the dev server and production) |
+| `server/auth.ts` | Accounts: passwords, sessions, rate limits |
+| `server/library.ts` | The account's library (Postgres) |
+| `server/db.ts` | Database connection and tables |
+| `server/designHandler.ts` | The Opus designer endpoint (calls Claude Opus 5.5) |
+| `server/designer.ts` | Serves the API from the Vite dev server |

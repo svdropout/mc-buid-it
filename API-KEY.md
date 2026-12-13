@@ -1,8 +1,12 @@
 # Adding your Anthropic API key
 
 The **Fill → Opus 5.5** feature (Build tab) calls Claude Opus 5.5 to design structures.
-It needs an Anthropic API key. The key stays on your computer: the local dev server reads it
-and makes the API calls, so it is never sent to the browser.
+It needs an Anthropic API key. The key stays on the server: the server reads it and makes the
+API calls, so it is never sent to the browser.
+
+- **Hosted site (Railway):** add `ANTHROPIC_API_KEY` to the web service's **Variables** in the
+  Railway dashboard. Railway redeploys the service with it.
+- **On your computer:** follow the steps below.
 
 ## 1. Create `.env.local`
 
@@ -58,6 +62,7 @@ Then try a build: select a Rectangle on the ground (anchor "floor"), open **Fill
 | The yellow "Add ANTHROPIC_API_KEY" note is still there | The server didn't pick up the file. Check that the file is named exactly `.env.local`, is in `~/mc-buildit` (next to `package.json`), and that you restarted `npm run dev`. |
 | "The Anthropic API key was rejected" | The key is wrong or was revoked. Copy it again from the Anthropic Console (console.anthropic.com → API Keys). |
 | "Rate limited by the Anthropic API" | Wait a minute and try again. |
-| "AI building needs the local dev server" | You're viewing a built or hosted copy. AI building only works through `npm run dev`. |
+| "Opus designs aren't set up on this site yet" | The hosted server has no key. Add `ANTHROPIC_API_KEY` to the service's Variables on Railway. |
+| "Opus designs aren't available here" | The page isn't being served by the app's own server. Use `npm run dev`, or `npm run build` then `npm start`. |
 
 Each design is one Claude Opus 5.5 request and is billed to the account that owns the key.

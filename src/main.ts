@@ -3,7 +3,7 @@ import { Editor } from './build/editor';
 import { requestWriteAccess, saveEdits } from './build/save';
 import { Library } from './library/library';
 import { LibrarySync } from './library/sync';
-import { account } from './cloud/supabase';
+import { account } from './cloud/account';
 import { AccountMenu } from './ui/account';
 import { PreviewScene, renderThumbnail } from './render/preview';
 import { compass } from './nav';
@@ -58,10 +58,10 @@ libraryPanel.onPlace = (id) => {
   build.startPlacing(id);
 };
 // Accounts: sync starts once the library has loaded from this browser.
-const sync = account.enabled ? new LibrarySync(library) : null;
+const sync = new LibrarySync(library);
 const accountMenu = new AccountMenu(sync);
 $('#account-slot').replaceWith(accountMenu.el);
-sync?.subscribe(() => libraryPanel.setSync(sync.state.text, sync.state.error));
+sync.subscribe(() => libraryPanel.setSync(sync.state.text, sync.state.error));
 account.subscribe(() => build.refreshDesigner());
 void library.load();
 editor.onTouched = (dim, positions) => {

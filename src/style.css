@@ -270,9 +270,10 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .account-pop button:hover:not(:disabled) { border-color: var(--muted); }
 .account-pop button:disabled { opacity: 0.6; cursor: default; }
 .account-pop button.primary { background: var(--accent); border-color: var(--accent); color: #0d1a08; font-weight: 600; }
-.account-pop input[type=email] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; }
+.account-pop input[type=email], .account-pop input[type=password] { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; }
 .account-pop a { color: var(--accent-2); }
 .account-pop .note { margin: 0; }
+.account-pop .good { color: var(--accent); }
 .sync-line { color: var(--muted); }
 .sync-line.bad { color: #f0a0a0; }
 .lib-sync { padding: 0 12px 8px; font-size: 12px; }

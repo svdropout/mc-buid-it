@@ -92,7 +92,3 @@ export function selectionPositions(sel: Selection): Int32Array {
   return out;
 }
 
-/** Moves a selection's mask by an offset (used after moving blocks). */
-export function offsetSelection(sel: Selection, dx: number, dy: number, dz: number): Selection {
-  return { ...sel, x: sel.x + dx, y: sel.y + dy, z: sel.z + dz };
-}
