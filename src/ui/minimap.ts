@@ -32,11 +32,9 @@ export class Minimap {
     this.el.className = 'minimap';
     this.el.innerHTML = `
       <div class="minimap-bar">
-        <span class="minimap-title">Map</span>
         <button data-act="follow" class="on" title="Keep the map centered on you">Follow</button>
         <button data-act="in" title="Zoom in">+</button>
         <button data-act="out" title="Zoom out">−</button>
-        <button data-act="big" title="Bigger map">⤢</button>
       </div>
       <canvas></canvas>
       <div class="minimap-coords"></div>`;
@@ -98,7 +96,6 @@ export class Minimap {
       if (act === 'follow') this.setFollow(!this.follow);
       if (act === 'in') this.zoom = Math.min(8, this.zoom * 1.5);
       if (act === 'out') this.zoom = Math.max(0.02, this.zoom / 1.5);
-      if (act === 'big') this.el.classList.toggle('big');
     });
     let drag: { x: number; y: number; moved: boolean } | null = null;
     this.canvas.addEventListener('pointerdown', (e) => {

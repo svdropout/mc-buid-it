@@ -46,50 +46,64 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
 - **Blocks** tab: toggle any block type. Shift-click a row to show only that block.
   Presets: *Hide terrain* and *Ores only* (x-ray).
 - **Cut above Y**: removes every block above a height, giving a cross-section.
-- **Map**: drag to pan, scroll to zoom, click to move there, click a marker to select it.
+- **Map** panel (left column): drag to pan, scroll to zoom, click to move there, click a
+  marker to select it. **Info** shows your dimension, position, facing and speed.
 
-## Build mode
+## Building
 
-Open the **Build** tab. The switch at the top decides what a click in the 3D view does:
-**Select** or **Place**.
+Editing happens in the column of panels on the left of the 3D view. Click a panel's header to
+open or close it; the app remembers which are open.
 
-**Selecting.** Pick a shape (Rectangle, Sphere, Cone, Pyramid, Cylinder) and click a block
-to place it. Set its corner and X/Y/Z size in the panel. Add more shapes with **Add**,
-**Subtract** or **Intersect** to carve the selection (e.g. a box minus a sphere). The
-"Clicked block is the shape's…" setting chooses whether the shape is centered on the block,
-sits on top of it ("floor"), or digs down from it ("top").
+- **Select** and **Place** are always available. Clicks in the 3D view go to whichever of the
+  two is open (the one with the green border). With both open, the one you used last gets
+  them. With neither open, a click shows the block's details.
+- **Transform**, **Edit** and **Fill** are greyed out until a region is selected.
 
-**With a selection you can:**
-- **Remove blocks:** set everything selected to air.
-- **Copy:** put the selected blocks on the clipboard.
-- **Move, rotate, flip:** shift the blocks by X/Y/Z, rotate 90/180/270° around the
-  selection's center, and/or mirror them. Stairs, doors, logs and other oriented blocks are
-  turned to match.
-- **Save to library:** keep the selected blocks as a library item (see below).
-- **Place (paste or library):** choose the clipboard or a library item, and rotation/flip.
-  In **Place** mode, click a block: the item's anchor goes on it (the gold box), with a
-  colored preview of the result. Adjust the anchor point if needed, then **Place**.
-- **Fill**, in one of three ways:
-  - **Block:** fill with any block (e.g. `stone`, `oak_planks`, `glass`). It can replace
-    everything, only empty space, or only solid blocks.
-  - **Land:** fill like natural ground: grass (or sand, snow…) where it meets the sky, a few
-    layers of dirt, then stone (deepslate below Y 0). "Match surroundings" picks the material
-    from the ground nearby. By default it only fills empty space, so it's handy for filling
-    holes.
-  - **Opus 5.5:** describe what to make (house, tower, cave, garden, or anything else).
-    Claude Opus 5.5 designs it to fit the selected volume, the terrain and what's in there now,
-    and only places blocks inside the selection's shape. To build on the ground, use a
-    Rectangle with "floor" and click the ground; for a cave, select a volume underground.
-    **Try another design** swaps in a new one.
+**Select.** Choose a shape (Rectangle, Sphere, Pyramid, Cone, Cylinder) and how it sits on the
+block you click: **Centered**, **Floor** (it sits on the surface) or **Top** (it digs down).
+Press **Add**, or just click a block in the world. Each shape gets a row: expand it to set its
+corner and size, or click another block to move it. With more than one shape, **Union**,
+**Subtract** and **Intersect** set how the open shape combines with the ones above it (e.g. a
+box minus a sphere). ✕ removes a shape.
 
-Everything can be undone (Ctrl+Z / Ctrl+Shift+Z).
+**Transform:** move the selected blocks by X/Y/Z, rotate them 90/180/270° around the
+selection's center, and/or flip them east–west or north–south. Stairs, doors, logs and other
+oriented blocks are turned to match. **Duplicate** leaves the original where it is and
+transforms a copy. **Don't change empty space** keeps air from overwriting what's at the
+destination. The selection follows the blocks.
+
+**Edit:**
+- **Copy:** put the selected blocks on the clipboard. Tick **Copy to library** and name it to
+  also keep it as a library item (see below).
+- **Cut:** copy, then clear.
+- **Clear:** set everything selected to air.
+
+**Fill**, in one of three ways:
+- **Block:** fill with any block (e.g. `stone`, `oak_planks`, `glass`). It can replace
+  everything, only empty space, or only solid blocks.
+- **Land:** fill like natural ground: grass (or sand, snow…) where it meets the sky, a few
+  layers of dirt, then stone (deepslate below Y 0). "Match surroundings" picks the material
+  from the ground nearby. By default it only fills empty space, so it's handy for filling
+  holes.
+- **AI:** describe what to make (house, tower, cave, garden, or anything else). Claude Opus
+  5.5 designs it to fit the selected volume, the terrain and what's in there now, and only
+  places blocks inside the selection's shape. To build on the ground, use a Rectangle with
+  "Floor" and click the ground; for a cave, select a volume underground. **Try another
+  design** swaps in a new one.
+
+**Place:** choose the clipboard or a library item as the **Source**, then click a block in the
+world: the item's anchor goes on it (the gold box), with a colored preview of the result.
+Adjust the anchor, rotation and flips if needed, then press **Place**. **Preview** shows or
+hides the preview.
+
+Everything can be undone with ↶ / ↷ in the top bar (or Ctrl+Z / Ctrl+Shift+Z).
 
 ## Library
 
 Save builds once and place them in any world.
 
-1. **Save:** in the Build tab, select the build, type a name under "Selected blocks" and press
-   **Save to library**. Empty (air) layers around it are trimmed.
+1. **Save:** select the build, open **Edit**, tick **Copy to library**, type a name and press
+   **Copy**. Empty (air) layers around it are trimmed.
 2. **Preview:** open the **Library** tab and click an item. The 3D view switches to the item on
    its own: drag to orbit, right-drag to pan, scroll to zoom. **← Back to world** returns.
 3. **Anchor:** the gold block is the anchor. When placing, the anchor goes on the block you
@@ -97,8 +111,8 @@ Save builds once and place them in any world.
    is the ground the anchor sits on. It starts at the middle of the bottom layer; change it
    with the X/Y/Z fields, the presets, or **Pick anchor in preview** and click a block. For
    example, set Y to 1 to sink a one-block foundation into the ground.
-4. **Place:** press **Place in world** (or pick the item in the Build tab's Place list), click a
-   block in the world, rotate/flip if you like, then **Place**.
+4. **Place:** press **Place in world** (or pick the item as the Source in the **Place** panel),
+   click a block in the world, rotate/flip if you like, then **Place**.
 
 Library items are stored in this browser (IndexedDB), separately from any world. They're
 lost if you clear this site's data, and they don't carry over to another browser, so back
@@ -218,7 +232,7 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/world/landmarks.ts` | Landmark categories |
 | `src/worker/world.worker.ts` | Background scanning (map, landmarks) and chunk meshing |
 | `src/render/viewer.ts` | three.js scene, camera, chunk streaming |
-| `src/ui/*` | Places, Blocks, Build, Library and Map panels |
+| `src/ui/*` | Places, Blocks and Library tabs; the left column of panels (`panel.ts`, `buildPanels.ts`, `minimap.ts`) |
 | `src/nav.ts` | Directions and Nether conversion |
 | `src/build/*` | Selection shapes, edit history/clipboard, Opus design format, saving |
 | `src/library/library.ts` | Library storage (IndexedDB), cropping, anchors |

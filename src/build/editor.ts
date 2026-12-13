@@ -153,11 +153,11 @@ export class Editor {
     return this.clipboard;
   }
 
-  remove(dim: Dimension, sel: Selection): Promise<Batch | null> {
+  remove(dim: Dimension, sel: Selection, label = `Clear ${sel.count.toLocaleString()} blocks`): Promise<Batch | null> {
     const cs = new ChangeSet();
     const p = selectionPositions(sel);
     for (let i = 0; i < p.length; i += 3) cs.set(p[i], p[i + 1], p[i + 2], AIR);
-    return this.apply(dim, `Remove ${sel.count.toLocaleString()} blocks`, cs);
+    return this.apply(dim, label, cs);
   }
 
   paste(dim: Dimension, clip: Clip, ox: number, oy: number, oz: number, skipAir: boolean, label = 'Paste'): Promise<Batch | null> {
@@ -168,20 +168,23 @@ export class Editor {
 
   /**
    * Moves the selected blocks by an offset, rotating (clockwise quarter turns, seen
-   * from above) and mirroring them around the selection's center.
+   * from above) and mirroring them around the selection's center. With `duplicate`, the
+   * original blocks stay where they are and a transformed copy is placed.
    * Returns where the moved blocks' bounding box now starts.
    */
-  async transform(dim: Dimension, sel: Selection, t: Transform, skipAir: boolean): Promise<{ x: number; y: number; z: number } | null> {
+  async transform(dim: Dimension, sel: Selection, t: Transform, skipAir: boolean, duplicate = false): Promise<{ x: number; y: number; z: number } | null> {
     const clip = await this.readClip(dim, sel);
     const moved = transformClip(clip, t.turns, t.flipX, t.flipZ);
     const ox = sel.x + Math.floor((sel.sx - moved.sx) / 2) + t.dx;
     const oy = sel.y + t.dy;
     const oz = sel.z + Math.floor((sel.sz - moved.sz) / 2) + t.dz;
     const cs = new ChangeSet();
-    const src = selectionPositions(sel);
-    for (let i = 0; i < src.length; i += 3) cs.set(src[i], src[i + 1], src[i + 2], AIR);
+    if (!duplicate) {
+      const src = selectionPositions(sel);
+      for (let i = 0; i < src.length; i += 3) cs.set(src[i], src[i + 1], src[i + 2], AIR);
+    }
     addClip(cs, moved, ox, oy, oz, skipAir);
-    const parts = [];
+    const parts = duplicate ? ['Duplicate'] : [];
     if (t.dx || t.dy || t.dz) parts.push('Move');
     if (t.turns) parts.push(`Rotate ${t.turns * 90}°`);
     if (t.flipX || t.flipZ) parts.push('Flip');

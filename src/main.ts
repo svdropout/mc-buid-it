@@ -9,9 +9,10 @@ import { PreviewScene, renderThumbnail } from './render/preview';
 import { compass } from './nav';
 import { Viewer } from './render/viewer';
 import { BlockPanel } from './ui/blockPanel';
-import { BuildPanel } from './ui/buildPanel';
+import { BuildPanels } from './ui/buildPanels';
 import { LibraryPanel } from './ui/libraryPanel';
 import { Minimap } from './ui/minimap';
+import { Panel } from './ui/panel';
 import { PlacesPanel } from './ui/placesPanel';
 import { WorkerPool } from './worker/pool';
 import { blockInfo, displayName } from './world/blocks';
@@ -25,7 +26,6 @@ const pool = new WorkerPool();
 const view = $('#view');
 const viewer = new Viewer(view, pool);
 const minimap = new Minimap();
-view.appendChild(minimap.el);
 const blocks = new BlockPanel();
 const places = new PlacesPanel();
 const tabBody = $('#tab-body');
@@ -35,7 +35,7 @@ library.thumbnailer = (clip) => renderThumbnail(viewer.renderer, clip);
 const preview = new PreviewScene(viewer.renderer.domElement, view);
 const libraryPanel = new LibraryPanel(library, preview);
 view.appendChild(libraryPanel.previewBar);
-const build = new BuildPanel({
+const build = new BuildPanels({
   editor, pool, viewer, library,
   dim: () => viewer.dim,
   camera: () => viewer.state(),
@@ -43,20 +43,30 @@ const build = new BuildPanel({
   blockNames: () => blocks.allNames(),
   worldName: () => world?.name ?? 'Unknown world',
 });
-tabBody.append(places.el, blocks.el, build.el, libraryPanel.el);
+tabBody.append(places.el, blocks.el, libraryPanel.el);
 blocks.el.hidden = true;
-build.setVisible(false);
 libraryPanel.setVisible(false);
+
+// The left column of collapsible panels over the 3D view: editing, then the map and position.
+const mapPanel = new Panel('map', 'Map', 'map', true);
+mapPanel.body.append(minimap.el);
+const infoPanel = new Panel('info', 'Info', 'info', true);
+const hud = document.createElement('div');
+hud.className = 'hud';
+hud.innerHTML = '<div class="muted">Open a world to see where you are.</div>';
+infoPanel.body.append(hud);
+const column = document.createElement('div');
+column.className = 'panels';
+column.append(...Object.values(build.panels).map((p) => p.el), mapPanel.el, infoPanel.el);
+view.append(column);
+$('#world-name').after(build.changesEl);
 libraryPanel.onPreview = (on) => {
   viewer.setPreview(on ? preview : null);
   view.classList.toggle('previewing', on);
   if (on) showCard(null);
 };
 viewer.onPreviewClick = (x, y) => libraryPanel.handlePreviewClick(x, y);
-libraryPanel.onPlace = (id) => {
-  showTab('build');
-  build.startPlacing(id);
-};
+libraryPanel.onPlace = (id) => build.startPlacing(id);
 // Accounts: sync starts once the library has loaded from this browser.
 const sync = new LibrarySync(library);
 const accountMenu = new AccountMenu(sync);
@@ -86,7 +96,6 @@ async function refreshMap(dim: Dimension, positions: Int32Array): Promise<void> 
 }
 
 const status = $('#status');
-const hud = $('#hud');
 const dimSelect = $<HTMLSelectElement>('#dim');
 
 // ---- app state ----------------------------------------------------------------
@@ -139,7 +148,6 @@ async function loadWorld(files: WorldFiles, handle: FileSystemDirectoryHandle | 
   if (id !== loadId) return;
 
   $('#welcome').hidden = true;
-  hud.hidden = false;
   $('#world-name').innerHTML = `<b>${escapeHtml(info.name)}</b> <span class="muted">${escapeHtml(info.version)}</span>`;
   document.title = `${info.name} · MC Buildit`;
 
@@ -289,11 +297,10 @@ cut.addEventListener('input', () => {
 
 function showTab(tab: string): void {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === tab));
-  if (tab === 'build' || tab === 'library') showCard(null);
+  if (tab === 'library') showCard(null);
   places.el.hidden = tab !== 'places';
   blocks.el.hidden = tab !== 'blocks';
   libraryPanel.setVisible(tab === 'library');
-  build.setVisible(tab === 'build');
 }
 document.querySelector('.tabs')!.addEventListener('click', (e) => {
   const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab;
@@ -404,7 +411,11 @@ function showCard(p: BlockPick | null): void {
     </div>`;
 }
 
-viewer.onBlockClick = (p) => (build.active ? build.handleClick(p) : showCard(p));
+// A click in the world goes to Select or Place when one of them is open; otherwise it shows the block.
+viewer.onBlockClick = (p) => {
+  if (build.handleClick(p)) showCard(null);
+  else showCard(p);
+};
 card.addEventListener('click', async (e) => {
   const act = (e.target as HTMLElement).dataset.act;
   if (!act || !shown) return;
@@ -425,7 +436,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') showCard(null);
   const a = document.activeElement;
   const typing = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement;
-  if (!typing && build.active && build.handleKey(e)) e.preventDefault();
+  if (!typing && build.handleKey(e)) e.preventDefault();
 });
 window.addEventListener('beforeunload', (e) => {
   if (editor.changedRegions.length) e.preventDefault();
