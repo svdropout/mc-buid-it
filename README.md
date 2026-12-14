@@ -51,8 +51,9 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
 
 ## Building
 
-Editing happens in the **Build** tab of the side panel: a column of panels, plus the Map and
-Info panels. Click a panel's header to open or close it; the app remembers which are open. The
+Editing happens in the **Build** tab of the side panel: a column of panels between the Info
+panel (at the top) and the Map. Click a panel's header to open or close it; the app remembers
+which are open, except Select, which starts closed each time. The
 arrow at the right of the tabs shrinks the side panel to a thin strip to give the 3D view more
 room; click it again to bring the panel back.
 

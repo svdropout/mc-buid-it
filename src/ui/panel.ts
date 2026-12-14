@@ -18,8 +18,9 @@ export class Panel {
   /** Called after the panel opens or closes (not when it's disabled). */
   onToggle?: (open: boolean) => void;
 
-  constructor(readonly id: string, title: string, icon: IconName, openByDefault = false) {
-    this.wantOpen = readOpen()[id] ?? openByDefault;
+  /** `remember: false` makes the panel start at its default every time instead of as last left. */
+  constructor(readonly id: string, title: string, icon: IconName, openByDefault = false, private remember = true) {
+    this.wantOpen = (remember ? readOpen()[id] : undefined) ?? openByDefault;
     this.el = document.createElement('section');
     this.el.className = `pnl pnl-${id}`;
     this.el.innerHTML = `
@@ -42,9 +43,11 @@ export class Panel {
   setOpen(open: boolean): void {
     if (open === this.wantOpen) return;
     this.wantOpen = open;
-    const all = readOpen();
-    all[this.id] = open;
-    localStorage.setItem(STORE, JSON.stringify(all));
+    if (this.remember) {
+      const all = readOpen();
+      all[this.id] = open;
+      localStorage.setItem(STORE, JSON.stringify(all));
+    }
     this.render();
     this.onToggle?.(open);
   }

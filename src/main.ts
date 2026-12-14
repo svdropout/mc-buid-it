@@ -48,7 +48,7 @@ tabBody.append(places.el, blocks.el, libraryPanel.el);
 blocks.el.hidden = true;
 libraryPanel.setVisible(false);
 
-// The Build tab: a column of collapsible panels for editing, then the map and position.
+// The Build tab: a column of collapsible panels: position, editing, then the map.
 const mapPanel = new Panel('map', 'Map', 'map', true);
 mapPanel.body.append(minimap.el);
 const infoPanel = new Panel('info', 'Info', 'info', true);
@@ -58,7 +58,7 @@ hud.innerHTML = '<div class="muted">Open a world to see where you are.</div>';
 infoPanel.body.append(hud);
 const column = document.createElement('div');
 column.className = 'panels';
-column.append(...Object.values(build.panels).map((p) => p.el), mapPanel.el, infoPanel.el);
+column.append(infoPanel.el, ...Object.values(build.panels).map((p) => p.el), mapPanel.el);
 column.hidden = true;
 tabBody.append(column);
 $('#world-name').after(build.changesEl);

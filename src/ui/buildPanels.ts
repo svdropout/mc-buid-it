@@ -101,7 +101,7 @@ export class BuildPanels {
 
   constructor(private deps: Deps) {
     this.panels = {
-      select: new Panel('select', 'Select', 'select'),
+      select: new Panel('select', 'Select', 'select', false, false), // always starts closed
       transform: new Panel('transform', 'Transform', 'transform'),
       edit: new Panel('edit', 'Edit', 'edit'),
       fill: new Panel('fill', 'Fill', 'fill'),
