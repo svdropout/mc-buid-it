@@ -1,5 +1,5 @@
 // Library tab: saved builds, a 3D preview of the chosen one with its anchor, and
-// "Place in world", which hands the item to the Build tab.
+// "Place in world", which opens the item in the Place panel.
 
 import { backupName, downloadBlob, exportLibrary, readBackup } from '../library/backup';
 import type { Library, LibraryMeta, Vec3 } from '../library/library';

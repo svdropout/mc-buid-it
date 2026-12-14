@@ -2,6 +2,7 @@
 // change password, sign out.
 
 import { account } from '../cloud/account';
+import { ICONS } from './icons';
 import type { LibrarySync } from '../library/sync';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -34,13 +35,15 @@ export class AccountMenu {
       this.render();
       this.focusFirst();
     });
-    document.addEventListener('pointerdown', (e) => { if (!this.el.contains(e.target as Node)) this.close(); });
+    // The menu stays open until its close button (or Escape): clicking elsewhere doesn't close it,
+    // so a half-typed sign-in isn't lost.
     window.addEventListener('keydown', (e) => { if (e.code === 'Escape') this.close(); });
     this.pop.addEventListener('submit', (e) => { e.preventDefault(); void this.submit(e.target as HTMLFormElement); });
     this.pop.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (!act) return;
       e.preventDefault();
+      if (act === 'close') { this.close(); this.button.focus(); return; }
       if (act === 'sign-out') void this.signOut();
       if (act === 'sync') void this.sync?.syncNow();
       if (act === 'signin' || act === 'signup' || act === 'password') {
@@ -138,7 +141,7 @@ export class AccountMenu {
     } else if (user) {
       const s = this.sync?.state;
       this.pop.innerHTML = `
-        <div class="muted">Signed in as</div>
+        <div class="pop-head"><span class="muted">Signed in as</span><button type="button" class="pop-close" data-act="close" title="Close" aria-label="Close">${ICONS.close}</button></div>
         <div class="email"><b>${esc(user.email)}</b></div>
         <div class="sync-line ${s?.error ? 'bad' : ''}">${esc(s?.text ?? '')}</div>
         ${msgs}
@@ -153,7 +156,7 @@ export class AccountMenu {
       const signup = this.mode === 'signup';
       this.pop.innerHTML = `
         <form>
-          <div><b>${signup ? 'Create an account' : 'Sign in'}</b></div>
+          <div class="pop-head"><b>${signup ? 'Create a new account' : 'Sign in'}</b><button type="button" class="pop-close" data-act="close" title="Close" aria-label="Close">${ICONS.close}</button></div>
           <p class="muted small">Your library syncs to your account, so it's backed up and on every computer you use. Signing in also lets you use Opus designs.</p>
           <input type="email" name="email" placeholder="you@example.com" autocomplete="username" value="${esc(this.email)}" required ${dis} />
           <input type="password" name="password" placeholder="${signup ? 'Password (8+ characters)' : 'Password'}"
