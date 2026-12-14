@@ -96,6 +96,8 @@ export class BuildPanels {
   private messages: Partial<Record<PanelId, string>> = {};
   /** Of Select and Place, the one used last (gets the clicks when both are open). */
   private focus: 'select' | 'place' = 'select';
+  /** False while the Build tab is hidden or the sidebar is collapsed: clicks then show block info. */
+  private shown = true;
 
   constructor(private deps: Deps) {
     this.panels = {
@@ -145,6 +147,7 @@ export class BuildPanels {
 
   /** Where a click in the 3D view goes: a shape, the place anchor, or neither (block info). */
   get clickMode(): 'shape' | 'paste' | null {
+    if (!this.shown) return null;
     const s = this.panels.select.open, p = this.panels.place.open;
     if (s && p) return this.focus === 'place' ? 'paste' : 'shape';
     return p ? 'paste' : s ? 'shape' : null;
@@ -168,6 +171,14 @@ export class BuildPanels {
     }
     this.refresh();
     return true;
+  }
+
+  /** Called when the Build tab is shown or hidden (or the sidebar collapses). */
+  setShown(on: boolean): void {
+    if (this.shown === on) return;
+    this.shown = on;
+    this.updateGhost();
+    this.refresh();
   }
 
   /** Opens Place with a library item (from the Library tab). */
@@ -293,7 +304,7 @@ export class BuildPanels {
   }
 
   private updateGhost(): void {
-    const on = this.panels.place.open;
+    const on = this.shown && this.panels.place.open;
     const pl = on && this.paste.preview ? this.placement() : null;
     this.deps.viewer.setGhostGeometry(pl ? clipGeometry(pl.clip, pl.x, pl.y, pl.z, this.paste.skipAir) : null);
     this.deps.viewer.setSelected(on ? this.paste.point : null); // gold box = anchor point

@@ -46,16 +46,18 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
 - **Blocks** tab: toggle any block type. Shift-click a row to show only that block.
   Presets: *Hide terrain* and *Ores only* (x-ray).
 - **Cut above Y**: removes every block above a height, giving a cross-section.
-- **Map** panel (left column): drag to pan, scroll to zoom, click to move there, click a
+- **Map** panel (Build tab): drag to pan, scroll to zoom, click to move there, click a
   marker to select it. **Info** shows your dimension, position, facing and speed.
 
 ## Building
 
-Editing happens in the column of panels on the left of the 3D view. Click a panel's header to
-open or close it; the app remembers which are open.
+Editing happens in the **Build** tab of the side panel: a column of panels, plus the Map and
+Info panels. Click a panel's header to open or close it; the app remembers which are open. The
+arrow at the right of the tabs shrinks the side panel to a thin strip to give the 3D view more
+room; click it again to bring the panel back.
 
-- **Select** and **Place** are always available. Clicks in the 3D view go to whichever of the
-  two is open (the one with the green border). With both open, the one you used last gets
+- **Select** and **Place** are always available. While the Build tab is showing, clicks in the
+  3D view go to whichever of the two is open (the one with the green border). With both open, the one you used last gets
   them. With neither open, a click shows the block's details.
 - **Transform**, **Edit** and **Fill** are greyed out until a region is selected.
 

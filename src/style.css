@@ -53,6 +53,13 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .tabs button { flex: 1; background: none; border: 0; padding: 10px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 .tabs span { color: var(--muted); font-size: 11px; }
+.tabs button.collapse { flex: none; width: 24px; padding: 0; display: grid; place-items: center; color: var(--muted); border-bottom: 0; }
+.tabs button.collapse:hover { color: var(--text); }
+.tabs button.collapse svg { display: block; }
+.sidebar.collapsed { width: 24px; }
+.sidebar.collapsed .tabs { border-bottom: 0; }
+.sidebar.collapsed .tabs button:not(.collapse), .sidebar.collapsed #tab-body { display: none; }
+.sidebar.collapsed .tabs button.collapse { height: 38px; }
 
 .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .panel .list { flex: 1; overflow-y: auto; padding: 4px 0; }
@@ -182,13 +189,13 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 
 /* ---- left column of panels (Figma: Updated Panel Design) ---- */
 .panels {
-  position: absolute; left: 12px; top: 12px; bottom: 12px; width: 320px; z-index: 4;
-  display: flex; flex-direction: column; gap: 4px; overflow-y: auto; pointer-events: none;
-  scrollbar-width: thin; padding-right: 2px;
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+  scrollbar-width: thin; padding: 6px 0;
 }
+.panels[hidden] { display: none; }
 .pnl {
-  pointer-events: auto; flex: none; background: var(--panel); border: 1px solid var(--muted); border-radius: 8px;
-  padding: 12px; font-size: 12px; box-shadow: 0 6px 20px #0006;
+  flex: none; background: var(--panel); border: 1px solid var(--muted); border-radius: 8px;
+  padding: 12px; font-size: 12px;
 }
 .pnl.active { border-color: var(--accent); }
 .pnl-head {
@@ -299,7 +306,7 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .gold { color: var(--gold); }
 
 /* Preview mode: the 3D view shows a library item instead of the world. */
-#view.previewing .panels, #view.previewing .help,
+#view.previewing .help,
 #view.previewing .block-tip, #view.previewing .block-card, #view.previewing .crosshair, #view.previewing .welcome { display: none !important; }
 .preview-bar {
   position: absolute; left: 12px; top: 12px; padding: 8px 12px; border-radius: 8px; z-index: 4; line-height: 1.6;

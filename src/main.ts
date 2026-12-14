@@ -14,6 +14,7 @@ import { LibraryPanel } from './ui/libraryPanel';
 import { Minimap } from './ui/minimap';
 import { Panel } from './ui/panel';
 import { PlacesPanel } from './ui/placesPanel';
+import { ICONS } from './ui/icons';
 import { WorkerPool } from './worker/pool';
 import { blockInfo, displayName } from './world/blocks';
 import { Landmark, landmarksFromScan, landmarksFromWorld } from './world/landmarks';
@@ -47,7 +48,7 @@ tabBody.append(places.el, blocks.el, libraryPanel.el);
 blocks.el.hidden = true;
 libraryPanel.setVisible(false);
 
-// The left column of collapsible panels over the 3D view: editing, then the map and position.
+// The Build tab: a column of collapsible panels for editing, then the map and position.
 const mapPanel = new Panel('map', 'Map', 'map', true);
 mapPanel.body.append(minimap.el);
 const infoPanel = new Panel('info', 'Info', 'info', true);
@@ -58,7 +59,8 @@ infoPanel.body.append(hud);
 const column = document.createElement('div');
 column.className = 'panels';
 column.append(...Object.values(build.panels).map((p) => p.el), mapPanel.el, infoPanel.el);
-view.append(column);
+column.hidden = true;
+tabBody.append(column);
 $('#world-name').after(build.changesEl);
 libraryPanel.onPreview = (on) => {
   viewer.setPreview(on ? preview : null);
@@ -66,7 +68,7 @@ libraryPanel.onPreview = (on) => {
   if (on) showCard(null);
 };
 viewer.onPreviewClick = (x, y) => libraryPanel.handlePreviewClick(x, y);
-libraryPanel.onPlace = (id) => build.startPlacing(id);
+libraryPanel.onPlace = (id) => { setCollapsed(false); showTab('build'); build.startPlacing(id); };
 // Accounts: sync starts once the library has loaded from this browser.
 const sync = new LibrarySync(library);
 const accountMenu = new AccountMenu(sync);
@@ -295,17 +297,40 @@ cut.addEventListener('input', () => {
   applyView();
 });
 
+let currentTab = 'places';
+let collapsed = false;
 function showTab(tab: string): void {
+  currentTab = tab;
+  localStorage.setItem('mcb-tab', tab);
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === tab));
   if (tab === 'library') showCard(null);
   places.el.hidden = tab !== 'places';
   blocks.el.hidden = tab !== 'blocks';
+  column.hidden = tab !== 'build';
   libraryPanel.setVisible(tab === 'library');
+  build.setShown(tab === 'build' && !collapsed);
 }
+// The control at the end of the tab bar shrinks the side panel to a thin strip, and back.
+const collapseBtn = $<HTMLButtonElement>('#collapse');
+function setCollapsed(on: boolean): void {
+  collapsed = on;
+  localStorage.setItem('mcb-sidebar-collapsed', on ? '1' : '');
+  $('.sidebar').classList.toggle('collapsed', on);
+  collapseBtn.innerHTML = on ? ICONS.sideClosed : ICONS.sideOpen;
+  collapseBtn.title = on ? 'Show the side panel' : 'Hide the side panel';
+  collapseBtn.setAttribute('aria-expanded', String(!on));
+  build.setShown(currentTab === 'build' && !on);
+}
+collapseBtn.addEventListener('click', () => setCollapsed(!collapsed));
 document.querySelector('.tabs')!.addEventListener('click', (e) => {
   const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab;
   if (tab) showTab(tab);
 });
+setCollapsed(localStorage.getItem('mcb-sidebar-collapsed') === '1');
+{
+  const saved = localStorage.getItem('mcb-tab');
+  showTab(saved && document.querySelector(`.tabs [data-tab="${saved}"]`) ? saved : 'places');
+}
 
 blocks.onChange = () => applyView();
 blocks.el.addEventListener('summary', () => { $('#block-summary').textContent = blocks.el.dataset.summary ?? ''; });
