@@ -2,7 +2,9 @@
 // account. Signed out, nothing here runs and the library is local only.
 //
 // - Signing in: items only in this browser are uploaded, items only in the account are
-//   downloaded, and for items in both the newer name/anchor wins (an item's blocks never change).
+//   downloaded, and for items in both the newer version wins. Usually only the name or anchor
+//   changes; when an AI item's plan is edited its blocks change too (blocksAt), and those are
+//   uploaded or downloaded as well.
 // - While signed in: saves, imports, renames, anchor changes and deletes are sent right away.
 //   If that fails, the next sync (on sign-in, when the tab comes back into view, or "Sync now")
 //   catches up.
@@ -13,7 +15,7 @@
 
 import { account, type User } from '../cloud/account';
 import { HttpStore, type CloudStore, type RemoteItem } from './cloudStore';
-import { modifiedAt, type Library, type LibraryMeta, type LocalChange } from './library';
+import { blocksAt, modifiedAt, type Library, type LibraryMeta, type LocalChange } from './library';
 
 export interface SyncState { busy: boolean; text: string; error: boolean }
 
@@ -128,11 +130,15 @@ export class LibrarySync {
         await store.updateMeta(meta);
       } else {
         this.set({ busy: true, text: `Uploading "${meta.name}"…` });
-        await store.upload(meta, await this.library.clip(meta.id));
+        await this.upload(store, meta);
         await this.library.setSynced(meta.id, user.id);
       }
       this.done();
     } catch (err) { this.fail(err); }
+  }
+
+  private async upload(store: CloudStore, meta: LibraryMeta): Promise<void> {
+    await store.upload(meta, await this.library.clip(meta.id), await this.library.plan(meta.id));
   }
 
   /** Brings this browser and the account in step (see the top of this file). */
@@ -167,16 +173,24 @@ export class LibrarySync {
         if (r.meta.modified! >= lm) await this.library.dropLocal(l.id); // deleted on another device
         else uploads.push(l); // changed here after it was deleted elsewhere: keep it
       } else if (r.meta.modified! > lm) {
-        await this.library.putFromCloud({ ...r.meta, syncedTo: uid });
+        if (blocksAt(r.meta) !== blocksAt(l)) {
+          const { clip, plan } = await store.download(r.meta); // its plan was edited elsewhere
+          await this.library.putFromCloud({ ...r.meta, syncedTo: uid }, clip, plan);
+        } else {
+          await this.library.putFromCloud({ ...r.meta, syncedTo: uid });
+        }
       } else {
-        if (lm > r.meta.modified!) await store.updateMeta(l);
+        if (lm > r.meta.modified!) {
+          if (blocksAt(l) !== blocksAt(r.meta)) await this.upload(store, l); // its plan was edited here
+          else await store.updateMeta(l);
+        }
         await this.library.setSynced(l.id, uid);
       }
     }
 
     for (const [i, l] of uploads.entries()) {
       this.set({ text: `Uploading ${i + 1} of ${uploads.length}…` });
-      await store.upload(l, await this.library.clip(l.id));
+      await this.upload(store, l);
       await this.library.setSynced(l.id, uid);
     }
 
@@ -192,8 +206,8 @@ export class LibrarySync {
     for (const [i, r] of downloads.entries()) {
       this.set({ text: `Downloading ${i + 1} of ${downloads.length}…` });
       try {
-        const clip = await store.download(r.meta);
-        await this.library.putFromCloud({ ...r.meta, syncedTo: uid }, clip);
+        const { clip, plan } = await store.download(r.meta);
+        await this.library.putFromCloud({ ...r.meta, syncedTo: uid }, clip, plan);
       } catch (err) {
         console.warn(`Couldn't download "${r.meta.name}"`, err); // skip it; the next sync tries again
       }

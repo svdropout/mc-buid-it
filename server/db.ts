@@ -39,6 +39,11 @@ create table if not exists library_items (
   primary key (user_id, id)
 );
 
+-- Added later: AI items carry their Opus plan in the file (plan), and an edited plan changes the
+-- blocks (blocks_at, ms; null on older rows means "when it was created").
+alter table library_items add column if not exists plan boolean not null default false;
+alter table library_items add column if not exists blocks_at bigint;
+
 -- One-item backup zip per library item (the same format as "Export library").
 create table if not exists library_files (
   user_id uuid not null references users(id) on delete cascade,

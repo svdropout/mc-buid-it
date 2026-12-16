@@ -3,6 +3,7 @@
 
 import type { Clip } from '../build/editor';
 import { isAirState } from '../world/state';
+import type { SavedPlan } from './plan';
 
 export interface Vec3 { x: number; y: number; z: number }
 
@@ -24,6 +25,10 @@ export interface LibraryMeta {
   source?: { world: string; dim: string; x: number; y: number; z: number };
   /** Last change to the name or anchor (ms). The newest change wins when syncing. Older items lack it. */
   modified?: number;
+  /** True when the item was made by Opus and has its plan saved with it (see plan.ts). */
+  plan?: boolean;
+  /** When the item's blocks were last set (ms): when it was saved, or when its plan was edited. */
+  blocksAt?: number;
   /** The account this item is synced with (set by sync; never exported). */
   syncedTo?: string;
 }
@@ -32,13 +37,17 @@ export interface LibraryMeta {
 export type LocalChange =
   | { type: 'add'; meta: LibraryMeta }
   | { type: 'update'; meta: LibraryMeta }
+  | { type: 'blocks'; meta: LibraryMeta }
   | { type: 'remove'; meta: LibraryMeta };
 
 export const modifiedAt = (m: LibraryMeta): number => m.modified ?? m.created;
+/** When the item's blocks were last set. */
+export const blocksAt = (m: LibraryMeta): number => m.blocksAt ?? m.created;
 
 const DB_NAME = 'mc-buildit';
 const META = 'library-meta';
 const CLIPS = 'library-clips';
+const PLANS = 'library-plans';
 
 function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -56,11 +65,12 @@ function done(tx: IDBTransaction): Promise<void> {
 }
 
 function openDb(): Promise<IDBDatabase> {
-  const r = indexedDB.open(DB_NAME, 1);
+  const r = indexedDB.open(DB_NAME, 2);
   r.onupgradeneeded = () => {
     const db = r.result;
     if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: 'id' });
     if (!db.objectStoreNames.contains(CLIPS)) db.createObjectStore(CLIPS);
+    if (!db.objectStoreNames.contains(PLANS)) db.createObjectStore(PLANS);
   };
   return req(r);
 }
@@ -105,6 +115,7 @@ export class Library {
   items: LibraryMeta[] = [];
   private db: Promise<IDBDatabase> | null = null;
   private clips = new Map<string, Clip>();
+  private plans = new Map<string, SavedPlan>();
   private listeners = new Set<() => void>();
   /** Renders a thumbnail for a new item (set by the app, which owns the renderer). */
   thumbnailer?: (clip: Clip, anchor: Vec3) => string;
@@ -139,8 +150,8 @@ export class Library {
     this.emit();
   }
 
-  /** Saves a clip (already cropped) as a new item. */
-  async add(name: string, clip: Clip, count: number, source?: LibraryMeta['source']): Promise<LibraryMeta> {
+  /** Saves a clip (already cropped) as a new item, with its Opus plan if it was AI-generated. */
+  async add(name: string, clip: Clip, count: number, source?: LibraryMeta['source'], plan?: SavedPlan): Promise<LibraryMeta> {
     const anchor = defaultAnchor(clip.sx, clip.sz);
     const now = Date.now();
     const meta: LibraryMeta = {
@@ -152,13 +163,17 @@ export class Library {
       count, anchor,
       thumb: this.thumbnailer?.(clip, anchor) ?? '',
       source,
+      blocksAt: now,
     };
+    if (plan) meta.plan = true;
     const db = await this.open();
-    const tx = db.transaction([META, CLIPS], 'readwrite');
+    const tx = db.transaction([META, CLIPS, PLANS], 'readwrite');
     tx.objectStore(META).put(meta);
     tx.objectStore(CLIPS).put(clip, meta.id);
+    if (plan) tx.objectStore(PLANS).put(plan, meta.id);
     await done(tx);
     this.clips.set(meta.id, clip);
+    if (plan) this.plans.set(meta.id, plan);
     this.items.unshift(meta);
     this.emit();
     this.onLocalChange?.({ type: 'add', meta });
@@ -169,19 +184,25 @@ export class Library {
    * Adds items from a backup. Items whose id is already in the library are skipped.
    * Returns how many were added and skipped.
    */
-  async importItems(items: { meta: LibraryMeta; clip: Clip }[]): Promise<{ added: number; skipped: number }> {
+  async importItems(items: { meta: LibraryMeta; clip: Clip; plan?: SavedPlan }[]): Promise<{ added: number; skipped: number }> {
     const fresh = items.filter((i) => !this.get(i.meta.id));
     if (fresh.length) {
       const db = await this.open();
-      const tx = db.transaction([META, CLIPS], 'readwrite');
-      for (const { meta, clip } of fresh) {
+      const tx = db.transaction([META, CLIPS, PLANS], 'readwrite');
+      for (const { meta, clip, plan } of fresh) {
         delete meta.syncedTo;
+        meta.plan = !!plan || undefined;
         if (!meta.thumb && this.thumbnailer) meta.thumb = this.thumbnailer(clip, meta.anchor);
         tx.objectStore(META).put(meta);
         tx.objectStore(CLIPS).put(clip, meta.id);
+        if (plan) tx.objectStore(PLANS).put(plan, meta.id);
       }
       await done(tx);
-      for (const { meta, clip } of fresh) { this.clips.set(meta.id, clip); this.items.push(meta); }
+      for (const { meta, clip, plan } of fresh) {
+        this.clips.set(meta.id, clip);
+        if (plan) this.plans.set(meta.id, plan);
+        this.items.push(meta);
+      }
       this.items.sort((a, b) => b.created - a.created);
       this.emit();
       for (const { meta } of fresh) this.onLocalChange?.({ type: 'add', meta });
@@ -197,6 +218,46 @@ export class Library {
     if (!clip) throw new Error('That library item is missing its blocks.');
     this.clips.set(id, clip);
     return clip;
+  }
+
+  /** The item's Opus plan, or undefined if it has none. */
+  async plan(id: string): Promise<SavedPlan | undefined> {
+    if (!this.get(id)?.plan) return undefined;
+    const cached = this.plans.get(id);
+    if (cached) return cached;
+    const db = await this.open();
+    const plan = await req(db.transaction(PLANS).objectStore(PLANS).get(id) as IDBRequest<SavedPlan | undefined>);
+    if (plan) this.plans.set(id, plan);
+    return plan;
+  }
+
+  /**
+   * Replaces an item's blocks (and plan), e.g. after its plan was edited. The anchor stays put
+   * if it still fits, otherwise it goes back to the bottom middle.
+   */
+  async replaceBlocks(id: string, clip: Clip, count: number, plan?: SavedPlan): Promise<void> {
+    const item = this.get(id);
+    if (!item) throw new Error('That library item is gone.');
+    const a = item.anchor;
+    const sameSize = item.sx === clip.sx && item.sy === clip.sy && item.sz === clip.sz;
+    const anchor = sameSize && a.x < clip.sx && a.y < clip.sy && a.z < clip.sz ? a : defaultAnchor(clip.sx, clip.sz);
+    const now = Date.now();
+    Object.assign(item, {
+      sx: clip.sx, sy: clip.sy, sz: clip.sz, count, anchor,
+      thumb: this.thumbnailer?.(clip, anchor) ?? item.thumb,
+      modified: now, blocksAt: now,
+    });
+    if (plan) item.plan = true;
+    const db = await this.open();
+    const tx = db.transaction([META, CLIPS, PLANS], 'readwrite');
+    tx.objectStore(META).put(item);
+    tx.objectStore(CLIPS).put(clip, id);
+    if (plan) tx.objectStore(PLANS).put(plan, id);
+    await done(tx);
+    this.clips.set(id, clip);
+    if (plan) this.plans.set(id, plan);
+    this.emit();
+    this.onLocalChange?.({ type: 'blocks', meta: item });
   }
 
   async update(id: string, patch: Partial<Pick<LibraryMeta, 'name' | 'anchor'>>): Promise<void> {
@@ -223,14 +284,23 @@ export class Library {
     await done(tx);
   }
 
-  /** Adds or replaces an item. Pass the clip for a new item; leave it out to change only the metadata. */
-  async putFromCloud(meta: LibraryMeta, clip?: Clip): Promise<void> {
+  /**
+   * Adds or replaces an item. Pass the clip (and plan, if it has one) for a new item or new
+   * blocks; leave them out to change only the metadata.
+   */
+  async putFromCloud(meta: LibraryMeta, clip?: Clip, plan?: SavedPlan): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction([META, CLIPS], 'readwrite');
+    const tx = db.transaction([META, CLIPS, PLANS], 'readwrite');
     tx.objectStore(META).put(meta);
-    if (clip) tx.objectStore(CLIPS).put(clip, meta.id);
+    if (clip) {
+      tx.objectStore(CLIPS).put(clip, meta.id);
+      if (plan) tx.objectStore(PLANS).put(plan, meta.id); else tx.objectStore(PLANS).delete(meta.id);
+    }
     await done(tx);
-    if (clip) this.clips.set(meta.id, clip);
+    if (clip) {
+      this.clips.set(meta.id, clip);
+      if (plan) this.plans.set(meta.id, plan); else this.plans.delete(meta.id);
+    }
     const i = this.items.findIndex((x) => x.id === meta.id);
     if (i >= 0) this.items[i] = meta; else this.items.push(meta);
     this.items.sort((a, b) => b.created - a.created);
@@ -256,11 +326,13 @@ export class Library {
   /** Removes an item from this browser only. */
   async dropLocal(id: string): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction([META, CLIPS], 'readwrite');
+    const tx = db.transaction([META, CLIPS, PLANS], 'readwrite');
     tx.objectStore(META).delete(id);
     tx.objectStore(CLIPS).delete(id);
+    tx.objectStore(PLANS).delete(id);
     await done(tx);
     this.clips.delete(id);
+    this.plans.delete(id);
     this.items = this.items.filter((i) => i.id !== id);
     this.emit();
   }

@@ -4,10 +4,12 @@
 //   items/<id>/palette.json  block states
 //   items/<id>/positions.bin Int32 little-endian [x, y, z, ...] relative to the item's corner
 //   items/<id>/blocks.bin    Uint16 little-endian palette index per position
+//   items/<id>/plan.json     the Opus plan, for AI-generated items (see plan.ts)
 
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { Clip } from '../build/editor';
 import type { LibraryMeta } from './library';
+import { cleanPlan, type SavedPlan } from './plan';
 
 const FORMAT = 'mc-buildit-library';
 const VERSION = 1;
@@ -34,16 +36,19 @@ function fromLE<T extends Int32Array | Uint16Array>(bytes: Uint8Array, Kind: { n
   return new Kind(copy.buffer);
 }
 
-export function exportLibrary(items: { meta: LibraryMeta; clip: Clip }[]): Blob {
+export interface BackupItem { meta: LibraryMeta; clip: Clip; plan?: SavedPlan }
+
+export function exportLibrary(items: BackupItem[]): Blob {
   const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
-  for (const { meta, clip } of items) {
+  for (const { meta, clip, plan } of items) {
     const dir = `items/${meta.id}/`;
+    if (plan) files[dir + 'plan.json'] = strToU8(JSON.stringify(plan));
     files[dir + 'palette.json'] = strToU8(JSON.stringify(clip.blocks.palette));
     files[dir + 'positions.bin'] = toLE(clip.positions);
     files[dir + 'blocks.bin'] = toLE(clip.blocks.idx);
   }
   // syncedTo is this browser's link to an account: leave it out of files.
-  const metas = items.map(({ meta }) => { const { syncedTo: _, ...rest } = meta; return rest; });
+  const metas = items.map(({ meta, plan }) => { const { syncedTo: _, ...rest } = meta; return { ...rest, plan: !!plan || undefined }; });
   const manifest = { format: FORMAT, version: VERSION, exported: new Date().toISOString(), items: metas };
   files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 1));
   const zip = zipSync(files, { level: 6 });
@@ -51,7 +56,7 @@ export function exportLibrary(items: { meta: LibraryMeta; clip: Clip }[]): Blob 
 }
 
 /** Reads a backup zip. Throws with a readable message if it isn't one. Damaged items are skipped. */
-export function readBackup(data: Uint8Array): { items: { meta: LibraryMeta; clip: Clip }[]; damaged: string[] } {
+export function readBackup(data: Uint8Array): { items: BackupItem[]; damaged: string[] } {
   let files: Record<string, Uint8Array>;
   try { files = unzipSync(data); } catch { throw new Error("That file isn't a zip. Choose an MC Buildit library backup."); }
   const raw = files['manifest.json'];
@@ -61,7 +66,7 @@ export function readBackup(data: Uint8Array): { items: { meta: LibraryMeta; clip
   if (manifest.format !== FORMAT || !Array.isArray(manifest.items)) throw new Error("That zip isn't an MC Buildit library backup.");
   if ((manifest.version ?? 0) > VERSION) throw new Error('That backup was made by a newer version of MC Buildit.');
 
-  const items: { meta: LibraryMeta; clip: Clip }[] = [];
+  const items: BackupItem[] = [];
   const damaged: string[] = [];
   for (const m of manifest.items as Partial<LibraryMeta>[]) {
     const name = typeof m?.name === 'string' ? m.name : 'Unnamed item';
@@ -75,7 +80,7 @@ export function readBackup(data: Uint8Array): { items: { meta: LibraryMeta; clip
   return { items, damaged };
 }
 
-function readItem(m: Partial<LibraryMeta>, files: Record<string, Uint8Array>): { meta: LibraryMeta; clip: Clip } {
+function readItem(m: Partial<LibraryMeta>, files: Record<string, Uint8Array>): BackupItem {
   const meta = cleanMeta(m);
   const { sx, sy, sz } = meta;
   const dir = `items/${meta.id}/`;
@@ -92,7 +97,14 @@ function readItem(m: Partial<LibraryMeta>, files: Record<string, Uint8Array>): {
     if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) throw new Error('Block outside the item');
   }
   if (typeof m.count !== 'number') meta.count = idx.length;
-  return { meta, clip: { sx, sy, sz, positions, blocks: { palette: palette as string[], idx } } };
+  // A damaged plan doesn't lose the item: it just becomes a plain item.
+  let plan: SavedPlan | undefined;
+  const rawPlan = files[dir + 'plan.json'];
+  if (rawPlan) {
+    try { plan = cleanPlan(JSON.parse(strFromU8(rawPlan))); } catch (err) { console.warn(`The plan of "${meta.name}" is damaged`, err); }
+  }
+  meta.plan = !!plan || undefined;
+  return { meta, clip: { sx, sy, sz, positions, blocks: { palette: palette as string[], idx } }, plan };
 }
 
 /**
@@ -123,6 +135,8 @@ export function cleanMeta(m: Partial<LibraryMeta>): LibraryMeta {
       world: String(m.source.world ?? '').slice(0, 200), dim: String(m.source.dim ?? '').slice(0, 40),
       x: Number(m.source.x) || 0, y: Number(m.source.y) || 0, z: Number(m.source.z) || 0,
     } : undefined,
+    plan: m.plan === true || undefined,
+    blocksAt: typeof m.blocksAt === 'number' && Number.isFinite(m.blocksAt) ? m.blocksAt : undefined,
   };
 }
 

@@ -26,6 +26,10 @@ interface MetaRow {
   name: string; created: number; modified: number; sx: number; sy: number; sz: number; count: number;
   anchor: { x: number; y: number; z: number }; thumb: string;
   source: { world: string; dim: string; x: number; y: number; z: number } | null;
+  /** AI item with its plan in the file. */
+  plan: boolean;
+  /** When the item's blocks were last set (ms). */
+  blocksAt: number;
 }
 
 /** Checks metadata from the browser; the browser cleans it again when reading it back. */
@@ -48,6 +52,8 @@ function cleanRow(m: Record<string, unknown>): MetaRow {
     count: int(m.count ?? 0, 0, 1024 ** 3),
     anchor: { x: int(a.x ?? 0, 0, sx - 1), y: int(a.y ?? 0, 0, sy - 1), z: int(a.z ?? 0, 0, sz - 1) },
     thumb,
+    plan: m.plan === true,
+    blocksAt: time(m.blocksAt ?? m.created),
     source: s ? {
       world: String(s.world ?? '').slice(0, 200), dim: String(s.dim ?? '').slice(0, 40),
       x: Number(s.x) || 0, y: Number(s.y) || 0, z: Number(s.z) || 0,
@@ -57,11 +63,11 @@ function cleanRow(m: Record<string, unknown>): MetaRow {
 
 export async function listItems(db: Db, user: User, after: string) {
   const { rows } = await db.query(
-    `select id, name, created, modified, sx, sy, sz, count, anchor, thumb, source, deleted
+    `select id, name, created, modified, sx, sy, sz, count, anchor, thumb, source, deleted, plan, coalesce(blocks_at, created) as "blocksAt"
      from library_items where user_id = $1 and id > $2 order by id limit $3`, [user.id, after, PAGE + 1]);
   const more = rows.length > PAGE;
   // bigint columns come back as strings
-  const items = rows.slice(0, PAGE).map((r) => ({ ...r, created: Number(r.created), modified: Number(r.modified) }));
+  const items = rows.slice(0, PAGE).map((r) => ({ ...r, created: Number(r.created), modified: Number(r.modified), blocksAt: Number(r.blocksAt) }));
   return { items, more };
 }
 
@@ -77,15 +83,16 @@ export async function putMeta(db: Db, user: User, id: string, body: Record<strin
   const m = cleanRow(body);
   // Only create a row when its blocks are already stored, so every row has something to download.
   const { rowCount } = await db.query(
-    `insert into library_items (user_id, id, name, created, modified, sx, sy, sz, count, anchor, thumb, source, deleted)
-     select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false
+    `insert into library_items (user_id, id, name, created, modified, sx, sy, sz, count, anchor, thumb, source, deleted, plan, blocks_at)
+     select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false, $13, $14
      where exists (select 1 from library_files where user_id = $1 and id = $2)
      on conflict (user_id, id) do update set
        name = excluded.name, created = excluded.created, modified = excluded.modified,
        sx = excluded.sx, sy = excluded.sy, sz = excluded.sz, count = excluded.count,
-       anchor = excluded.anchor, thumb = excluded.thumb, source = excluded.source, deleted = false`,
+       anchor = excluded.anchor, thumb = excluded.thumb, source = excluded.source, deleted = false,
+       plan = excluded.plan, blocks_at = excluded.blocks_at`,
     [user.id, validId(id), m.name, m.created, m.modified, m.sx, m.sy, m.sz, m.count,
-      JSON.stringify(m.anchor), m.thumb, m.source && JSON.stringify(m.source)]);
+      JSON.stringify(m.anchor), m.thumb, m.source && JSON.stringify(m.source), m.plan, m.blocksAt]);
   if (!rowCount) throw new LibraryError(409, 'Upload the item\'s blocks first.');
 }
 

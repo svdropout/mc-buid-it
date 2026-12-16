@@ -7,6 +7,7 @@
 
 import { designerStatus, requestDesign } from '../build/ai';
 import { account } from '../cloud/account';
+import { encodeMask, renderPlan, type SavedPlan } from '../library/plan';
 import { DESIGN_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
 import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, fillBlock, fillLand, guessLand } from '../build/fill';
 import { Clip, Editor, Transform, transformClip, transformPoint, transformShapes } from '../build/editor';
@@ -91,7 +92,7 @@ export class BuildPanels {
 
   // Fill
   private fillKind: FillKind = 'block';
-  private ai = { busy: false, abort: null as AbortController | null, lastLabel: '' };
+  private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', model: '' };
 
   private messages: Partial<Record<PanelId, string>> = {};
   /** Of Select and Place, the one used last (gets the clicks when both are open). */
@@ -504,7 +505,21 @@ export class BuildPanels {
       const cs = designChanges(design, sel.x, sel.y, sel.z, keep);
       this.ai.lastLabel = `Opus: ${design.title}`;
       await editor.apply(dim, this.ai.lastLabel, cs);
-      status.innerHTML = `<b>${esc(design.title)}</b> — ${esc(design.description)}<br><span class="muted">${design.operations.length} operations, ${cs.size.toLocaleString()} blocks · ${usage.input.toLocaleString()} in / ${usage.output.toLocaleString()} out tokens${quota ? ` · ${quota.limit - quota.used} of ${quota.limit} designs left today` : ''}</span>`;
+      // Every design is kept in the library with what was asked for and the plan Opus wrote.
+      let saved = '';
+      try {
+        const plan: SavedPlan = {
+          version: 1, prompt, model: this.ai.model, created: Date.now(),
+          w, d, h, mask: encodeMask(sel.mask), design,
+        };
+        const { clip, count } = renderPlan(plan);
+        const item = await this.deps.library.add(design.title, clip, count, { world: this.deps.worldName(), dim, x: sel.x, y: sel.y, z: sel.z }, plan);
+        saved = ` · saved to the library as "${esc(item.name)}"`;
+      } catch (err) {
+        console.error('Could not save the design to the library', err);
+        saved = ` · <span class="bad">couldn't save it to the library: ${esc((err as Error).message)}</span>`;
+      }
+      status.innerHTML = `<b>${esc(design.title)}</b> — ${esc(design.description)}<br><span class="muted">${design.operations.length} operations, ${cs.size.toLocaleString()} blocks · ${usage.input.toLocaleString()} in / ${usage.output.toLocaleString()} out tokens${quota ? ` · ${quota.limit - quota.used} of ${quota.limit} designs left today` : ''}${saved}</span>`;
     } catch (err) {
       status.textContent = (err as Error).name === 'AbortError' ? 'Cancelled.' : (err as Error).message;
     } finally {
@@ -516,6 +531,7 @@ export class BuildPanels {
 
   private async checkDesigner(): Promise<void> {
     const s = await designerStatus();
+    this.ai.model = s.model ?? '';
     const el = this.q('fill', '.ai-key');
     if (!s.available) el.innerHTML = 'Opus designs aren\'t available here: the server that calls Opus isn\'t running.';
     else if (!s.keyConfigured) {

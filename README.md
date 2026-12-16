@@ -117,6 +117,14 @@ Save builds once and place them in any world.
 4. **Place:** press **Place in world** (or pick the item as the Source in the **Place** panel),
    click a block in the world, rotate/flip if you like, then **Place**.
 
+**AI builds.** Everything made with **Fill → AI** is added to the library automatically (marked
+**AI**), together with your request and the plan Opus wrote. The item is the whole area the
+design was made for, including the air it carves, so placing it reproduces the design. Open the
+item and press **View / edit plan** to see the request and the plan: one operation per line
+(`kind x1 y1 z1 x2 y2 z2 block`, applied top to bottom). Edit it, press **Preview** to see the
+result in the 3D view, and **Save to library** to re-render the item's blocks from the edited
+plan. Mistakes are reported by line number and nothing is saved until the plan is valid.
+
 Library items are stored in this browser (IndexedDB), separately from any world. They're
 lost if you clear this site's data, and they don't carry over to another browser, so back
 them up:
@@ -128,7 +136,8 @@ them up:
   importing the same backup twice doesn't create duplicates.
 
 Inside the zip: `manifest.json` (names, sizes, anchors, thumbnails) and, per item,
-`items/<id>/palette.json`, `positions.bin` and `blocks.bin` (the blocks, little-endian).
+`items/<id>/palette.json`, `positions.bin` and `blocks.bin` (the blocks, little-endian), plus
+`plan.json` (request and plan) for AI builds.
 
 ### Opus 5.5 setup
 

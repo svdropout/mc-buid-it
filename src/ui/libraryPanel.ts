@@ -1,10 +1,12 @@
 // Library tab: saved builds, a 3D preview of the chosen one with its anchor, and
-// "Place in world", which opens the item in the Place panel.
+// "Place in world", which opens the item in the Place panel. Items made by Opus also show the
+// request and open their plan in the plan editor (planEditor.ts).
 
 import { backupName, downloadBlob, exportLibrary, readBackup } from '../library/backup';
 import type { Library, LibraryMeta, Vec3 } from '../library/library';
 import { defaultAnchor } from '../library/library';
 import type { PreviewScene } from '../render/preview';
+import { PlanEditor } from './planEditor';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -12,6 +14,8 @@ export class LibraryPanel {
   readonly el: HTMLDivElement;
   /** Overlay for the 3D view while previewing (name, controls, back button). */
   readonly previewBar: HTMLDivElement;
+  /** The plan editor drawer (goes over the 3D view, beside the preview). */
+  readonly planEditor: PlanEditor;
   private list: HTMLDivElement;
   private detail: HTMLDivElement;
   private selected: string | null = null;
@@ -43,6 +47,7 @@ export class LibraryPanel {
     this.previewBar = document.createElement('div');
     this.previewBar.className = 'preview-bar';
     this.previewBar.hidden = true;
+    this.planEditor = new PlanEditor(library, preview);
 
     library.subscribe(() => this.render());
     this.bind();
@@ -54,6 +59,7 @@ export class LibraryPanel {
   setVisible(on: boolean): void {
     this.visible = on;
     this.el.hidden = !on;
+    this.planEditor.setShown(on && this.planEditor.itemId === this.selected);
     this.updatePreview();
   }
 
@@ -68,6 +74,8 @@ export class LibraryPanel {
 
   /** Opens an item (e.g. right after saving it). */
   async select(id: string | null): Promise<void> {
+    // Leaving an item whose plan is open: close the plan (it asks first if there are unsaved edits).
+    if (this.planEditor.itemId && this.planEditor.itemId !== id && !this.planEditor.close()) return;
     this.selected = id;
     this.picking = false;
     this.message = '';
@@ -130,6 +138,7 @@ export class LibraryPanel {
         case 'anchor-pick': this.picking = !this.picking; this.render(); break;
         case 'frame': this.preview.frame(); break;
         case 'place': this.onPlace?.(item.id); break;
+        case 'plan': void this.planEditor.open(item.id); break;
         case 'export': void this.exportItems([item], item.name); break;
         case 'close': void this.select(null); break;
         case 'delete':
@@ -204,6 +213,7 @@ export class LibraryPanel {
       // The open item was removed (here or by sync): leave the preview.
       this.selected = null;
       this.picking = false;
+      this.planEditor.close(true);
       queueMicrotask(() => this.updatePreview());
     }
 
@@ -212,13 +222,14 @@ export class LibraryPanel {
         <div class="lib-row${it.id === this.selected ? ' sel' : ''}" data-id="${it.id}">
           ${it.thumb ? `<img src="${it.thumb}" alt="" />` : '<div class="no-thumb"></div>'}
           <div class="info">
-            <div class="title">${esc(it.name)}</div>
+            <div class="title">${esc(it.name)}${it.plan ? ' <span class="ai-tag" title="Made by Opus; the request and plan are saved with it">AI</span>' : ''}</div>
             <div class="sub">${it.sx}×${it.sy}×${it.sz} · ${it.count.toLocaleString()} blocks</div>
             <div class="sub">${new Date(it.created).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
           </div>
         </div>`).join('')
       : `<div class="empty">Your library is empty.<br /><br />
-          To add a build: open the <b>Build</b> tab, select it, then press <b>Save to library</b> under "Selected blocks".<br /><br />
+          To add a build: open the <b>Build</b> tab, select it, then in <b>Edit</b> tick <b>Copy to library</b> and press <b>Copy</b>.
+          Everything you make with <b>Fill → AI</b> is added here automatically, with your request and Opus's plan.<br /><br />
           Saved builds stay in this browser (and in your account, if you sign in) and can be placed into any world.
           Use <b>Export library</b> to back them up, and <b>Import…</b> to restore a backup.</div>`;
 
@@ -252,6 +263,10 @@ export class LibraryPanel {
         <div class="muted sub">${item.sx}×${item.sy}×${item.sz} blocks (W×H×D) · ${item.count.toLocaleString()} blocks</div>
         ${src ? `<div class="muted sub">${src}</div>` : ''}
         ${this.message ? `<div class="note">${esc(this.message)}</div>` : ''}
+        ${item.plan ? `
+        <h4>Made by Opus</h4>
+        <div class="lib-prompt" data-plan-prompt>…</div>
+        <div class="row"><button data-act="plan" title="See and edit the plan Opus wrote">View / edit plan</button></div>` : ''}
         <h4>Anchor</h4>
         <div class="muted hint">The gold block is the anchor. When you place this item, the anchor goes on the block you click,
           and the rest is laid out along the axes shown (+X east, +Z south, +Y up).</div>
@@ -274,5 +289,11 @@ export class LibraryPanel {
           <button data-act="delete" class="danger">Delete</button>
         </div>
       </section>`;
+    if (item.plan) {
+      void this.library.plan(item.id).then((plan) => {
+        const el = this.detail.querySelector('[data-plan-prompt]');
+        if (el) el.textContent = plan?.prompt ? `“${plan.prompt}”` : '(no request saved)';
+      });
+    }
   }
 }

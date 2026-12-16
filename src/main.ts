@@ -36,6 +36,7 @@ library.thumbnailer = (clip) => renderThumbnail(viewer.renderer, clip);
 const preview = new PreviewScene(viewer.renderer.domElement, view);
 const libraryPanel = new LibraryPanel(library, preview);
 view.appendChild(libraryPanel.previewBar);
+view.appendChild(libraryPanel.planEditor.el);
 const build = new BuildPanels({
   editor, pool, viewer, library,
   dim: () => viewer.dim,
@@ -326,11 +327,6 @@ document.querySelector('.tabs')!.addEventListener('click', (e) => {
   const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab;
   if (tab) showTab(tab);
 });
-setCollapsed(localStorage.getItem('mcb-sidebar-collapsed') === '1');
-{
-  const saved = localStorage.getItem('mcb-tab');
-  showTab(saved && document.querySelector(`.tabs [data-tab="${saved}"]`) ? saved : 'places');
-}
 
 blocks.onChange = () => applyView();
 blocks.el.addEventListener('summary', () => { $('#block-summary').textContent = blocks.el.dataset.summary ?? ''; });
@@ -497,6 +493,14 @@ document.addEventListener('pointerlockchange', () => {
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+}
+
+// Restore the side panel as it was left. This runs last, once everything it touches (the block
+// card, the library preview) is set up.
+setCollapsed(localStorage.getItem('mcb-sidebar-collapsed') === '1');
+{
+  const saved = localStorage.getItem('mcb-tab');
+  showTab(saved && document.querySelector(`.tabs [data-tab="${saved}"]`) ? saved : 'places');
 }
 
 // ?world=<url to a .zip> loads a world straight away (handy for testing and sharing).
