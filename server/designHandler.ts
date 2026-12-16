@@ -10,7 +10,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, sanitizeDesign } from '../src/build/designSchema.js';
+import { DESIGN_LIMITS, STAIR_HEADROOM, Design, type DesignEvent, type DesignQuota, type DesignRequest, sanitizeDesign } from '../src/build/designSchema.js';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -49,10 +49,31 @@ Operations are applied in order, later ones overwrite earlier ones. Each covers 
 - clear: sets the box to air
 - ellipsoid: the ellipsoid that fits the box (use minecraft:air to carve rounded spaces)
 - cylinder: the vertical cylinder that fits the box (towers, wells, pillars, round rooms)
+- stairs: a walkable flight of stairs (see "Stairs between levels" below)
 
 Building well:
 - Buildings: clear the space they occupy above ground (plants, trees, bumps), put the floor at
   ground level, and add a foundation down to the terrain so nothing floats.
+- Stairs between levels: always use a stairs operation for any staircase people walk on; don't
+  build flights out of single fill blocks. The code lays out the steps, so you only choose where
+  the flight starts and the level it must reach:
+  - block: a stairs block whose facing is the direction you climb, e.g.
+    minecraft:oak_stairs[facing=east,half=bottom,shape=straight] climbs toward the east.
+  - y1 = the first step = one above the lower floor's blocks. y2 = the top step = the SAME y as
+    the upper floor's blocks, so the top step is flush with the floor you step onto.
+    Example: ground floor blocks at y = 0 and upper floor blocks at y = 5 -> y1 = 1, y2 = 5, which
+    is 5 steps. Stopping at y2 = 4 would leave a full-block step at the top: the classic mistake.
+  - The flight starts at the low end of the box (the west edge x1 for facing=east, the east edge x2
+    for facing=west, the north edge z1 for facing=south, the south edge z2 for facing=north) and
+    moves one block per step, so it needs y2 - y1 + 1 blocks of run in that direction: make sure
+    that fits inside the room and lands on the upper floor, not in a wall.
+  - The box's other horizontal axis is the flight's width (1-3 blocks).
+  - Flights are placed after every other operation and get ${STAIR_HEADROOM} blocks of air cleared above
+    each step, which also cuts the stairwell opening in the floor above. Don't cover them later.
+  - Optionally fill the space under a flight (or leave it open), and add a railing on the open side.
+  - For a turning or switchback stair, use two flights joined by a landing at the turn.
+  - Roofs, trims and decoration that only look like stairs should still use fill with stairs
+    blocks; the stairs operation is for walkable flights.
 - Caves and underground spaces: carve with overlapping air ellipsoids and cylinders of different
   sizes so it looks natural, not boxy; leave a rock shell; add details like pointed_dripstone,
   glow_lichen, moss, water pools, ore patches in the walls, and some light.

@@ -5,13 +5,15 @@
 import { z } from 'zod';
 import { AIR, normalizeState } from '../world/state.js';
 
-export const OpKind = z.enum(['fill', 'hollow', 'walls', 'outline', 'clear', 'ellipsoid', 'cylinder']);
+export const OpKind = z.enum(['fill', 'hollow', 'walls', 'outline', 'clear', 'ellipsoid', 'cylinder', 'stairs']);
 
 export const DesignOp = z.object({
   kind: OpKind.describe(
     'fill = solid box; hollow = box shell with air inside; walls = the four vertical sides only; ' +
       'outline = the 12 edges only; clear = set the box to air; ' +
-      'ellipsoid = the ellipsoid that fits inside the box; cylinder = the vertical cylinder that fits inside the box',
+      'ellipsoid = the ellipsoid that fits inside the box; cylinder = the vertical cylinder that fits inside the box; ' +
+      'stairs = a walkable flight of stairs climbing one block per step toward the block\'s facing, from y1 up to and ' +
+      'including y2 (placed after all other operations, with headroom cleared above it)',
   ),
   x1: z.number().int(), y1: z.number().int(), z1: z.number().int(),
   x2: z.number().int(), y2: z.number().int(), z2: z.number().int(),
@@ -69,6 +71,38 @@ export function parseBlockInput(input: string): string {
   return normalizeState(t);
 }
 
+/** Which way a stairs block faces (the way the flight climbs), or null. */
+export function stairFacing(block: string): 'north' | 'south' | 'east' | 'west' | null {
+  const m = /[[,]facing=(north|south|east|west)[\],]/.exec(block);
+  return m ? m[1] as 'north' | 'south' | 'east' | 'west' : null;
+}
+
+/** Air kept above each step of a flight, so players can walk up without hitting their heads. */
+export const STAIR_HEADROOM = 3;
+
+/**
+ * The steps of a 'stairs' operation, relative to the build area: one per layer from y1 to y2,
+ * moving one block toward the stair's facing each layer, starting at the box's low end. The run
+ * length comes from the height, not the box, so the flight always reaches y2. The box's other
+ * horizontal axis is the flight's width.
+ */
+export function stairSteps(op: DesignOp): { x: number; y: number; z: number }[] {
+  const f = stairFacing(op.block);
+  if (!f) return [];
+  const steps: { x: number; y: number; z: number }[] = [];
+  for (let k = 0; k <= op.y2 - op.y1; k++) {
+    const y = op.y1 + k;
+    if (f === 'east' || f === 'west') {
+      const x = f === 'east' ? op.x1 + k : op.x2 - k;
+      for (let z = op.z1; z <= op.z2; z++) steps.push({ x, y, z });
+    } else {
+      const z = f === 'south' ? op.z1 + k : op.z2 - k;
+      for (let x = op.x1; x <= op.x2; x++) steps.push({ x, y, z });
+    }
+  }
+  return steps;
+}
+
 /** Keeps operations inside the build area and drops malformed ones. */
 export function sanitizeDesign(d: Design, w: number, dd: number, h: number): { design: Design; dropped: number } {
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(v)));
@@ -77,6 +111,8 @@ export function sanitizeDesign(d: Design, w: number, dd: number, h: number): { d
   for (const op of d.operations.slice(0, DESIGN_LIMITS.maxOps)) {
     const block = op.kind === 'clear' ? AIR : op.block.trim().toLowerCase().replace(/\s+/g, '');
     if (!STATE_RE.test(block)) { dropped++; continue; }
+    // A flight needs a stairs block with a facing; anything else is drawn as a plain fill.
+    const kind = op.kind === 'stairs' && !(/_stairs(\[|$)/.test(block) && stairFacing(block)) ? 'fill' : op.kind;
     const fix = (a: number, b: number, lo: number, hi: number): [number, number] => {
       const [p, q] = a <= b ? [a, b] : [b, a];
       return [clamp(p, lo, hi), clamp(q, lo, hi)];
@@ -84,7 +120,7 @@ export function sanitizeDesign(d: Design, w: number, dd: number, h: number): { d
     const [x1, x2] = fix(op.x1, op.x2, 0, w - 1);
     const [y1, y2] = fix(op.y1, op.y2, 0, h - 1);
     const [z1, z2] = fix(op.z1, op.z2, 0, dd - 1);
-    ops.push({ ...op, block: normalizeState(block), x1, y1, z1, x2, y2, z2 });
+    ops.push({ ...op, kind, block: normalizeState(block), x1, y1, z1, x2, y2, z2 });
   }
   dropped += Math.max(0, d.operations.length - DESIGN_LIMITS.maxOps);
   return { design: { ...d, operations: ops }, dropped };

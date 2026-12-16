@@ -499,7 +499,8 @@ export class BuildPanels {
           : `Writing the build plan… ${e.chars.toLocaleString()} characters, ${e.seconds}s`;
       }, this.ai.abort.signal);
       status.textContent = 'Placing blocks…';
-      const keep = (x: number, y: number, z: number) => sel.mask[(y * sel.sz + z) * sel.sx + x] === 1;
+      const keep = (x: number, y: number, z: number) =>
+        x >= 0 && y >= 0 && z >= 0 && x < sel.sx && y < sel.sy && z < sel.sz && sel.mask[(y * sel.sz + z) * sel.sx + x] === 1;
       const cs = designChanges(design, sel.x, sel.y, sel.z, keep);
       this.ai.lastLabel = `Opus: ${design.title}`;
       await editor.apply(dim, this.ai.lastLabel, cs);

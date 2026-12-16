@@ -2,7 +2,7 @@
 
 import { AIR } from '../world/state';
 import { ChangeSet } from './editor';
-import { DESIGN_LIMITS, type Design } from './designSchema';
+import { DESIGN_LIMITS, STAIR_HEADROOM, stairSteps, type Design } from './designSchema';
 import { inside } from './shapes';
 
 export * from './designSchema';
@@ -14,6 +14,7 @@ export * from './designSchema';
 export function designChanges(design: Design, ox: number, oy: number, oz: number, keep?: (x: number, y: number, z: number) => boolean): ChangeSet {
   const cs = new ChangeSet();
   for (const op of design.operations) {
+    if (op.kind === 'stairs') continue; // below, after everything else
     const block = op.kind === 'clear' ? AIR : op.block;
     const round = op.kind === 'ellipsoid' || op.kind === 'cylinder'
       ? { id: 0, op: 'add' as const, kind: op.kind === 'ellipsoid' ? 'sphere' as const : 'cylinder' as const, flip: false,
@@ -35,5 +36,19 @@ export function designChanges(design: Design, ox: number, oy: number, oz: number
       }
     }
   }
+
+  // Flights of stairs go in last, so a floor or room placed after them can't cover the top step.
+  // First clear headroom above every step (this also opens the stairwell in the floor above),
+  // then place the steps, so one flight's headroom never removes another flight's steps.
+  const flights = design.operations.filter((op) => op.kind === 'stairs').map((op) => ({ op, steps: stairSteps(op) }));
+  const put = (x: number, y: number, z: number, state: string) => {
+    if (keep && !keep(x, y, z)) return;
+    cs.set(ox + x, oy + y, oz + z, state);
+  };
+  for (const { steps } of flights) {
+    for (const s of steps) for (let i = 1; i <= STAIR_HEADROOM; i++) put(s.x, s.y + i, s.z, AIR);
+  }
+  for (const { op, steps } of flights) for (const s of steps) put(s.x, s.y, s.z, op.block);
+  if (cs.size > DESIGN_LIMITS.maxBlocks) throw new Error('The design is too large to build.');
   return cs;
 }
