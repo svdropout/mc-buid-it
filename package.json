@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run typecheck && vite build && vite build --ssr server/main.ts",
+    "build": "npm run typecheck && vite build && vite build --ssr server/main.ts && cp -R server/prompts build-server/",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
     "test-world": "node scripts/make-test-world.mjs",
     "start": "node build-server/main.js"

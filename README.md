@@ -252,4 +252,6 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `server/library.ts` | The account's library (Postgres) |
 | `server/db.ts` | Database connection and tables |
 | `server/designHandler.ts` | The Opus designer endpoint (calls Claude Opus 5.5) |
+| `server/prompts/designer-system.md` | Opus's instructions for designs: edit this to change how it builds (no code changes; `{{MAX_OPS}}`-style placeholders are filled from the app's limits) |
+| `server/prompts.ts` | Reads the prompt files and fills in the placeholders |
 | `server/designer.ts` | Serves the API from the Vite dev server |
