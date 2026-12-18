@@ -117,11 +117,12 @@ Save builds once and place them in any world.
 4. **Place:** press **Place in world** (or pick the item as the Source in the **Place** panel),
    click a block in the world, rotate/flip if you like, then **Place**.
 
-**Reference images.** In **Fill → AI**, press **Add reference image…** (or drop a picture on
-the AI pane) to give Opus a JPG or PNG to take inspiration from: a photo, sketch or screenshot.
-It's shrunk in the browser (longest side 1568 px) and sent with your request, and with
-**Try another design** too, until you press **Remove**. A smaller copy is saved with the plan in
-the library and shown in **View / edit plan**. How Opus uses it is described in
+**Reference images.** In **Fill → AI**, press **Add reference images…** (or drop pictures on
+the AI pane) to give Opus up to 3 JPGs or PNGs to take inspiration from: photos, sketches or
+screenshots. They're numbered, so your request can refer to them ("the roof from 2, the colors
+from 3"). Each is shrunk in the browser (longest side 1568 px) and sent with your request, and
+with **Try another design** too, until you remove it (✕ on its thumbnail). Smaller copies are
+saved with the plan in the library and shown in **View / edit plan**. How Opus uses it is described in
 `server/prompts/designer-system.md`.
 
 **AI builds.** Everything made with **Fill → AI** is added to the library automatically (marked

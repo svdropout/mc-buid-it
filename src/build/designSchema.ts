@@ -37,7 +37,7 @@ export interface DesignImage {
 }
 
 /** Limits for reference pictures: longest side sent to Opus, and most base64 characters. */
-export const IMAGE_LIMITS = { maxEdge: 1568, maxChars: 5_000_000, keepEdge: 768, keepChars: 1_500_000 };
+export const IMAGE_LIMITS = { maxImages: 3, maxEdge: 1568, maxChars: 5_000_000, keepEdge: 768, keepChars: 1_500_000 };
 
 /** True when v is a reference picture the server and library accept (at most maxChars of base64). */
 export function isDesignImage(v: unknown, maxChars: number = IMAGE_LIMITS.maxChars): v is DesignImage {
@@ -48,7 +48,9 @@ export function isDesignImage(v: unknown, maxChars: number = IMAGE_LIMITS.maxCha
 
 export interface DesignRequest {
   prompt: string;
-  /** Optional picture to take inspiration from (photo, sketch, screenshot). */
+  /** Optional pictures to take inspiration from (photos, sketches, screenshots), at most IMAGE_LIMITS.maxImages. */
+  images?: DesignImage[];
+  /** Older browsers sent a single picture this way; the server still accepts it. */
   image?: DesignImage;
   /** Size of the selected volume's bounding box: width (X), depth (Z), height (Y). */
   w: number; d: number; h: number;

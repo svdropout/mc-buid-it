@@ -11,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
 import { designerSystemPrompt } from './prompts.js';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, isDesignImage, sanitizeDesign } from '../src/build/designSchema.js';
+import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, IMAGE_LIMITS, isDesignImage, sanitizeDesign } from '../src/build/designSchema.js';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -34,7 +34,11 @@ function describe(req: DesignRequest): string {
   const side = req.facing === 'north' ? 'z = 0' : req.facing === 'south' ? `z = ${req.d - 1}` : req.facing === 'west' ? 'x = 0' : `x = ${req.w - 1}`;
   return [
     `Request: ${req.prompt}`,
-    ...(req.image ? ['', 'The player attached a reference image (above). Use it to inform the design, as described in your instructions.'] : []),
+    ...(req.images?.length
+      ? ['', req.images.length === 1
+        ? 'The player attached a reference image (above). Use it to inform the design, as described in your instructions.'
+        : `The player attached ${req.images.length} reference images (above, numbered). Use them together to inform the design, as described in your instructions.`]
+      : []),
     '',
     `Selected volume: width ${req.w} (x), depth ${req.d} (z), height ${req.h} (y). Dimension: ${req.dimension}.`,
     req.shape ? `Selection shape: ${req.shape}` : 'The selection is the whole box.',
@@ -47,13 +51,13 @@ function describe(req: DesignRequest): string {
   ].join('\n');
 }
 
-/** The request body as text (a reference image can make it a few MB; anything over 8 MB is refused). */
+/** The request body as text (reference images can make it several MB; anything over 16 MB is refused). */
 async function readBody(req: IncomingMessage): Promise<string> {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > 8 * 1024 * 1024) throw new UserError('The request is too large.');
+    if (size > 16 * 1024 * 1024) throw new UserError('The request is too large.');
     parts.push(chunk as Buffer);
   }
   return Buffer.concat(parts).toString('utf8');
@@ -73,7 +77,16 @@ function validRequest(r: DesignRequest): string | null {
   }
   if (typeof r.shape !== 'string' || r.shape.length > 2000 || typeof r.dimension !== 'string' || r.dimension.length > 40) return 'Bad request.';
   if (!['north', 'south', 'east', 'west'].includes(r.facing)) return 'Bad request.';
-  if (r.image !== undefined && !isDesignImage(r.image)) return 'The reference image must be a JPG or PNG under about 3.5 MB.';
+  if (r.image !== undefined) {
+    // A single picture from an older page: treat it as a one-item list.
+    if (r.images !== undefined) return 'Bad request.';
+    r.images = [r.image];
+    delete r.image;
+  }
+  if (r.images !== undefined) {
+    if (!Array.isArray(r.images) || r.images.length > IMAGE_LIMITS.maxImages) return `Attach at most ${IMAGE_LIMITS.maxImages} reference images.`;
+    if (!r.images.every((i) => isDesignImage(i))) return 'Reference images must be JPG or PNG pictures under about 3.5 MB each.';
+  }
   return null;
 }
 
@@ -94,9 +107,12 @@ async function design(client: Anthropic, system: string, req: DesignRequest, sig
       system,
       messages: [{
         role: 'user',
-        content: req.image
+        content: req.images?.length
           ? [
-            { type: 'image', source: { type: 'base64', media_type: req.image.mediaType, data: req.image.data } },
+            ...req.images.flatMap((img, i) => [
+              ...(req.images!.length > 1 ? [{ type: 'text' as const, text: `Reference image ${i + 1}:` }] : []),
+              { type: 'image' as const, source: { type: 'base64' as const, media_type: img.mediaType, data: img.data } },
+            ]),
             { type: 'text', text: describe(req) },
           ]
           : describe(req),

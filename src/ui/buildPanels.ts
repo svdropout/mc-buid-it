@@ -9,7 +9,7 @@ import { designerStatus, requestDesign } from '../build/ai';
 import { imageUrl, loadReferenceImage, type ReferenceImage } from '../build/refImage';
 import { account } from '../cloud/account';
 import { encodeMask, renderPlan, type SavedPlan } from '../library/plan';
-import { DESIGN_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
+import { DESIGN_LIMITS, IMAGE_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
 import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, fillBlock, fillLand, guessLand } from '../build/fill';
 import { Clip, Editor, Transform, transformClip, transformPoint, transformShapes } from '../build/editor';
 import { clipGeometry, selectionGeometry } from '../build/ghost';
@@ -93,7 +93,7 @@ export class BuildPanels {
 
   // Fill
   private fillKind: FillKind = 'block';
-  private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', model: '', image: null as ReferenceImage | null };
+  private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', model: '', images: [] as ReferenceImage[] };
 
   private messages: Partial<Record<PanelId, string>> = {};
   /** Of Select and Place, the one used last (gets the clicks when both are open). */
@@ -428,7 +428,11 @@ export class BuildPanels {
         break;
       case 'ai-retry': await this.designAndBuild(true); break;
       case 'ai-cancel': this.ai.abort?.abort(); break;
-      case 'ai-image-remove': this.ai.image = null; this.showReferenceImage(); break;
+      case 'ai-image-remove-0': case 'ai-image-remove-1': case 'ai-image-remove-2':
+        this.ai.images.splice(Number(act.slice(-1)), 1);
+        this.messages.fill = '';
+        this.showReferenceImages();
+        break;
       case 'undo': await this.run(panel, 'Undoing', () => editor.undo()); break;
       case 'redo': await this.run(panel, 'Redoing', () => editor.redo()); break;
       case 'save': this.deps.save(); break;
@@ -495,7 +499,7 @@ export class BuildPanels {
       const req: DesignRequest = {
         prompt: retry ? `${prompt}\n\n(Make a different design from last time.)` : prompt,
         w, d, h, terrain, ground: groundNames, contents, shape: this.describeShape(sel), facing, dimension: dim,
-        ...(this.ai.image ? { image: this.ai.image.send } : {}),
+        ...(this.ai.images.length ? { images: this.ai.images.map((i) => i.send) } : {}),
       };
       const { design, usage, quota } = await requestDesign(req, (e) => {
         status.textContent = e.phase === 'thinking'
@@ -514,7 +518,7 @@ export class BuildPanels {
         const plan: SavedPlan = {
           version: 1, prompt, model: this.ai.model, created: Date.now(),
           w, d, h, mask: encodeMask(sel.mask), design,
-          ...(this.ai.image ? { image: this.ai.image.keep } : {}),
+          ...(this.ai.images.length ? { images: this.ai.images.map((i) => i.keep) } : {}),
         };
         const { clip, count } = renderPlan(plan);
         const item = await this.deps.library.add(design.title, clip, count, { world: this.deps.worldName(), dim, x: sel.x, y: sel.y, z: sel.z }, plan);
@@ -533,31 +537,40 @@ export class BuildPanels {
     }
   }
 
-  private async setReferenceImage(file: File): Promise<void> {
-    if (this.ai.busy) { this.messages.fill = 'Wait for the current design to finish before changing the picture.'; this.refresh(); return; }
+  /** Adds pictures to the AI request, up to IMAGE_LIMITS.maxImages in all. */
+  private async addReferenceImages(files: File[]): Promise<void> {
+    if (this.ai.busy) { this.messages.fill = 'Wait for the current design to finish before changing the pictures.'; this.refresh(); return; }
+    const room = IMAGE_LIMITS.maxImages - this.ai.images.length;
     const status = this.q('fill', '.ai-status');
-    status.textContent = 'Reading the picture…';
-    try {
-      this.ai.image = await loadReferenceImage(file);
-      status.textContent = '';
-      this.messages.fill = '';
-    } catch (err) {
-      status.textContent = '';
-      this.messages.fill = (err as Error).message;
+    const problems: string[] = [];
+    if (files.length > room) problems.push(`Opus takes up to ${IMAGE_LIMITS.maxImages} pictures, so ${files.length - room === 1 ? 'one was' : `${files.length - room} were`} left out.`);
+    status.textContent = files.length > 1 ? 'Reading the pictures…' : 'Reading the picture…';
+    for (const file of files.slice(0, Math.max(0, room))) {
+      try {
+        this.ai.images.push(await loadReferenceImage(file));
+      } catch (err) {
+        problems.push(`${file.name}: ${(err as Error).message}`);
+      }
     }
-    this.showReferenceImage();
+    status.textContent = '';
+    this.messages.fill = problems.join(' ');
+    this.showReferenceImages();
     this.refresh();
   }
 
-  private showReferenceImage(): void {
-    const img = this.ai.image;
-    this.q('fill', '.ai-ref-show').hidden = !img;
-    this.q('fill', '.ai-ref-pick').hidden = !!img;
-    this.q('fill', '.ai-ref-hint').hidden = !!img;
-    if (!img) { this.q<HTMLImageElement>('fill', '.ai-ref-img').removeAttribute('src'); return; }
-    this.q<HTMLImageElement>('fill', '.ai-ref-img').src = imageUrl(img.keep);
-    this.q('fill', '.ai-ref-name').textContent = img.name;
-    this.q('fill', '.ai-ref-size').textContent = `${img.width}×${img.height} · sent with each design`;
+  private showReferenceImages(): void {
+    const imgs = this.ai.images, max = IMAGE_LIMITS.maxImages;
+    const full = imgs.length >= max;
+    this.q('fill', '.ai-ref-pick').hidden = full;
+    const hint = this.q('fill', '.ai-ref-hint');
+    hint.textContent = imgs.length ? (full ? `${max} of ${max} pictures · sent with each design` : `${imgs.length} of ${max} · sent with each design`) : `JPG or PNG, up to ${max}`;
+    this.q('fill', '.ai-ref-pick').firstChild!.textContent = imgs.length ? 'Add another…' : 'Add reference images…';
+    this.q('fill', '.ai-ref-list').innerHTML = imgs.map((img, i) => `
+      <div class="ai-ref-item" title="${esc(img.name)} (${img.width}×${img.height})">
+        <img src="${imageUrl(img.keep)}" alt="Reference image ${i + 1}" />
+        <span class="ai-ref-num">${i + 1}</span>
+        <button class="ai-ref-x" data-act="ai-image-remove-${i}" title="Don't use ${esc(img.name)}" aria-label="Remove reference image ${i + 1}">${ICONS.close}</button>
+      </div>`).join('');
   }
 
   private async checkDesigner(): Promise<void> {
@@ -669,14 +682,10 @@ export class BuildPanels {
         <div class="cap">Opus designs inside the selection (up to ${DESIGN_LIMITS.maxSide}×${DESIGN_LIMITS.maxSide}, ${DESIGN_LIMITS.maxHeight} tall) and only places blocks within its shape.
           To build on the ground, use a Rectangle with "Floor" and click the ground; for a cave, select a volume underground.</div>
         <textarea class="text" name="ai-prompt" rows="3" placeholder="What should Opus make in the selection? e.g. a cozy cottage, a cave with a hidden lake"></textarea>
-        <div class="ai-ref" title="Optional: a photo, sketch or screenshot for Opus to take inspiration from. You can also drop a picture here.">
-          <label class="file-btn ai-ref-pick">Add reference image…<input type="file" name="ai-image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden /></label>
-          <span class="ai-ref-hint muted">JPG or PNG</span>
-          <div class="ai-ref-show" hidden>
-            <img class="ai-ref-img" alt="Reference image" />
-            <div class="ai-ref-info"><span class="ai-ref-name"></span><span class="ai-ref-size muted"></span></div>
-            <button data-act="ai-image-remove" title="Don't use this picture">Remove</button>
-          </div>
+        <div class="ai-ref" title="Optional: up to ${IMAGE_LIMITS.maxImages} photos, sketches or screenshots for Opus to take inspiration from. You can also drop pictures here. Refer to them by number in your request, e.g. &quot;the roof from 2&quot;.">
+          <div class="ai-ref-list"></div>
+          <label class="file-btn ai-ref-pick">Add reference images…<input type="file" name="ai-image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple hidden /></label>
+          <span class="ai-ref-hint muted">JPG or PNG, up to ${IMAGE_LIMITS.maxImages}</span>
         </div>
         <div class="row">
           <button data-act="preset-house">House</button>
@@ -763,12 +772,12 @@ export class BuildPanels {
       if (e.target instanceof HTMLSelectElement || (e.target as HTMLInputElement).type === 'checkbox') this.onInput(e.target as HTMLInputElement);
     });
     if (id === 'fill') {
-      // Reference picture for AI designs: pick one, or drop it on the AI pane.
+      // Reference pictures for AI designs: pick them, or drop them on the AI pane.
       const file = this.input('fill', 'ai-image');
       file.addEventListener('change', () => {
-        const f = file.files?.[0];
+        const files = [...(file.files ?? [])];
         file.value = '';
-        if (f) void this.setReferenceImage(f);
+        if (files.length) void this.addReferenceImages(files);
       });
       const pane = this.q('fill', '[data-pane="opus"]');
       pane.addEventListener('dragover', (e) => {
@@ -779,10 +788,10 @@ export class BuildPanels {
       pane.addEventListener('dragleave', (e) => { if (!pane.contains(e.relatedTarget as Node)) pane.classList.remove('drop'); });
       pane.addEventListener('drop', (e) => {
         pane.classList.remove('drop');
-        const f = e.dataTransfer?.files[0];
-        if (!f) return;
+        const files = [...(e.dataTransfer?.files ?? [])];
+        if (!files.length) return;
         e.preventDefault();
-        void this.setReferenceImage(f);
+        void this.addReferenceImages(files);
       });
       // Suggest block names from the loaded world when typing a fill block.
       this.input('fill', 'f-block').addEventListener('focus', () => {

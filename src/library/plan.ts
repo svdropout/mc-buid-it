@@ -28,8 +28,8 @@ export interface SavedPlan {
    */
   mask: number[] | null;
   design: Design;
-  /** The reference picture sent with the request, if any (a smaller copy). */
-  image?: DesignImage;
+  /** Reference pictures sent with the request, if any (smaller copies). */
+  images?: DesignImage[];
 }
 
 // ---- selection mask ------------------------------------------------------------------
@@ -131,6 +131,14 @@ export function textToOps(text: string, w: number, d: number, h: number): Design
 // ---- checking plans from outside (backup files, the account) ---------------------------
 
 /** Keeps only a well-formed plan; throws if it isn't one. */
+/** A plan's reference pictures, checked (and from the single `image` older plans had). */
+function planImages(p: Partial<SavedPlan> & { image?: unknown }): { images?: DesignImage[] } {
+  const raw: unknown[] = Array.isArray(p.images) ? p.images : p.image ? [p.image] : [];
+  const images = raw.filter((i): i is DesignImage => isDesignImage(i, IMAGE_LIMITS.keepChars))
+    .slice(0, IMAGE_LIMITS.maxImages).map((i) => ({ mediaType: i.mediaType, data: i.data }));
+  return images.length ? { images } : {};
+}
+
 export function cleanPlan(raw: unknown): SavedPlan {
   const p = (raw ?? {}) as Partial<SavedPlan>;
   const int = (v: unknown, lo: number, hi: number) => {
@@ -154,7 +162,7 @@ export function cleanPlan(raw: unknown): SavedPlan {
     created: time(p.created) ?? Date.now(),
     edited: time(p.edited),
     w, d, h, mask,
-    ...(isDesignImage(p.image, IMAGE_LIMITS.keepChars) ? { image: { mediaType: p.image.mediaType, data: p.image.data } } : {}),
+    ...planImages(p),
     design: { title: design.title.slice(0, 200), description: design.description.slice(0, 2000), operations: design.operations },
   };
 }

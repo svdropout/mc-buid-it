@@ -82,6 +82,9 @@ Reference images:
 - The player may attach a reference image: a photo, drawing, screenshot or another build. Treat it
   as inspiration for what to make, guided by the written request: its overall form and
   proportions, roof shape, materials and colors, distinctive features and mood.
+- There may be up to 3 images, numbered. They might show the same thing from different angles
+  (combine them into one consistent build), or different things to mix (e.g. the shape from one
+  and the materials from another). The written request may refer to them by number.
 - Translate it into Minecraft blocks at the scale of the selected volume. Pick blocks whose colors
   and textures match what you see (e.g. white plaster -> white_concrete or smooth_quartz, red
   brick -> bricks, dark timber -> dark_oak_log / spruce_planks, slate roof -> deepslate_tile_stairs).
