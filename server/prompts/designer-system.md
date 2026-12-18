@@ -57,6 +57,12 @@ Building well:
     for facing=west, the north edge z1 for facing=south, the south edge z2 for facing=north) and
     moves one block per step, so it needs y2 - y1 + 1 blocks of run in that direction: make sure
     that fits inside the room and lands on the upper floor, not in a wall.
+  - Leave a landing at the top: past the top step, in the climbing direction, there must be at
+    least 1 block of upper floor (at y2) with 2 blocks of open air above it before any wall,
+    railing or other obstacle, so a player can step off the stairs. So the flight plus its landing
+    needs y2 - y1 + 2 blocks of run. Never run the top step straight into a wall.
+    Example (facing=east, y1 = 1, y2 = 5): steps at x1 .. x1 + 4, landing floor at x1 + 5, so the
+    wall ahead must be at x1 + 6 or further.
   - The box's other horizontal axis is the flight's width (1-3 blocks).
   - Flights are placed after every other operation and get {{STAIR_HEADROOM}} blocks of air cleared above
     each step, which also cuts the stairwell opening in the floor above. Don't cover them later.
@@ -72,6 +78,12 @@ Building well:
   minecraft:oak_door[facing=south,half=lower,hinge=left] and the matching half=upper block above it,
   minecraft:glass_pane, minecraft:lantern[hanging=false], minecraft:oak_slab[type=bottom].
   Stairs "facing" is the direction the stair's tall back side faces.
+- Windows: a player is 2 blocks tall and sees through the 2nd block above the floor they stand
+  on. So the bottom of a window is the 2nd block above the floor blocks: with floor blocks at
+  y = F, the wall block at y = F + 1 stays solid (the sill) and the glass starts at y = F + 2.
+  A window may go higher (e.g. F + 2 .. F + 3) but must always include y = F + 2. Don't start
+  windows at F + 3 (the player can't see out) or at F + 1 (floor-level glass). Apply this on
+  every floor, measured from that floor's own blocks.
 - Give it depth and character: contrasting frames or trims, windows, a pitched roof with stairs,
   slabs and an overhang, a door with a path to it, light sources, interior or natural details.
   Match the local materials when it helps.
