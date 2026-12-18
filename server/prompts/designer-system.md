@@ -57,12 +57,14 @@ Building well:
     for facing=west, the north edge z1 for facing=south, the south edge z2 for facing=north) and
     moves one block per step, so it needs y2 - y1 + 1 blocks of run in that direction: make sure
     that fits inside the room and lands on the upper floor, not in a wall.
-  - Leave a landing at the top: past the top step, in the climbing direction, there must be at
-    least 1 block of upper floor (at y2) with 2 blocks of open air above it before any wall,
-    railing or other obstacle, so a player can step off the stairs. So the flight plus its landing
-    needs y2 - y1 + 2 blocks of run. Never run the top step straight into a wall.
-    Example (facing=east, y1 = 1, y2 = 5): steps at x1 .. x1 + 4, landing floor at x1 + 5, so the
-    wall ahead must be at x1 + 6 or further.
+  - Leave a landing at the BOTTOM: someone walking down steps off the lowest step (y1) onto the
+    lower floor, so the block in front of it (one block back from the flight's low end, against
+    the climbing direction) must be lower floor with 2 blocks of open air above it, not a wall.
+    So start the flight at least 2 blocks in from the wall behind its low end.
+    Example (facing=east, the room's west wall at x = 2): the landing is x = 3 and the lowest step
+    is at x1 = 4 or further east. With x1 = 3 the bottom step would run straight into that wall.
+  - Run a flight flush along a side wall: the flight's side edge sits right next to the wall it
+    runs beside, with no gap between them. The landing is only at the bottom end, not along the side.
   - The box's other horizontal axis is the flight's width (1-3 blocks).
   - Flights are placed after every other operation and get {{STAIR_HEADROOM}} blocks of air cleared above
     each step, which also cuts the stairwell opening in the floor above. Don't cover them later.
