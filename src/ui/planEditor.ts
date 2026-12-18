@@ -2,6 +2,7 @@
 // wrote for an AI-generated library item, and lets you edit the plan. "Preview" re-renders the
 // item in the 3D view without saving; "Save to library" re-renders it and saves it (and syncs it).
 
+import { imageUrl } from '../build/refImage';
 import type { Library } from '../library/library';
 import { opsToText, renderPlan, textToOps, type SavedPlan } from '../library/plan';
 import type { PreviewScene } from '../render/preview';
@@ -31,6 +32,7 @@ export class PlanEditor {
       <div class="pe-body">
         <label class="pe-lbl">Request</label>
         <div class="pe-prompt"></div>
+        <a class="pe-ref" target="_blank" title="Reference image sent with the request" hidden><img alt="Reference image" /></a>
         <div class="pe-meta muted"></div>
         <label class="pe-lbl" for="pe-title">Title</label>
         <input id="pe-title" name="pe-title" class="text" maxlength="200" />
@@ -111,6 +113,10 @@ export class PlanEditor {
     this.field('pe-desc').value = this.saved.description;
     this.field('pe-ops').value = this.saved.ops;
     this.el.querySelector('.pe-prompt')!.textContent = plan.prompt || '(no request saved)';
+    const ref = this.el.querySelector<HTMLAnchorElement>('.pe-ref')!;
+    ref.hidden = !plan.image;
+    if (plan.image) ref.querySelector('img')!.src = imageUrl(plan.image);
+    else ref.querySelector('img')!.removeAttribute('src');
     const meta = [plan.model && `Designed by ${plan.model}`, `on ${when(plan.created)}`, plan.edited && `· edited ${when(plan.edited)}`].filter(Boolean).join(' ');
     this.el.querySelector('.pe-meta')!.textContent = meta;
     this.el.querySelector('.pe-help')!.innerHTML =

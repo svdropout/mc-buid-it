@@ -6,6 +6,7 @@
 // whichever is open — or, when both are open, whichever was used last.
 
 import { designerStatus, requestDesign } from '../build/ai';
+import { imageUrl, loadReferenceImage, type ReferenceImage } from '../build/refImage';
 import { account } from '../cloud/account';
 import { encodeMask, renderPlan, type SavedPlan } from '../library/plan';
 import { DESIGN_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
@@ -92,7 +93,7 @@ export class BuildPanels {
 
   // Fill
   private fillKind: FillKind = 'block';
-  private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', model: '' };
+  private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', model: '', image: null as ReferenceImage | null };
 
   private messages: Partial<Record<PanelId, string>> = {};
   /** Of Select and Place, the one used last (gets the clicks when both are open). */
@@ -427,6 +428,7 @@ export class BuildPanels {
         break;
       case 'ai-retry': await this.designAndBuild(true); break;
       case 'ai-cancel': this.ai.abort?.abort(); break;
+      case 'ai-image-remove': this.ai.image = null; this.showReferenceImage(); break;
       case 'undo': await this.run(panel, 'Undoing', () => editor.undo()); break;
       case 'redo': await this.run(panel, 'Redoing', () => editor.redo()); break;
       case 'save': this.deps.save(); break;
@@ -493,6 +495,7 @@ export class BuildPanels {
       const req: DesignRequest = {
         prompt: retry ? `${prompt}\n\n(Make a different design from last time.)` : prompt,
         w, d, h, terrain, ground: groundNames, contents, shape: this.describeShape(sel), facing, dimension: dim,
+        ...(this.ai.image ? { image: this.ai.image.send } : {}),
       };
       const { design, usage, quota } = await requestDesign(req, (e) => {
         status.textContent = e.phase === 'thinking'
@@ -511,6 +514,7 @@ export class BuildPanels {
         const plan: SavedPlan = {
           version: 1, prompt, model: this.ai.model, created: Date.now(),
           w, d, h, mask: encodeMask(sel.mask), design,
+          ...(this.ai.image ? { image: this.ai.image.keep } : {}),
         };
         const { clip, count } = renderPlan(plan);
         const item = await this.deps.library.add(design.title, clip, count, { world: this.deps.worldName(), dim, x: sel.x, y: sel.y, z: sel.z }, plan);
@@ -527,6 +531,33 @@ export class BuildPanels {
       this.ai.abort = null;
       this.refresh();
     }
+  }
+
+  private async setReferenceImage(file: File): Promise<void> {
+    if (this.ai.busy) { this.messages.fill = 'Wait for the current design to finish before changing the picture.'; this.refresh(); return; }
+    const status = this.q('fill', '.ai-status');
+    status.textContent = 'Reading the picture…';
+    try {
+      this.ai.image = await loadReferenceImage(file);
+      status.textContent = '';
+      this.messages.fill = '';
+    } catch (err) {
+      status.textContent = '';
+      this.messages.fill = (err as Error).message;
+    }
+    this.showReferenceImage();
+    this.refresh();
+  }
+
+  private showReferenceImage(): void {
+    const img = this.ai.image;
+    this.q('fill', '.ai-ref-show').hidden = !img;
+    this.q('fill', '.ai-ref-pick').hidden = !!img;
+    this.q('fill', '.ai-ref-hint').hidden = !!img;
+    if (!img) { this.q<HTMLImageElement>('fill', '.ai-ref-img').removeAttribute('src'); return; }
+    this.q<HTMLImageElement>('fill', '.ai-ref-img').src = imageUrl(img.keep);
+    this.q('fill', '.ai-ref-name').textContent = img.name;
+    this.q('fill', '.ai-ref-size').textContent = `${img.width}×${img.height} · sent with each design`;
   }
 
   private async checkDesigner(): Promise<void> {
@@ -638,6 +669,15 @@ export class BuildPanels {
         <div class="cap">Opus designs inside the selection (up to ${DESIGN_LIMITS.maxSide}×${DESIGN_LIMITS.maxSide}, ${DESIGN_LIMITS.maxHeight} tall) and only places blocks within its shape.
           To build on the ground, use a Rectangle with "Floor" and click the ground; for a cave, select a volume underground.</div>
         <textarea class="text" name="ai-prompt" rows="3" placeholder="What should Opus make in the selection? e.g. a cozy cottage, a cave with a hidden lake"></textarea>
+        <div class="ai-ref" title="Optional: a photo, sketch or screenshot for Opus to take inspiration from. You can also drop a picture here.">
+          <label class="file-btn ai-ref-pick">Add reference image…<input type="file" name="ai-image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden /></label>
+          <span class="ai-ref-hint muted">JPG or PNG</span>
+          <div class="ai-ref-show" hidden>
+            <img class="ai-ref-img" alt="Reference image" />
+            <div class="ai-ref-info"><span class="ai-ref-name"></span><span class="ai-ref-size muted"></span></div>
+            <button data-act="ai-image-remove" title="Don't use this picture">Remove</button>
+          </div>
+        </div>
         <div class="row">
           <button data-act="preset-house">House</button>
           <button data-act="preset-tower">Tower</button>
@@ -723,6 +763,27 @@ export class BuildPanels {
       if (e.target instanceof HTMLSelectElement || (e.target as HTMLInputElement).type === 'checkbox') this.onInput(e.target as HTMLInputElement);
     });
     if (id === 'fill') {
+      // Reference picture for AI designs: pick one, or drop it on the AI pane.
+      const file = this.input('fill', 'ai-image');
+      file.addEventListener('change', () => {
+        const f = file.files?.[0];
+        file.value = '';
+        if (f) void this.setReferenceImage(f);
+      });
+      const pane = this.q('fill', '[data-pane="opus"]');
+      pane.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer?.types.includes('Files')) return;
+        e.preventDefault();
+        pane.classList.add('drop');
+      });
+      pane.addEventListener('dragleave', (e) => { if (!pane.contains(e.relatedTarget as Node)) pane.classList.remove('drop'); });
+      pane.addEventListener('drop', (e) => {
+        pane.classList.remove('drop');
+        const f = e.dataTransfer?.files[0];
+        if (!f) return;
+        e.preventDefault();
+        void this.setReferenceImage(f);
+      });
       // Suggest block names from the loaded world when typing a fill block.
       this.input('fill', 'f-block').addEventListener('focus', () => {
         const list = body.querySelector('#mcb-block-names')!;

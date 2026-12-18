@@ -30,8 +30,26 @@ export type DesignOp = z.infer<typeof DesignOp>;
 export type Design = z.infer<typeof Design>;
 
 /** What the browser sends to /api/design. */
+/** A reference picture sent with a design request (base64, no data: prefix). */
+export interface DesignImage {
+  mediaType: 'image/jpeg' | 'image/png';
+  data: string;
+}
+
+/** Limits for reference pictures: longest side sent to Opus, and most base64 characters. */
+export const IMAGE_LIMITS = { maxEdge: 1568, maxChars: 5_000_000, keepEdge: 768, keepChars: 1_500_000 };
+
+/** True when v is a reference picture the server and library accept (at most maxChars of base64). */
+export function isDesignImage(v: unknown, maxChars: number = IMAGE_LIMITS.maxChars): v is DesignImage {
+  const i = v as DesignImage | null;
+  return !!i && typeof i === 'object' && (i.mediaType === 'image/jpeg' || i.mediaType === 'image/png')
+    && typeof i.data === 'string' && i.data.length > 0 && i.data.length <= maxChars && /^[A-Za-z0-9+/]+=*$/.test(i.data);
+}
+
 export interface DesignRequest {
   prompt: string;
+  /** Optional picture to take inspiration from (photo, sketch, screenshot). */
+  image?: DesignImage;
   /** Size of the selected volume's bounding box: width (X), depth (Z), height (Y). */
   w: number; d: number; h: number;
   /**

@@ -11,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
 import { designerSystemPrompt } from './prompts.js';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, sanitizeDesign } from '../src/build/designSchema.js';
+import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, isDesignImage, sanitizeDesign } from '../src/build/designSchema.js';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -34,6 +34,7 @@ function describe(req: DesignRequest): string {
   const side = req.facing === 'north' ? 'z = 0' : req.facing === 'south' ? `z = ${req.d - 1}` : req.facing === 'west' ? 'x = 0' : `x = ${req.w - 1}`;
   return [
     `Request: ${req.prompt}`,
+    ...(req.image ? ['', 'The player attached a reference image (above). Use it to inform the design, as described in your instructions.'] : []),
     '',
     `Selected volume: width ${req.w} (x), depth ${req.d} (z), height ${req.h} (y). Dimension: ${req.dimension}.`,
     req.shape ? `Selection shape: ${req.shape}` : 'The selection is the whole box.',
@@ -46,13 +47,13 @@ function describe(req: DesignRequest): string {
   ].join('\n');
 }
 
-/** The request body as text (designs are small; anything over 1 MB is refused). */
+/** The request body as text (a reference image can make it a few MB; anything over 8 MB is refused). */
 async function readBody(req: IncomingMessage): Promise<string> {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > 1024 * 1024) throw new UserError('The request is too large.');
+    if (size > 8 * 1024 * 1024) throw new UserError('The request is too large.');
     parts.push(chunk as Buffer);
   }
   return Buffer.concat(parts).toString('utf8');
@@ -72,6 +73,7 @@ function validRequest(r: DesignRequest): string | null {
   }
   if (typeof r.shape !== 'string' || r.shape.length > 2000 || typeof r.dimension !== 'string' || r.dimension.length > 40) return 'Bad request.';
   if (!['north', 'south', 'east', 'west'].includes(r.facing)) return 'Bad request.';
+  if (r.image !== undefined && !isDesignImage(r.image)) return 'The reference image must be a JPG or PNG under about 3.5 MB.';
   return null;
 }
 
@@ -90,7 +92,15 @@ async function design(client: Anthropic, system: string, req: DesignRequest, sig
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system,
-      messages: [{ role: 'user', content: describe(req) }],
+      messages: [{
+        role: 'user',
+        content: req.image
+          ? [
+            { type: 'image', source: { type: 'base64', media_type: req.image.mediaType, data: req.image.data } },
+            { type: 'text', text: describe(req) },
+          ]
+          : describe(req),
+      }],
     }, { signal });
     stream.on('text', (delta) => { phase = 'writing'; chars += delta.length; });
     const msg = await stream.finalMessage();

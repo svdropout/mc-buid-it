@@ -8,7 +8,7 @@
 // was made for (x 0..w-1, y 0..h-1, z 0..d-1). Blank lines and lines starting with # are ignored.
 
 import type { Clip } from '../build/editor';
-import { designChanges, Design, DESIGN_LIMITS, OpKind, parseBlockInput, sanitizeDesign, type DesignOp } from '../build/design';
+import { designChanges, Design, DESIGN_LIMITS, IMAGE_LIMITS, isDesignImage, OpKind, parseBlockInput, sanitizeDesign, type DesignImage, type DesignOp } from '../build/design';
 import { isAirState } from '../world/state';
 
 export interface SavedPlan {
@@ -28,6 +28,8 @@ export interface SavedPlan {
    */
   mask: number[] | null;
   design: Design;
+  /** The reference picture sent with the request, if any (a smaller copy). */
+  image?: DesignImage;
 }
 
 // ---- selection mask ------------------------------------------------------------------
@@ -152,6 +154,7 @@ export function cleanPlan(raw: unknown): SavedPlan {
     created: time(p.created) ?? Date.now(),
     edited: time(p.edited),
     w, d, h, mask,
+    ...(isDesignImage(p.image, IMAGE_LIMITS.keepChars) ? { image: { mediaType: p.image.mediaType, data: p.image.data } } : {}),
     design: { title: design.title.slice(0, 200), description: design.description.slice(0, 2000), operations: design.operations },
   };
 }

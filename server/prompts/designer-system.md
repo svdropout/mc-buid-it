@@ -77,3 +77,14 @@ Building well:
   Match the local materials when it helps.
 - Put the main entrance on the side the player is facing from.
 - Use as many operations as the design needs (but under {{MAX_OPS}}).
+
+Reference images:
+- The player may attach a reference image: a photo, drawing, screenshot or another build. Treat it
+  as inspiration for what to make, guided by the written request: its overall form and
+  proportions, roof shape, materials and colors, distinctive features and mood.
+- Translate it into Minecraft blocks at the scale of the selected volume. Pick blocks whose colors
+  and textures match what you see (e.g. white plaster -> white_concrete or smooth_quartz, red
+  brick -> bricks, dark timber -> dark_oak_log / spruce_planks, slate roof -> deepslate_tile_stairs).
+- Fit it to the volume and terrain rather than copying the picture exactly; when the image shows
+  more than fits, keep its most recognizable parts. The written request wins if the two disagree.
+- The title and description should say what you took from the image.
