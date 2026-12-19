@@ -152,7 +152,8 @@ public final class BuildScreen extends Screen {
         if (!overWorld(mx) && tabs.getCurrentTab() == buildTab && buildTab.scroll(sy)) return true;
         if (overWorld(mx) && minecraft.player != null && sy != 0) {
             var abilities = minecraft.player.getAbilities();
-            abilities.setFlyingSpeed(Mth.clamp(abilities.getFlyingSpeed() + (float) sy * 0.005f, 0.0f, 0.2f));
+            abilities.setFlyingSpeed(Mth.clamp(abilities.getFlyingSpeed() + (float) sy * 0.005f, McBuildItClient.MIN_FLY_SPEED, 0.2f));
+            minecraft.player.displayClientMessage(Component.literal("Fly speed " + Math.round(abilities.getFlyingSpeed() / 0.05f * 100) + "%"), true);
             return true;
         }
         return super.mouseScrolled(mx, my, sx, sy);
@@ -224,7 +225,7 @@ public final class BuildScreen extends Screen {
     /** Swap in PanelInput so the movement keys keep working while the panel is open. */
     private void takeOverMovement() {
         var p = minecraft.player;
-        if (p != null && !(p.input instanceof PanelInput)) {
+        if (p != null && minecraft.screen == this && !(p.input instanceof PanelInput)) {
             savedInput = p.input;
             p.input = new PanelInput();
         }
@@ -232,7 +233,10 @@ public final class BuildScreen extends Screen {
 
     /** Rebuilds the panel (after switching section or fill kind). */
     void rebuild() {
-        minecraft.execute(this::rebuildWidgets);
+        // Only while this panel is showing: rebuilding a closed panel would take over movement again.
+        minecraft.execute(() -> {
+            if (minecraft.screen == this) rebuildWidgets();
+        });
     }
 
     /** For the dev self-test. */

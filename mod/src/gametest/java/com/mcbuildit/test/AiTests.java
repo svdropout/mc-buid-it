@@ -124,7 +124,7 @@ public final class AiTests {
         EditService.handle(p, "ai_build", t);
         var res = EditService.lastResult;
         if (!res.ok()) h.fail("ai_build: " + res.message());
-        if (!"Opus: Test hut".equals(res.info().getString("undo"))) h.fail("undo label " + res.info().getString("undo"));
+        if (!"AI: Test hut".equals(res.info().getString("undo"))) h.fail("undo label " + res.info().getString("undo"));
         if (res.info().getInt("ai_changed") != 36 + 12 * 3) h.fail("changed " + res.info().getInt("ai_changed"));
         h.assertBlockPresent(Blocks.DIAMOND_BLOCK, new BlockPos(1, 1, 1)); // clamped into the area
         h.assertBlockPresent(Blocks.STONE_BRICKS, new BlockPos(6, 1, 6));

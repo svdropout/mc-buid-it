@@ -261,8 +261,6 @@ final class BuildTab implements Tab {
     }
 
     private void buildAi() {
-        text("Opus designs something inside the selection (3–64 wide and deep, 3–96 tall), using your own "
-                + "Anthropic API key. Each design costs a little. Undo takes it away.", 0xA0A0A0);
         EditBox ask = new EditBox(font, 0, 0, w, ROW, Component.literal("What to build"));
         ask.setMaxLength(com.mcbuildit.ai.DesignRequest.MAX_PROMPT);
         ask.setValue(AiFill.prompt);
@@ -270,12 +268,12 @@ final class BuildTab implements Tab {
         ask.setResponder(v -> AiFill.prompt = v);
         row(ask);
         if (AiFill.images.isEmpty()) {
-            text("Drop up to 3 JPG or PNG pictures on the window to show Opus what you mean.", 0xA0A0A0);
+            text("Drop up to 3 images", 0xA0A0A0);
         } else {
             List<String> names = new ArrayList<>();
             for (RefImages.Ref r : AiFill.images) names.add(r.name());
-            text("Pictures: " + String.join(", ", names), 0xE0E0E0);
-            row(Button.builder(Component.literal("Remove pictures"), b -> {
+            text("Images: " + String.join(", ", names), 0xE0E0E0);
+            row(Button.builder(Component.literal("Remove images"), b -> {
                 AiFill.clearImages();
                 screen.rebuild();
             }).build());

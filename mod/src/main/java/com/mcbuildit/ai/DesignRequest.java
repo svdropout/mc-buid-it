@@ -23,9 +23,9 @@ public record DesignRequest(String prompt, List<Image> images, int w, int d, int
     public String problem() {
         if (prompt == null || prompt.isBlank()) return "Describe what to build.";
         if (prompt.length() > MAX_PROMPT) return "The request is too long. Keep it under 4,000 characters.";
-        if (w < Design.MIN_SIDE || d < Design.MIN_SIDE || h < Design.MIN_SIDE) return "Make the selection at least 3×3×3 for Opus.";
+        if (w < Design.MIN_SIDE || d < Design.MIN_SIDE || h < Design.MIN_SIDE) return "Make the selection at least 3×3×3 for AI.";
         if (w > Design.MAX_SIDE || d > Design.MAX_SIDE || h > Design.MAX_HEIGHT) {
-            return "For Opus, keep the selection within " + Design.MAX_SIDE + "×" + Design.MAX_SIDE + " and "
+            return "For AI, keep the selection within " + Design.MAX_SIDE + "×" + Design.MAX_SIDE + " and "
                     + Design.MAX_HEIGHT + " tall (it's " + w + "×" + d + ", " + h + " tall).";
         }
         if (terrain.length != w * d) return "Bad terrain data.";

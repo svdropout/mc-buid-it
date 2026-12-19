@@ -18,6 +18,13 @@ public final class PanelInput extends Input {
     @Override
     public void tick(boolean slow, float sneakSpeed) {
         Minecraft mc = Minecraft.getInstance();
+        // Never outlive the panel: if it closed without handing movement back, do it now.
+        if (!(mc.screen instanceof BuildScreen) && mc.player != null && mc.player.input == this) {
+            Input normal = new net.minecraft.client.player.KeyboardInput(mc.options);
+            mc.player.input = normal;
+            normal.tick(slow, sneakSpeed);
+            return;
+        }
         boolean active = mc.screen instanceof BuildScreen s && !s.typing();
         Options o = mc.options;
         up = active && keyDown.test(o.keyUp);

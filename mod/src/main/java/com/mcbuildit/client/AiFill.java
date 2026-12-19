@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * Fill → AI: Opus designs something inside the selection (the website's designAndBuild). The
  * request goes straight from this computer to the Anthropic API with the player's own key; the
- * design is then built on the server as one edit ("Opus: title", undoable) and saved to the
+ * design is then built on the server as one edit ("AI: title", undoable) and saved to the
  * Library with its plan.
  */
 public final class AiFill {
@@ -62,14 +62,14 @@ public final class AiFill {
         if (d == null) return building ? "Placing blocks…" : status;
         long s = (System.currentTimeMillis() - started) / 1000;
         return d.writing ? "Writing the build plan… " + String.format("%,d", d.chars) + " characters, " + s + "s"
-                : "Opus is designing… " + s + "s";
+                : "AI is designing… " + s + "s";
     }
 
     public static void start(boolean retry) {
         if (busy()) return;
         Box sel = ClientBuild.selection;
         String text = retry && lastPrompt != null ? lastPrompt : prompt.trim();
-        if (sel == null) { fail("Select a region first. Opus designs inside it."); return; }
+        if (sel == null) { fail("Select a region first. AI designs inside it."); return; }
         if (text.isEmpty()) { fail("Describe what to build."); return; }
         if (fake == null && ApiKeyStore.get() == null) { fail("Add your Anthropic API key first, in Settings (below)."); return; }
         if (retry && lastLabel != null && lastLabel.equals(ClientBuild.undoLabel)) {
@@ -142,7 +142,7 @@ public final class AiFill {
 
     private static void build(Box sel, String text, List<RefImages.Ref> refs, OpusDesigner.Result r) {
         Design design = r.design();
-        if (design.operations().isEmpty()) { fail("Opus returned an empty design. Try again or reword the request."); return; }
+        if (design.operations().isEmpty()) { fail("AI returned an empty design. Try again or reword the request."); return; }
         CompoundTag args = new CompoundTag();
         args.put("sel", sel.save());
         args.put("design", design.toTag());
@@ -150,7 +150,7 @@ public final class AiFill {
         ClientBuild.afterResult = res -> {
             building = false;
             if (!res.ok()) { fail(res.message()); return; }
-            lastLabel = "Opus: " + design.title();
+            lastLabel = "AI: " + design.title();
             lastPrompt = text;
             int changed = res.info().getInt("ai_changed");
             String saved = save(sel, text, refs, r);
@@ -210,7 +210,7 @@ public final class AiFill {
                 problems.add(e.getMessage());
             }
         }
-        if (skipped > 0) problems.add(0, "Opus takes up to " + DesignRequest.MAX_IMAGES + " pictures, so "
+        if (skipped > 0) problems.add(0, "AI takes up to " + DesignRequest.MAX_IMAGES + " pictures, so "
                 + (skipped == 1 ? "one was" : skipped + " were") + " left out.");
         status = String.join(" ", problems);
         statusOk = problems.isEmpty();

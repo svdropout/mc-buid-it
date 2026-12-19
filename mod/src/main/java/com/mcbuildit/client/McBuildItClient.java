@@ -33,6 +33,9 @@ public final class McBuildItClient {
         key("depth_plus", GLFW.GLFW_KEY_KP_9), key("depth_minus", GLFW.GLFW_KEY_KP_6),
     };
 
+    /** The slowest Build mode flying gets (10% of normal), so scrolling can't leave you unable to move. */
+    public static final float MIN_FLY_SPEED = 0.005f;
+
     /** Switches the sizing keys between changing the size and moving the corner. */
     public static final KeyMapping NUMPAD_MODE = key("numpad_mode", GLFW.GLFW_KEY_KP_1);
 
@@ -110,6 +113,9 @@ public final class McBuildItClient {
 
     private static void onTick() {
         Minecraft mc = Minecraft.getInstance();
+        if (ClientState.buildMode() && mc.player != null && mc.player.getAbilities().getFlyingSpeed() < MIN_FLY_SPEED) {
+            mc.player.getAbilities().setFlyingSpeed(MIN_FLY_SPEED);
+        }
         InfoHud.tick(mc);
         for (int i = 0; i < RESIZE.length; i++) {
             while (RESIZE[i].consumeClick()) {

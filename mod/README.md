@@ -20,9 +20,9 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   gold outline). Land generates rolling hills that join the ground around the selection, or
   fills it flat; Ground picks grass, sand, snow… or matches the surroundings. Undo / Redo / ? at
   the bottom.
-- **Fill → AI:** describe what to build and press **Build**. Claude Opus 5.5 designs it inside the
+- **Fill → AI:** describe what to build and press **Build**. AI (Claude Opus 5.5) designs it inside the
   selection (3–64 wide and deep, 3–96 tall), looking at the ground and what's already there and
-  putting any entrance on the side you're looking from. Drop up to 3 JPG/PNG pictures on the
+  putting any entrance on the side you're looking from. Drop up to 3 images (JPG/PNG) on the
   window to show it what you mean. It takes a minute or two; **Cancel** stops it. The result is
   one Undo step, **Retry** undoes it and asks for a different design, and every design is saved
   to the Library with its plan (the website can import it). Uses your own key, so each design

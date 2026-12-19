@@ -186,7 +186,7 @@ public final class EditService {
                 // An Opus design, already made on the player's computer: build it in the selection.
                 if (sel.sx() < Design.MIN_SIDE || sel.sz() < Design.MIN_SIDE || sel.sy() < Design.MIN_SIDE
                         || sel.sx() > Design.MAX_SIDE || sel.sz() > Design.MAX_SIDE || sel.sy() > Design.MAX_HEIGHT) {
-                    throw new Problem("For Opus, keep the selection within " + Design.MAX_SIDE + "×" + Design.MAX_SIDE
+                    throw new Problem("For AI, keep the selection within " + Design.MAX_SIDE + "×" + Design.MAX_SIDE
                             + " and " + Design.MAX_HEIGHT + " tall, and at least 3×3×3.");
                 }
                 Design design;
@@ -201,7 +201,7 @@ public final class EditService {
                 } catch (IllegalArgumentException e) {
                     throw new Problem(e.getMessage());
                 }
-                String label = "Opus: " + design.title();
+                String label = "AI: " + design.title();
                 edit(p, label, sel, () -> r.clip().write(level, sel.x(), sel.y(), sel.z(), false));
                 info.putInt("ai_changed", r.changed());
                 String msg = "Built \"" + design.title() + "\": " + r.changed() + " blocks changed.";

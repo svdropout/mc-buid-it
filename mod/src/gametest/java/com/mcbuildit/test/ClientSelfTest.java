@@ -136,7 +136,7 @@ public final class ClientSelfTest {
                 var items = com.mcbuildit.library.LibraryStore.get().list();
                 McBuildIt.LOG.info("SELFTEST ai status={} undo={} block={} library top={} plan={} {}", ClientBuild.status,
                         ClientBuild.undoLabel, at, items.get(0).name(), items.get(0).plan(),
-                        "Opus: Selftest grid".equals(ClientBuild.undoLabel) && at == net.minecraft.world.level.block.Blocks.WHITE_WOOL
+                        "AI: Selftest grid".equals(ClientBuild.undoLabel) && at == net.minecraft.world.level.block.Blocks.WHITE_WOOL
                                 && items.get(0).plan() && items.get(0).name().equals("Selftest grid") ? "OK" : "WRONG");
                 McBuildIt.LOG.info("SELFTEST ai request: {}", lastRequest.replace("\n", " | ").substring(0, Math.min(400, lastRequest.length())));
             }
@@ -144,9 +144,20 @@ public final class ClientSelfTest {
             case 640 -> {
                 shot(mc, "13-ai-retried");
                 McBuildIt.LOG.info("SELFTEST ai retry undo={} runs={} {}", ClientBuild.undoLabel, aiRuns,
-                        "Opus: Selftest grid two".equals(ClientBuild.undoLabel) && aiRuns == 2 && lastRequest.contains("(Make a different design from last time.)") ? "OK" : "WRONG");
+                        "AI: Selftest grid two".equals(ClientBuild.undoLabel) && aiRuns == 2 && lastRequest.contains("(Make a different design from last time.)") ? "OK" : "WRONG");
             }
             // ---- corner in the air, numpad corner mode, hills, arrows, help ----
+            case 645 -> {
+                // B closes the panel after an AI build, and a rebuild of it arrives late.
+                BuildScreen old = (BuildScreen) mc.screen;
+                mc.setScreen(null);
+                old.rebuildForTest();
+                // Scrolled down to no speed at all.
+                mc.player.getAbilities().setFlyingSpeed(0);
+            }
+            case 648 -> McBuildIt.LOG.info("SELFTEST after closing post-AI: input={} flySpeed={} {}", mc.player.input.getClass().getSimpleName(),
+                    mc.player.getAbilities().getFlyingSpeed(),
+                    !(mc.player.input instanceof PanelInput) && mc.player.getAbilities().getFlyingSpeed() > 0 ? "OK" : "WRONG");
             case 650 -> {
                 mc.setScreen(null);
                 mc.player.connection.sendCommand("time set noon");

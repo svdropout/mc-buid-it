@@ -47,7 +47,7 @@ public final class HelpScreen extends Screen {
         section(t, "Fill", false);
         line(t, "Block fills with one block. Land makes natural ground: Hills generates rolling terrain that joins the "
                 + "ground around it; Flat fills the whole selection. Clipboard places what you copied at the corner (gold box). "
-                + "AI asks Opus to design something; drop up to 3 pictures on the window to show it what you mean.");
+                + "AI designs something from your description; drop up to 3 images on the window to show it what you mean.");
         section(t, "Library", false);
         line(t, "Save the selection, then place it again anywhere. Export all writes a .zip the website can import; drop a "
                 + "library .zip on the game window to import it.");
