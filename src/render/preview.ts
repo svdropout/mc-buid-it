@@ -1,5 +1,5 @@
-// Library item preview: the item on its own, with its anchor block, the X/Y/Z axes and a
-// ground grid, orbited with the mouse. Shown in the main view in place of the world.
+// Library item preview: the item on its own, with its corner block (where it's placed: the
+// selection's corner), the X/Y/Z axes and a ground grid, orbited with the mouse. Shown in the main view in place of the world.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -149,7 +149,7 @@ export class PreviewScene {
     axis(new THREE.Vector3(1, 0, 0), xp, xn, 0xff6b6b, '+X · East', 'West');
     axis(new THREE.Vector3(0, 1, 0), yp, yn, 0x7ddc6f, '+Y · Up', '');
     axis(new THREE.Vector3(0, 0, 1), zp, zn, 0x5aa9ff, '+Z · South', 'North');
-    this.label('Anchor', new THREE.Vector3(0.5, 1.4, 0.5), 0xffe066);
+    this.label('Corner', new THREE.Vector3(0.5, 1.4, 0.5), 0xffe066);
   }
 
   private label(text: string, at: THREE.Vector3, color: number, faint = false): void {

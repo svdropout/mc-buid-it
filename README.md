@@ -61,12 +61,9 @@ which are open, except Select, which starts closed each time. The
 arrow at the right of the tabs shrinks the side panel to a thin strip to give the 3D view more
 room; click it again to bring the panel back.
 
-- **Select** and **Fill** are always available. While the Build tab is showing, clicks in the
-  3D view go to Select (to move the selection) or to Fill while it's placing from the
-  Clipboard or Library (to set the anchor point), whichever is open (the one with the green
-  border). With both open, the one you used last gets them. With neither open, a click shows
-  the block's details.
-- **Transform** is greyed out until a region is selected.
+- **Select** is always available. While it's open (green border), clicks in the 3D view move
+  the selection; otherwise a click shows the block's details.
+- **Transform** and **Fill** are greyed out until a region is selected.
 
 **Select** is one box that always sits on the floor: click a block in the world and the box
 goes on top of it, centered; click another block to move it. **Corner** and **Size** set it
@@ -95,9 +92,9 @@ destination. The selection follows the blocks.
   places blocks inside the selection. To build on the ground, click the ground in Select; for
   a cave, set the corner underground. **Try another design** swaps in a new one.
 - **Clipboard** / **Library:** place what you copied, or a library item (choose it under
-  **Item**). No selection needed: click a block in the world and the anchor goes on it (the
-  gold box), with a colored preview of the result. Adjust the anchor, rotation and flips if
-  needed, then press **Place**. **Preview** shows or hides the preview.
+  **Item**). It goes with its corner at the selection's corner (the bottom north-west corner),
+  with a colored preview of the result; move the selection in Select to change where. Rotate
+  or flip it if needed, then press **Place**. **Preview** shows or hides the preview.
 
 Everything can be undone with ↶ / ↷ in the top bar (or Ctrl+Z / Ctrl+Shift+Z).
 
@@ -110,13 +107,11 @@ Save builds once and place them in any world.
 2. **Preview:** open the **Library** tab and click an item. Its **Item info** (name, size,
    request and plan for AI builds) and **Anchor** panels open above the list. The 3D view switches to the item on
    its own: drag to orbit, right-drag to pan, scroll to zoom. **← Back to world** returns.
-3. **Anchor:** the gold block is the anchor. When placing, the anchor goes on the block you
-   click, and the rest is laid out along the axes shown (+X east, +Y up, +Z south). The grid
-   is the ground the anchor sits on. It starts at the middle of the bottom layer; change it
-   with the X/Y/Z fields, the presets, or **Pick anchor in preview** and click a block. For
-   example, set Y to 1 to sink a one-block foundation into the ground.
-4. **Place:** press **Place in world** (or choose the item in **Fill → Library** in the Build tab),
-   click a block in the world, rotate/flip if you like, then **Place**.
+3. **Corner:** the gold block is the item's corner (its bottom north-west block, with +X east,
+   +Y up, +Z south). When placed, it goes at the selection's corner.
+4. **Place:** press **Place in world** (or choose the item in **Fill → Library** in the Build
+   tab). Click a block in the world to put the selection there; the item goes at the
+   selection's corner. Rotate/flip if you like, then **Place**.
 
 **Reference images.** In **Fill → AI**, press **Add reference images…** (or drop pictures on
 the AI pane) to give Opus up to 3 JPGs or PNGs to take inspiration from: photos, sketches or
@@ -196,7 +191,7 @@ npm start       # node build-server/main.js (reads PORT, DATABASE_URL, ANTHROPIC
 library stays in this browser. Signed in:
 
 - The library syncs with the account: items only in this browser are uploaded, items only
-  in the account are downloaded, and renames, anchor changes and deletes go both ways (the
+  in the account are downloaded, and renames and deletes go both ways (the
   newest change wins). This browser's copy (IndexedDB) is always the working copy, so it
   keeps working offline and catches up later.
 - Signing out keeps the library in this browser. If a different account signs in on the same
@@ -262,7 +257,7 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/library/cloudStore.ts` | The account's copy of the library (calls `/api/library`) |
 | `src/cloud/account.ts` | Sign-in state and calls to `/api/auth` |
 | `src/ui/account.ts` | Header account menu |
-| `src/render/preview.ts` | Library item preview (orbit view, anchor, axes) and thumbnails |
+| `src/render/preview.ts` | Library item preview (orbit view, corner block, axes) and thumbnails |
 | `src/world/chunkWrite.ts` | Writing edited blocks back into chunk NBT |
 | `server/main.ts` | Production server: the built app plus the API |
 | `server/api.ts` | All `/api` routes (shared by the dev server and production) |

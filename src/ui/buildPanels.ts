@@ -1,11 +1,10 @@
 // The editing panels in the Build tab: Select, Transform and Fill, plus the Undo / Redo /
 // Save to world buttons in the top bar.
 //
-// Select is a single box that sits on the block you click; it also has Copy, Cut and Clear.
-// Fill fills the selection (Block, Land, AI) or places blocks (Clipboard, Library) at a point
-// you click. Transform needs a selection. Clicks in the 3D view go to Select (move the box) or
-// to Fill while it's placing (set the anchor point), whichever is open — or, when both are
-// open, whichever was used last.
+// Select is one box that sits on the block you click; it also has Copy, Cut and Clear.
+// Transform and Fill need a selection. Fill fills it (Block, Land, AI) or places blocks
+// (Clipboard, Library) with their corner at the selection's corner. Clicks in the 3D view go
+// to Select (moving the box) while it's open.
 
 import { designerStatus, requestDesign } from '../build/ai';
 import { imageUrl, loadReferenceImage, type ReferenceImage } from '../build/refImage';
@@ -13,7 +12,7 @@ import { account } from '../cloud/account';
 import { encodeMask, renderPlan, type SavedPlan } from '../library/plan';
 import { DESIGN_LIMITS, IMAGE_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
 import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, fillBlock, fillLand, guessLand } from '../build/fill';
-import { Clip, Editor, Transform, transformClip, transformPoint, transformShapes } from '../build/editor';
+import { Clip, Editor, Transform, transformClip, transformShapes } from '../build/editor';
 import { clipGeometry, selectionGeometry } from '../build/ghost';
 import { Selection, Shape, selectionFromShapes, selectionPositions } from '../build/shapes';
 import { cropClip, defaultAnchor, type Library, type Vec3 } from '../library/library';
@@ -80,9 +79,9 @@ export class BuildPanels {
   // Transform
   private flip = { tx: false, tz: false, px: false, pz: false };
 
-  // Fill → Clipboard / Library: `point` is where the source's anchor block goes. `libId` is the
-  // library item chosen in the Library pane.
-  private paste = { src: 'clipboard', libId: '', turns: 0, skipAir: true, point: null as Vec3 | null, preview: true };
+  // Fill → Clipboard / Library. They place at the selection's corner. `libId` is the library
+  // item chosen in the Library pane.
+  private paste = { src: 'clipboard', libId: '', turns: 0, skipAir: true, preview: true };
   private libClip: { id: string; clip: Clip } | null = null;
   private srcOptions = '';
 
@@ -91,8 +90,6 @@ export class BuildPanels {
   private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', model: '', images: [] as ReferenceImage[] };
 
   private messages: Partial<Record<PanelId, string>> = {};
-  /** Of Select and Fill, the one used last (gets the clicks when both are open). */
-  private focus: 'select' | 'fill' = 'select';
   /** False while the Build tab is hidden or the sidebar is collapsed: clicks then show block info. */
   private shown = true;
 
@@ -115,7 +112,6 @@ export class BuildPanels {
     for (const [id, p] of Object.entries(this.panels) as [PanelId, Panel][]) {
       this.bindPanel(id, p);
       p.onToggle = (open) => {
-        if (open && (id === 'select' || id === 'fill')) this.focus = id;
         this.updateGhost();
         this.refresh();
       };
@@ -137,29 +133,18 @@ export class BuildPanels {
 
   // ---- public -----------------------------------------------------------------------
 
-  /** Where a click in the 3D view goes: the selection box, the place anchor, or neither (block info). */
-  get clickMode(): 'shape' | 'paste' | null {
-    if (!this.shown) return null;
-    const s = this.panels.select.open, p = this.panels.fill.open && this.placing;
-    if (s && p) return this.focus === 'fill' ? 'paste' : 'shape';
-    return p ? 'paste' : s ? 'shape' : null;
+  /** Where a click in the 3D view goes: the selection box, or nowhere (block info). */
+  get clickMode(): 'shape' | null {
+    return this.shown && this.panels.select.open ? 'shape' : null;
   }
 
   /** Handles a click in the 3D view; false if no panel wants it. */
   handleClick(p: BlockPick | null): boolean {
-    const mode = this.clickMode;
-    if (!mode) return false;
+    if (!this.clickMode) return false;
     if (!p) return true;
-    if (mode === 'shape') {
-      const s = this.activeShape();
-      if (s) this.placeShape(s, p);
-      else this.addShape(p);
-    } else {
-      // The anchor goes in the empty block next to the clicked face (on top of it, usually).
-      this.paste.point = { x: p.x + p.face[0], y: p.y + p.face[1], z: p.z + p.face[2] };
-      this.messages.fill = '';
-      this.updateGhost();
-    }
+    const s = this.activeShape();
+    if (s) this.placeShape(s, p);
+    else this.addShape(p);
     this.refresh();
     return true;
   }
@@ -177,10 +162,15 @@ export class BuildPanels {
     this.fillKind = 'library';
     this.paste.libId = id;
     this.setSource(id);
-    this.focus = 'fill';
     this.messages.fill = '';
+    // Fill opens once there's a selection; without one, Select asks for it first.
     this.panels.fill.setOpen(true);
-    this.panels.fill.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!this.selection) {
+      const name = this.deps.library.get(id)?.name ?? 'the item';
+      this.messages.select = `Click a block in the world where "${name}" should go: it's placed at the selection's corner, from Fill → Library.`;
+      this.panels.select.setOpen(true);
+    }
+    (this.selection ? this.panels.fill : this.panels.select).el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     this.refresh();
   }
 
@@ -188,7 +178,6 @@ export class BuildPanels {
   reset(): void {
     this.shapes = [];
     this.selection = null;
-    this.paste.point = null;
     this.ai.abort?.abort();
     this.messages = {};
     this.deps.viewer.setSelectionGeometry(null);
@@ -224,7 +213,6 @@ export class BuildPanels {
       Object.assign(s, { x: Math.floor(c.x) - 4, y: Math.floor(c.y) - 20, z: Math.floor(c.z) - 4 });
     }
     this.shapes = [s];
-    this.focus = 'select';
     this.selectionChanged();
     return s;
   }
@@ -248,6 +236,7 @@ export class BuildPanels {
         this.messages.select = (err as Error).message;
       }
       this.deps.viewer.setSelectionGeometry(this.selection ? selectionGeometry(this.selection) : null);
+      this.updateGhost(); // placements follow the selection's corner
       this.refresh();
     }, 60);
     this.refresh();
@@ -275,14 +264,12 @@ export class BuildPanels {
     return { clip: this.libClip.clip, anchor: item.anchor, name: item.name, count: item.count };
   }
 
-  /** The rotated/flipped clip and the corner it goes at, once a point is chosen. */
+  /** The rotated/flipped clip and where it goes: its corner at the selection's corner. */
   private placement(): { clip: Clip; x: number; y: number; z: number } | null {
-    const src = this.source(), pt = this.paste.point;
-    if (!src || !pt) return null;
-    const { turns } = this.paste, { px, pz } = this.flip;
-    const clip = transformClip(src.clip, turns, px, pz);
-    const a = transformPoint(src.anchor, src.clip.sx, src.clip.sz, turns, px, pz);
-    return { clip, x: pt.x - a.x, y: pt.y - a.y, z: pt.z - a.z };
+    const src = this.source(), sel = this.selection;
+    if (!src || !sel) return null;
+    const clip = transformClip(src.clip, this.paste.turns, this.flip.px, this.flip.pz);
+    return { clip, x: sel.x, y: sel.y, z: sel.z };
   }
 
   private setSource(src: string): void {
@@ -301,7 +288,6 @@ export class BuildPanels {
     const on = this.shown && this.panels.fill.open && this.placing;
     const pl = on && this.paste.preview ? this.placement() : null;
     this.deps.viewer.setGhostGeometry(pl ? clipGeometry(pl.clip, pl.x, pl.y, pl.z, this.paste.skipAir) : null);
-    this.deps.viewer.setSelected(on ? this.paste.point : null); // gold box = anchor point
   }
 
   // ---- actions --------------------------------------------------------------------------
@@ -652,9 +638,7 @@ export class BuildPanels {
       </div>
       <div class="fill-pane" data-pane="opus" hidden>
         <div class="ai-key note" hidden></div>
-        <div class="cap">Opus designs inside the selection (up to ${DESIGN_LIMITS.maxSide}×${DESIGN_LIMITS.maxSide}, ${DESIGN_LIMITS.maxHeight} tall) and only places blocks within its shape.
-          To build on the ground, click the ground in Select; for a cave, set the corner underground.</div>
-        <textarea class="text" name="ai-prompt" rows="3" placeholder="What should Opus make in the selection? e.g. a cozy cottage, a cave with a hidden lake"></textarea>
+        <textarea class="text" name="ai-prompt" rows="3" placeholder="What should AI make in the selection?"></textarea>
         <div class="ai-ref" title="Optional: up to ${IMAGE_LIMITS.maxImages} photos, sketches or screenshots for Opus to take inspiration from. You can also drop pictures here. Refer to them by number in your request, e.g. &quot;the roof from 2&quot;.">
           <div class="ai-ref-list"></div>
           <label class="file-btn ai-ref-pick">Add reference images…<input type="file" name="ai-image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple hidden /></label>
@@ -676,9 +660,8 @@ export class BuildPanels {
         <div class="cap lib-info"></div>
       </div>
       <div class="place-area" hidden>
-        <div class="note place-note">Click a block in the world to set the anchor point.</div>
+        <div class="cap place-where"></div>
         <div class="place-ctl">
-          ${xyzInputs('p-', 'Anchor')}
           <div class="row">
             <span class="lbl">Rotate by</span>
             <select name="p-rot" class="rot">${ROTATIONS}</select>
@@ -702,12 +685,6 @@ export class BuildPanels {
 
   private bindPanel(id: PanelId, p: Panel): void {
     const body = p.body;
-    // Using Select or Fill makes it the one that gets clicks in the 3D view.
-    if (id === 'select' || id === 'fill') {
-      p.el.addEventListener('pointerdown', () => {
-        if (this.focus !== id) { this.focus = id; this.refresh(); }
-      });
-    }
     body.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('button');
       if (!t) return;
@@ -760,7 +737,6 @@ export class BuildPanels {
     this.messages.fill = '';
     if (kind === 'clipboard') this.setSource('clipboard');
     else if (kind === 'library') this.setSource(this.libraryChoice());
-    this.focus = 'fill';
     this.updateGhost();
     this.refresh();
   }
@@ -781,10 +757,6 @@ export class BuildPanels {
       if (name === 'p-lib') { this.paste.libId = el.value; this.setSource(el.value); }
       else if (name === 'p-rot') this.paste.turns = Number(el.value) / 90;
       else if (name === 'p-air') this.paste.skipAir = el.checked;
-      else if (el.value !== '') {
-        this.paste.point ??= { x: 0, y: 0, z: 0 };
-        this.paste.point[name.slice(2) as 'x' | 'y' | 'z'] = Math.round(Number(el.value));
-      }
       this.updateGhost();
     } else return;
     this.refresh();
@@ -804,9 +776,8 @@ export class BuildPanels {
 
     // Panel availability and which one gets clicks.
     this.panels.transform.setDisabled(sel ? '' : NEEDS_SELECTION);
-    const mode = this.clickMode;
-    this.panels.select.setActive(mode === 'shape');
-    this.panels.fill.setActive(mode === 'paste');
+    this.panels.fill.setDisabled(sel ? '' : NEEDS_SELECTION);
+    this.panels.select.setActive(this.clickMode === 'shape');
 
     this.refreshSelect(sel);
 
@@ -824,7 +795,7 @@ export class BuildPanels {
     const fillBtn = this.q<HTMLButtonElement>('fill', '[data-act="fill"]');
     fillBtn.hidden = placing;
     fillBtn.disabled = !sel || busy || (opus && this.ai.busy);
-    this.q('fill', '.need-sel').hidden = placing || !!sel;
+    this.q('fill', '.need-sel').hidden = true; // Fill is disabled without a selection
     this.q<HTMLButtonElement>('fill', '[data-act="ai-retry"]').hidden = !opus || this.ai.busy || editor.undoLabel !== this.ai.lastLabel || !this.ai.lastLabel;
     this.q<HTMLButtonElement>('fill', '[data-act="ai-cancel"]').hidden = !opus || !this.ai.busy;
 
@@ -887,18 +858,24 @@ export class BuildPanels {
     libSel.disabled = !lib.length;
     if (this.fillKind === 'library' && libSel.value !== this.paste.src) libSel.value = this.paste.src;
 
-    const src = this.source(), pt = this.paste.point;
+    const src = this.source(), sel = this.selection;
     this.q('fill', '.lib-info').textContent = this.fillKind !== 'library' ? ''
       : !lib.length ? 'Save builds to the library with Select → Copy to library, or make one with AI.'
         : src ? `${src.count.toLocaleString()} blocks, ${src.clip.sx}×${src.clip.sy}×${src.clip.sz}.` : 'Loading the library item…';
-    this.q('fill', '.place-note').hidden = !src || !!pt;
-    this.q('fill', '.place-ctl').hidden = !(pt && src);
-    if (pt) { this.setValue('fill', 'p-x', pt.x); this.setValue('fill', 'p-y', pt.y); this.setValue('fill', 'p-z', pt.z); }
+    const where = this.q('fill', '.place-where');
+    if (src && sel) {
+      const pl = this.placement()!;
+      const fit = pl.clip.sx === sel.sx && pl.clip.sy === sel.sy && pl.clip.sz === sel.sz;
+      where.textContent = `Goes at the selection's corner (${sel.x}, ${sel.y}, ${sel.z}), filling ${pl.clip.sx}×${pl.clip.sy}×${pl.clip.sz}`
+        + (fit ? ', the same size as the selection.' : ` (the selection is ${sel.sx}×${sel.sy}×${sel.sz}). Move the selection in Select to change where.`);
+    } else where.textContent = '';
+    where.hidden = !where.textContent;
+    this.q('fill', '.place-ctl').hidden = !(sel && src);
     for (const b of this.panels.fill.body.querySelectorAll<HTMLButtonElement>('[data-flip]')) b.classList.toggle('on', this.flip[b.dataset.flip as 'px']);
     const preview = this.q<HTMLButtonElement>('fill', '[data-act="preview"]');
     preview.classList.toggle('on', this.paste.preview);
     preview.setAttribute('aria-pressed', String(this.paste.preview));
-    preview.disabled = !(src && pt);
-    this.q<HTMLButtonElement>('fill', '[data-act="paste-place"]').disabled = !(src && pt) || editor.busy;
+    preview.disabled = !(src && sel);
+    this.q<HTMLButtonElement>('fill', '[data-act="paste-place"]').disabled = !(src && sel) || editor.busy;
   }
 }

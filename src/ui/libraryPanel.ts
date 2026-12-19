@@ -1,14 +1,17 @@
-// Library tab: saved builds, a 3D preview of the chosen one with its anchor, and
-// "Place in world", which opens the item in Build → Fill → Library. The open item's details are
-// in two panels (Item info, Anchor); Import / Export is a panel above the list. Items made by Opus also show the
+// Library tab: saved builds, a 3D preview of the chosen one (its gold corner block is where it
+// goes: the selection's corner), and "Place in world", which opens the item in Build → Fill →
+// Library. The open item's details are in the Item info panel; Import / Export is a panel above
+// the list. (Items still carry an `anchor` in storage and backups; it isn't used any more.) Items made by Opus also show the
 // request and open their plan in the plan editor (planEditor.ts).
 
 import { backupName, downloadBlob, exportLibrary, readBackup } from '../library/backup';
-import type { Library, LibraryMeta, Vec3 } from '../library/library';
-import { defaultAnchor } from '../library/library';
+import type { Library, LibraryMeta } from '../library/library';
 import type { PreviewScene } from '../render/preview';
 import { Panel } from './panel';
 import { PlanEditor } from './planEditor';
+
+/** Items are shown from their corner, the point that goes at the selection's corner. */
+const CORNER = { x: 0, y: 0, z: 0 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -21,11 +24,9 @@ export class LibraryPanel {
   /** The column of panels above the list (the Info panel is added here too). */
   readonly top: HTMLDivElement;
   private itemPanel = new Panel('lib-item', 'Item info', 'info', true);
-  private anchorPanel = new Panel('lib-anchor', 'Anchor', 'anchor', true);
   private ioPanel = new Panel('lib-io', 'Import / Export', 'importExport', true);
   private list: HTMLDivElement;
   private selected: string | null = null;
-  private picking = false;
   private visible = false;
   private loadToken = 0;
   private message = '';
@@ -48,8 +49,7 @@ export class LibraryPanel {
       <div class="lib-status cap" hidden></div>
       <div class="lib-sync cap" hidden></div>`;
     this.itemPanel.el.hidden = true;
-    this.anchorPanel.el.hidden = true;
-    this.top.append(this.itemPanel.el, this.anchorPanel.el, this.ioPanel.el);
+    this.top.append(this.itemPanel.el, this.ioPanel.el);
     this.list = this.el.querySelector('.lib-list')!;
 
     this.previewBar = document.createElement('div');
@@ -71,21 +71,11 @@ export class LibraryPanel {
     this.updatePreview();
   }
 
-  /** A click in the 3D view while previewing: sets the anchor when picking is on. */
-  handlePreviewClick(sx: number, sy: number): void {
-    if (!this.picking || !this.selected) return;
-    const b = this.preview.pick(sx, sy);
-    if (!b) return;
-    this.picking = false;
-    this.setAnchor(b);
-  }
-
   /** Opens an item (e.g. right after saving it). */
   async select(id: string | null): Promise<void> {
     // Leaving an item whose plan is open: close the plan (it asks first if there are unsaved edits).
     if (this.planEditor.itemId && this.planEditor.itemId !== id && !this.planEditor.close()) return;
     this.selected = id;
-    this.picking = false;
     this.message = '';
     const token = ++this.loadToken;
     const item = id ? this.library.get(id) : undefined;
@@ -93,7 +83,7 @@ export class LibraryPanel {
       try {
         const clip = await this.library.clip(item.id);
         if (token !== this.loadToken) return;
-        this.preview.setItem(clip, item.anchor);
+        this.preview.setItem(clip, CORNER);
       } catch (err) {
         this.message = (err as Error).message;
       }
@@ -122,15 +112,6 @@ export class LibraryPanel {
     this.onPreview?.(on);
   }
 
-  private setAnchor(a: Vec3): void {
-    const item = this.item();
-    if (!item) return;
-    const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.round(v)));
-    const anchor = { x: clamp(a.x, item.sx), y: clamp(a.y, item.sy), z: clamp(a.z, item.sz) };
-    this.preview.setAnchor(anchor);
-    void this.library.update(item.id, { anchor });
-  }
-
   private bind(): void {
     this.el.addEventListener('click', async (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-id], [data-act]');
@@ -140,10 +121,6 @@ export class LibraryPanel {
       const item = this.item();
       if (!item) return;
       switch (t.dataset.act) {
-        case 'anchor-bottom': this.setAnchor(defaultAnchor(item.sx, item.sz)); break;
-        case 'anchor-corner': this.setAnchor({ x: 0, y: 0, z: 0 }); break;
-        case 'anchor-center': this.setAnchor({ x: item.sx / 2 - 0.5, y: item.sy / 2 - 0.5, z: item.sz / 2 - 0.5 }); break;
-        case 'anchor-pick': this.picking = !this.picking; this.render(); break;
         case 'frame': this.preview.frame(); break;
         case 'place': this.onPlace?.(item.id); break;
         case 'plan': void this.planEditor.open(item.id); break;
@@ -176,8 +153,6 @@ export class LibraryPanel {
       if (el.name === 'lib-name') {
         const name = el.value.trim();
         if (name) void this.library.update(item.id, { name });
-      } else if (el.name.startsWith('a-') && el.value !== '') {
-        this.setAnchor({ ...item.anchor, [el.name.slice(2)]: Number(el.value) });
       }
     });
   }
@@ -222,7 +197,6 @@ export class LibraryPanel {
     if (this.selected && !item) {
       // The open item was removed (here or by sync): leave the preview.
       this.selected = null;
-      this.picking = false;
       this.planEditor.close(true);
       queueMicrotask(() => this.updatePreview());
     }
@@ -244,34 +218,26 @@ export class LibraryPanel {
           Use <b>Export library</b> to back them up, and <b>Import…</b> to restore a backup.</div>`;
 
     this.itemPanel.el.hidden = !item;
-    this.anchorPanel.el.hidden = !item;
     if (item) this.renderDetail(item);
 
     if (item) {
       this.previewBar.innerHTML = `
         <div><b>${esc(item.name)}</b> <span class="muted">${item.sx}×${item.sy}×${item.sz}</span></div>
-        <div class="muted">${this.picking ? '<span class="gold">Click a block to make it the anchor</span>' : 'Drag to orbit · right-drag to pan · scroll to zoom'}</div>
+        <div class="muted">Drag to orbit · right-drag to pan · scroll to zoom</div>
         <div class="row"><button data-act="frame">Reset view</button><button data-act="close">← Back to world</button></div>`;
     }
   }
 
   private renderDetail(item: LibraryMeta): void {
     const focused = document.activeElement;
-    const info = this.itemPanel.body, anchor = this.anchorPanel.body;
-    // Don't rebuild while the user is typing in these panels (it would drop their cursor).
-    if (focused instanceof HTMLInputElement && (info.contains(focused) || anchor.contains(focused))) {
-      for (const k of ['x', 'y', 'z'] as const) {
-        const input = anchor.querySelector<HTMLInputElement>(`[name="a-${k}"]`);
-        if (input && input !== focused) input.value = String(item.anchor[k]);
-      }
-      return;
-    }
+    const info = this.itemPanel.body;
+    // Don't rebuild while the user is renaming (it would drop their cursor).
+    if (focused instanceof HTMLInputElement && info.contains(focused)) return;
     const src = item.source ? `Saved from ${esc(item.source.world)} at ${item.source.x}, ${item.source.y}, ${item.source.z}` : '';
-    const num = (k: 'x' | 'y' | 'z', n: number) =>
-      `<label>${k.toUpperCase()}<input type="number" name="a-${k}" min="0" max="${n - 1}" value="${item.anchor[k]}" /></label>`;
     info.innerHTML = `
       <input class="text lib-name" name="lib-name" value="${esc(item.name)}" title="Rename" />
-      <div class="cap">${item.sx}×${item.sy}×${item.sz} blocks (W×H×D) · ${item.count.toLocaleString()} blocks${src ? `<br />${src}` : ''}</div>
+      <div class="cap">${item.sx}×${item.sy}×${item.sz} blocks (W×H×D) · ${item.count.toLocaleString()} blocks${src ? `<br />${src}` : ''}<br />
+        The gold block is its corner: it goes at the selection's corner when placed.</div>
       ${this.message ? `<div class="note">${esc(this.message)}</div>` : ''}
       ${item.plan ? `
       <div class="lbl">Made by Opus</div>
@@ -284,16 +250,6 @@ export class LibraryPanel {
         <button data-act="close">Close</button>
         <span class="spacer"></span>
         <button data-act="delete" class="danger">Delete</button>
-      </div>`;
-    anchor.innerHTML = `
-      <div class="xyzrow"><span class="lbl">Anchor</span>${num('x', item.sx)}${num('y', item.sy)}${num('z', item.sz)}</div>
-      <div class="row">
-        <button data-act="anchor-bottom" title="Middle of the bottom layer">Bottom middle</button>
-        <button data-act="anchor-corner" title="North-west corner of the bottom layer">Bottom corner</button>
-        <button data-act="anchor-center">Center</button>
-      </div>
-      <div class="row">
-        <button data-act="anchor-pick" class="${this.picking ? 'on' : ''}">${this.picking ? 'Click a block in the preview…' : 'Pick anchor in preview'}</button>
       </div>`;
     if (item.plan) {
       void this.library.plan(item.id).then((plan) => {

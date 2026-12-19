@@ -70,7 +70,6 @@ libraryPanel.onPreview = (on) => {
   view.classList.toggle('previewing', on);
   if (on) showCard(null);
 };
-viewer.onPreviewClick = (x, y) => libraryPanel.handlePreviewClick(x, y);
 libraryPanel.onPlace = (id) => { setCollapsed(false); showTab('build'); build.startPlacing(id); };
 // Accounts: sync starts once the library has loaded from this browser.
 const sync = new LibrarySync(library);
@@ -439,7 +438,7 @@ function showCard(p: BlockPick | null): void {
     </div>`;
 }
 
-// A click in the world goes to Select or Place when one of them is open; otherwise it shows the block.
+// A click in the world moves the selection while Select is open; otherwise it shows the block.
 viewer.onBlockClick = (p) => {
   if (build.handleClick(p)) showCard(null);
   else showCard(p);
