@@ -49,7 +49,7 @@ tabBody.append(places.el, blocks.el, libraryPanel.el);
 blocks.el.hidden = true;
 libraryPanel.setVisible(false);
 
-// Info (where you are) is the first panel on every tab, and Map follows it on Places and Blocks:
+// Info (where you are) is the first panel on Places, Blocks and Build, and Map follows it on Places and Blocks:
 // showTab() moves them into the open tab.
 // The Build tab is a column of collapsible panels: Info, editing, then the map.
 const mapPanel = new Panel('map', 'Map', 'map', true);
@@ -306,7 +306,8 @@ function showTab(tab: string): void {
   localStorage.setItem('mcb-tab', tab);
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.tab === tab));
   if (tab === 'library') showCard(null);
-  const infoHost = tab === 'places' ? places.top : tab === 'blocks' ? blocks.top : tab === 'library' ? libraryPanel.top : column;
+  // (Library has no Info: it parks in the hidden Build column.)
+  const infoHost = tab === 'places' ? places.top : tab === 'blocks' ? blocks.top : column;
   infoHost.prepend(infoPanel.el);
   // The map sits under Info on Places and Blocks, and at the bottom of the Build column.
   if (tab === 'places' || tab === 'blocks') infoPanel.el.after(mapPanel.el);

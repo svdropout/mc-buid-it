@@ -38,7 +38,7 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
 | Look | drag with the mouse; double-click to capture the mouse, Esc to release |
 | Change speed | scroll wheel |
 
-- **Info** is the first panel on every tab: your dimension, position, facing and speed. Each
+- **Info** is the first panel on Places, Blocks and Build: your dimension, position, facing and speed. Each
   tab's tools are in collapsible panels under it (click a header to open or close it).
 - **Places** tab: the **Filter** panel picks which kinds of landmark to list; below it are the
   landmarks sorted by distance, with an arrow showing which way to
