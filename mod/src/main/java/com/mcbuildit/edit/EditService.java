@@ -126,8 +126,10 @@ public final class EditService {
             }
             case "fill_land": {
                 int[] n = {0};
-                edit(p, "Land fill", sel, () -> n[0] = Fills.land(level, sel, a.getBoolean("onlyEmpty"), a.getBoolean("match")));
-                return "Filled " + n[0] + " blocks with land.";
+                Fills.Ground g = Fills.Ground.byName(a.getString("ground"));
+                boolean hills = !"flat".equals(a.getString("shape"));
+                edit(p, hills ? "Land (hills)" : "Land", sel, () -> n[0] = Fills.land(level, sel, g, hills, a.getBoolean("onlyEmpty")));
+                return (hills ? "Made hills: " : "Filled with land: ") + n[0] + " blocks changed.";
             }
             case "paste": {
                 if (s.clipboard == null) throw new Problem("The clipboard is empty: Copy in Select first.");

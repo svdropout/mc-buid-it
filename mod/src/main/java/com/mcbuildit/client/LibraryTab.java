@@ -33,6 +33,7 @@ final class LibraryTab implements Tab {
     private final Font font;
     private final int w;
     private final List<AbstractWidget> widgets = new ArrayList<>();
+    private Button help;
     private final EditBox name;
     private final Button save, rename, place, delete, exportAll;
     private final CycleButton<Integer> rotate, flip;
@@ -70,13 +71,15 @@ final class LibraryTab implements Tab {
                     ClientBuild.libFlipZ = (v & 2) != 0;
                 });
         flip.setTooltip(Tooltip.create(Component.literal("Mirror east–west, north–south, or both.")));
-        place = Button.builder(Component.literal("Place at the selection"), b -> placeSelected()).width(w).build();
+        place = Button.builder(Component.literal("Place at the selection"), b -> placeSelected()).width(w - ROW - GAP).build();
+        help = Button.builder(Component.literal("?"), b -> screen.openHelp())
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Help: all the controls"))).width(ROW).build();
         delete = Button.builder(Component.literal("Delete"), b -> deleteSelected()).width(third).build();
         exportAll = Button.builder(Component.literal("Export all"), b -> export()).width(half).build();
         exportAll.setTooltip(Tooltip.create(Component.literal(
                 "Saves the whole library as a .zip the website can import, and opens its folder.")));
         status = new MultiLineTextWidget(Component.empty(), font).setMaxWidth(w);
-        widgets.addAll(List.of(name, save, rename, delete, list, empty, rotate, flip, skipAir, exportAll, place, status));
+        widgets.addAll(List.of(name, save, rename, delete, list, empty, rotate, flip, skipAir, exportAll, place, help, status));
         reload();
     }
 
@@ -105,6 +108,7 @@ final class LibraryTab implements Tab {
         status.setPosition(x, y);
         y -= ROW + GAP;
         place.setPosition(x, y);
+        help.setPosition(x + w - ROW, y);
         y -= ROW + GAP;
         skipAir.setPosition(x, y);
         exportAll.setPosition(x2, y);

@@ -16,6 +16,7 @@ import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.tabs.Tab;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -37,6 +38,7 @@ final class BuildTab implements Tab {
 
     private final EditBox[] corner = new EditBox[3], size = new EditBox[3];
     private StringWidget summary, sizeLine;
+    private MultiLineTextWidget numpadLine;
     private MultiLineTextWidget statusText, clipText;
     private Button undo, redo, deselect;
     private Button aiBuild, aiRetry, aiCancel;
@@ -132,13 +134,13 @@ final class BuildTab implements Tab {
     }
 
     private void buildSelect() {
-        text("Click a block to set the lower front right corner. Numpad 7/4, 8/5, 9/6: width, height, depth (Shift ×5).", 0xA0A0A0);
-        xyz("Corner", corner, i -> v -> setCorner(i, v));
-        xyz("Size", size, i -> v -> setSize(i, v));
+        xyz("Corner", corner, i -> v -> setCorner(i, v), (i, d) -> nudgeCorner(i, d));
+        xyz("Size", size, i -> v -> setSize(i, v), (i, d) -> nudgeSize(i, d));
         summary = new StringWidget(w, 12, Component.empty(), font).alignLeft();
         add(summary, 0, w, 12);
         sizeLine = new StringWidget(w, 12, Component.empty(), font).alignLeft();
         add(sizeLine, 0, w, 12);
+        numpadLine = text(McBuildItClient.numpadModeText(), 0xA0A0A0);
         y += 2;
         deselect = Button.builder(Component.literal("Deselect"), b -> ClientBuild.setSelection(null)).build();
         row(deselect);
@@ -154,7 +156,7 @@ final class BuildTab implements Tab {
             return;
         }
         EditBox[] move = new EditBox[3];
-        xyz("Move", move, i -> v -> {
+        xyz("Move", move, null, i -> v -> {
             Integer n = parse(v);
             int val = n == null ? 0 : n;
             if (i == 0) ClientBuild.moveX = val; else if (i == 1) ClientBuild.moveY = val; else ClientBuild.moveZ = val;
@@ -217,12 +219,23 @@ final class BuildTab implements Tab {
                 }));
             }
             case LAND -> {
-                text("Fills like natural ground: grass (or sand, snow…) where it meets the sky, a few layers of dirt, then stone.", 0xA0A0A0);
-                row(toggle("Match surroundings", ClientBuild.landMatch, v -> ClientBuild.landMatch = v));
+                text(ClientBuild.landHills
+                        ? "Generates rolling hills that join the ground around the selection: grass (or sand, snow…) on top, dirt, then stone."
+                        : "Fills the whole selection with ground: grass (or sand, snow…) where it meets open air, dirt, then stone.", 0xA0A0A0);
+                row(CycleButton.<com.mcbuildit.edit.Fills.Ground>builder(g -> Component.literal(g.label))
+                        .withValues(com.mcbuildit.edit.Fills.Ground.values()).withInitialValue(ClientBuild.landGround)
+                        .create(0, 0, w, ROW, Component.literal("Ground"), (b, v) -> ClientBuild.landGround = v));
+                row(CycleButton.<Boolean>builder(v -> Component.literal(v ? "Hills" : "Flat")).withValues(true, false)
+                        .withInitialValue(ClientBuild.landHills)
+                        .create(0, 0, w, ROW, Component.literal("Shape"), (b, v) -> {
+                            ClientBuild.landHills = v;
+                            screen.rebuild();
+                        }));
                 row(toggle("Only empty space", ClientBuild.landOnlyEmpty, v -> ClientBuild.landOnlyEmpty = v));
                 row(action("Fill", b -> {
                     CompoundTag t = new CompoundTag();
-                    t.putBoolean("match", ClientBuild.landMatch);
+                    t.putString("ground", ClientBuild.landGround.name());
+                    t.putString("shape", ClientBuild.landHills ? "hills" : "flat");
                     t.putBoolean("onlyEmpty", ClientBuild.landOnlyEmpty);
                     ClientBuild.send("fill_land", t);
                 }));
@@ -306,13 +319,17 @@ final class BuildTab implements Tab {
     }
 
     private void buildBottom() {
-        undo = Button.builder(Component.literal("↶ Undo"), b -> ClientBuild.send("undo")).build();
-        redo = Button.builder(Component.literal("↷ Redo"), b -> ClientBuild.send("redo")).build();
-        int bw = (w - GAP) / 2;
+        undo = Button.builder(Component.literal("Undo"), b -> ClientBuild.send("undo")).build();
+        redo = Button.builder(Component.literal("Redo"), b -> ClientBuild.send("redo")).build();
+        Button help = Button.builder(Component.literal("?"), b -> screen.openHelp())
+                .tooltip(Tooltip.create(Component.literal("Help: all the controls"))).build();
+        int hw = ROW, bw = (w - hw - GAP * 2) / 2;
         undo.setWidth(bw);
         redo.setWidth(bw);
+        help.setWidth(hw);
         addBottom(undo, 0, ROW + 4);
         addBottom(redo, bw + GAP, ROW + 4);
+        addBottom(help, w - hw, ROW + 4);
         statusText = new MultiLineTextWidget(Component.empty(), font).setMaxWidth(w);
         addBottom(statusText, 0, BOTTOM_BLOCK - 4);
     }
@@ -348,22 +365,59 @@ final class BuildTab implements Tab {
         return t;
     }
 
-    private void xyz(String label, EditBox[] boxes, java.util.function.IntFunction<java.util.function.Consumer<String>> responder) {
-        int lw = 40, each = (w - lw - GAP * 2) / 3;
+    /** Label and X / Y / Z boxes; with `nudge`, small ▲ ▼ buttons beside each box (Shift: 5). */
+    private void xyz(String label, EditBox[] boxes, java.util.function.BiConsumer<Integer, Integer> nudge,
+            java.util.function.IntFunction<java.util.function.Consumer<String>> responder) {
+        int lw = 40, each = (w - lw - GAP * 2) / 3, aw = nudge == null ? 0 : 11, bw = each - aw;
         StringWidget l = new StringWidget(lw, ROW, Component.literal(label), font).alignLeft();
         widgets.add(l);
         rel.add(new int[] {0, y, 0});
         String[] axes = {"X", "Y", "Z"};
         for (int i = 0; i < 3; i++) {
-            EditBox b = new EditBox(font, 0, 0, each, ROW, Component.literal(label + " " + axes[i]));
+            EditBox b = new EditBox(font, 0, 0, bw, ROW, Component.literal(label + " " + axes[i]));
             b.setFilter(s -> s.matches("-?\\d{0,6}"));
             b.setHint(Component.literal(axes[i]).withStyle(ChatFormatting.DARK_GRAY));
             b.setResponder(responder.apply(i));
             boxes[i] = b;
+            int bx = lw + i * (each + GAP);
             widgets.add(b);
-            rel.add(new int[] {lw + i * (each + GAP), y, 0});
+            rel.add(new int[] {bx, y, 0});
+            if (nudge != null) {
+                int axis = i;
+                for (int up = 0; up < 2; up++) {
+                    int sign = up == 0 ? 1 : -1;
+                    Arrow ar = new Arrow(aw, ROW / 2, up == 0, () -> nudge.accept(axis, sign * (Screen.hasShiftDown() ? 5 : 1)),
+                            Component.literal(label + " " + axes[i] + (up == 0 ? " up" : " down")));
+                    widgets.add(ar);
+                    rel.add(new int[] {bx + bw, y + up * (ROW / 2), 0});
+                }
+            }
         }
         y += ROW + GAP;
+    }
+
+    private void xyz(String label, EditBox[] boxes, java.util.function.IntFunction<java.util.function.Consumer<String>> responder,
+            java.util.function.BiConsumer<Integer, Integer> nudge) {
+        xyz(label, boxes, nudge, responder);
+    }
+
+    /** A small vanilla-looking button with a ▲ or ▼ drawn in pixels. */
+    private static final class Arrow extends Button {
+        private final boolean up;
+
+        Arrow(int w, int h, boolean up, Runnable press, Component name) {
+            super(0, 0, w, h, name, b -> press.run(), DEFAULT_NARRATION);
+            this.up = up;
+        }
+
+        @Override
+        public void renderString(net.minecraft.client.gui.GuiGraphics g, Font font, int color) {
+            int cx = getX() + getWidth() / 2, cy = getY() + getHeight() / 2 - 1;
+            for (int r = 0; r < 3; r++) {
+                int half = up ? r : 2 - r;
+                g.fill(cx - half - 1, cy - 1 + r, cx + half, cy + r, color);
+            }
+        }
     }
 
     private Button action(String label, Button.OnPress press) {
@@ -397,6 +451,18 @@ final class BuildTab implements Tab {
         var p = Minecraft.getInstance().player;
         int[] d = ClientBuild.DEFAULT_SIZE;
         return new Box(Mth.floor(p.getX()), Mth.floor(p.getY()), Mth.floor(p.getZ()), d[0], d[1], d[2]);
+    }
+
+    private void nudgeCorner(int axis, int d) {
+        Box s = selectionOrNew();
+        ClientBuild.setSelection(s.moved(axis == 0 ? d : 0, axis == 1 ? d : 0, axis == 2 ? d : 0));
+    }
+
+    private void nudgeSize(int axis, int d) {
+        Box s = selectionOrNew();
+        int[] z = {s.sx(), s.sy(), s.sz()};
+        z[axis] = Math.max(1, Math.min(Box.MAX_SIDE, z[axis] + d));
+        ClientBuild.setSelection(new Box(s.x(), s.y(), s.z(), z[0], z[1], z[2]));
     }
 
     private void setCorner(int axis, String v) {
@@ -435,6 +501,7 @@ final class BuildTab implements Tab {
         }
         if (sizeLine != null) sizeLine.setMessage(Component.literal(ClientBuild.sizeText()).withStyle(ChatFormatting.GRAY));
         if (deselect != null) deselect.active = s != null;
+        if (numpadLine != null) numpadLine.setMessage(Component.literal(McBuildItClient.numpadModeText()));
         if (clipText != null) {
             clipText.setMessage(ClientBuild.clipSize == null
                     ? Component.literal("The clipboard is empty: Copy or Cut in Select first.").withStyle(ChatFormatting.GRAY)

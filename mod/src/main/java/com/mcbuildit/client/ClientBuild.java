@@ -30,7 +30,10 @@ public final class ClientBuild {
     // Fill → Block / Land
     public static String fillBlock = "stone";
     public static int fillMode; // 0 all, 1 empty only, 2 solid only
-    public static boolean landMatch = true, landOnlyEmpty = true;
+    public static com.mcbuildit.edit.Fills.Ground landGround = com.mcbuildit.edit.Fills.Ground.AUTO;
+    public static boolean landHills = true, landOnlyEmpty = true;
+    /** Numpad keys move the corner (true) or change the size (false); numpad 1 switches. */
+    public static boolean numpadMovesCorner;
 
     // Transform
     public static int moveX, moveY, moveZ, turns;
@@ -88,6 +91,25 @@ public final class ClientBuild {
         int[] dims = relDims(selection, facing);
         dims[axis] = Math.max(1, Math.min(Box.MAX_SIDE, dims[axis] + delta));
         selection = boxFrom(a, facing, dims[0], dims[1], dims[2]);
+        onChange.run();
+    }
+
+    /**
+     * Numpad corner mode: axis 0 moves the box to your left (+) or right (−), 1 up or down, 2
+     * away from you or back. The size stays.
+     */
+    public static void moveCorner(int axis, int delta) {
+        if (selection == null) return;
+        Direction d = axis == 0 ? facing.getCounterClockWise() : axis == 1 ? Direction.UP : facing;
+        selection = selection.moved(d.getStepX() * delta, d.getStepY() * delta, d.getStepZ() * delta);
+        onChange.run();
+    }
+
+    /** Puts the corner on a block position itself (in the air), keeping the size. */
+    public static void placeCornerAt(BlockPos corner, Direction playerFacing) {
+        int[] dims = selection != null ? relDims(selection, facing) : DEFAULT_SIZE.clone();
+        facing = playerFacing.getAxis().isHorizontal() ? playerFacing : Direction.NORTH;
+        selection = boxFrom(corner, facing, dims[0], dims[1], dims[2]);
         onChange.run();
     }
 

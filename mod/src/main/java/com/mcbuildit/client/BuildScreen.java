@@ -173,12 +173,6 @@ public final class BuildScreen extends Screen {
             g.fill(panelW - 4, top, panelW - 2, bottom, 0x40FFFFFF);
             g.fill(panelW - 4, barY, panelW - 2, barY + barH, 0xC0FFFFFF);
         }
-        var lines = font.split(hint(), panelW - 12);
-        int y = height - 6 - lines.size() * 10;
-        for (FormattedCharSequence line : lines) {
-            g.drawString(font, line, 6, y, 0xFF909090);
-            y += 10;
-        }
     }
 
     private net.minecraft.client.player.Input savedInput;
@@ -246,12 +240,13 @@ public final class BuildScreen extends Screen {
         rebuildWidgets();
     }
 
-    private Component hint() {
-        return Component.translatable(ClientBuild.libraryOpen ? "mcbuildit.screen.controls.library" : "mcbuildit.screen.controls");
+    /** Space kept free below the tabs' content. (The controls used to be listed here; they're in Help now.) */
+    int hintHeight() {
+        return 6;
     }
 
-    int hintHeight() {
-        return font.split(hint(), panelW - 12).size() * 10 + 8;
+    void openHelp() {
+        minecraft.setScreen(new HelpScreen(this));
     }
 
     /** Clicking the world beside the panel puts the selection on the block under the mouse. */
@@ -259,6 +254,12 @@ public final class BuildScreen extends Screen {
     public boolean mouseClicked(double mx, double my, int button) {
         if (overWorld(mx) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             setFocused(null);
+            if (hasAltDown()) {
+                // Alt+click: the corner in the air along the mouse.
+                ClientBuild.placeCornerAt(BuildInput.airPoint(minecraft, minecraft.gameRenderer.getMainCamera().getPosition(),
+                        BuildInput.mouseDir(minecraft, mx, my)), minecraft.player.getDirection());
+                return true;
+            }
             var hit = BuildInput.mouseHit(minecraft, mx, my);
             if (hit != null) ClientBuild.placeAt(hit, minecraft.player.getDirection());
             return true;

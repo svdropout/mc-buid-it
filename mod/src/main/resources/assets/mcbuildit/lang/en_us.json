@@ -11,6 +11,7 @@
   "key.mcbuildit.height_minus": "Selection height −",
   "key.mcbuildit.depth_plus": "Selection depth +",
   "key.mcbuildit.depth_minus": "Selection depth −",
+  "key.mcbuildit.numpad_mode": "Sizing keys: size / move corner",
   "mcbuildit.not_building": "Build panel: use /gamemode build first",
 
   "mcbuildit.info.title": "Build Mode",
@@ -30,7 +31,7 @@
   "mcbuildit.build.fill": "Fill",
   "mcbuildit.fill.block": "Block",
   "mcbuildit.fill.land": "Land",
-  "mcbuildit.fill.clipboard": "Clipboard",
+  "mcbuildit.fill.clipboard": "Paste",
   "mcbuildit.fill.ai": "AI",
 
   "mcbuildit.settings.title": "MC Build It Settings",

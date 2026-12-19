@@ -4,6 +4,7 @@ import com.mcbuildit.ClientState;
 import com.mcbuildit.McBuildIt;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -32,21 +33,54 @@ public final class McBuildItClient {
         key("depth_plus", GLFW.GLFW_KEY_KP_9), key("depth_minus", GLFW.GLFW_KEY_KP_6),
     };
 
+    /** Switches the sizing keys between changing the size and moving the corner. */
+    public static final KeyMapping NUMPAD_MODE = key("numpad_mode", GLFW.GLFW_KEY_KP_1);
+
     private static KeyMapping key(String name, int glfw) {
         return new KeyMapping("key.mcbuildit." + name, InputConstants.Type.KEYSYM, glfw, "key.categories.mcbuildit");
     }
 
-    /** Resizes for RESIZE[i]; Shift makes it 5 at a time. */
+    /** Resizes (or moves the corner) for RESIZE[i]; Shift makes it 5 at a time. */
     static void resize(int i) {
-        ClientBuild.resize(i / 2, (i % 2 == 0 ? 1 : -1) * (Screen.hasShiftDown() ? 5 : 1));
+        int delta = (i % 2 == 0 ? 1 : -1) * (Screen.hasShiftDown() ? 5 : 1);
+        if (ClientBuild.numpadMovesCorner) ClientBuild.moveCorner(i / 2, delta);
+        else ClientBuild.resize(i / 2, delta);
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && ClientBuild.selection != null && !(mc.screen instanceof BuildScreen)) {
-            mc.player.displayClientMessage(Component.literal(ClientBuild.sizeText()), true);
+            BlockPos c = ClientBuild.anchorOf(ClientBuild.selection, ClientBuild.facing);
+            mc.player.displayClientMessage(Component.literal(ClientBuild.numpadMovesCorner
+                    ? "Corner " + c.getX() + " " + c.getY() + " " + c.getZ() : ClientBuild.sizeText()), true);
         }
+    }
+
+    static void toggleNumpad() {
+        ClientBuild.numpadMovesCorner = !ClientBuild.numpadMovesCorner;
+        ClientBuild.onChange.run();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && !(mc.screen instanceof BuildScreen)) {
+            mc.player.displayClientMessage(Component.literal(numpadModeText()), true);
+        }
+    }
+
+    public static String numpadModeText() {
+        return "Sizing keys " + (ClientBuild.numpadMovesCorner ? "move the corner" : "change the size")
+                + " (" + keyName(NUMPAD_MODE) + " switches)";
+    }
+
+    /** A key's name as shown in Controls, with "Numpad" added for keypad keys (vanilla shows just "7"). */
+    public static String keyName(KeyMapping k) {
+        String n = k.getTranslatedKeyMessage().getString();
+        InputConstants.Key key = k.getKey();
+        boolean pad = key.getType() == InputConstants.Type.KEYSYM && key.getValue() >= GLFW.GLFW_KEY_KP_0 && key.getValue() <= GLFW.GLFW_KEY_KP_EQUAL;
+        return pad && !n.toLowerCase(java.util.Locale.ROOT).contains("pad") ? "Numpad " + n : n;
     }
 
     /** For the open panel: a key press that is a sizing key. */
     static boolean resizeKey(int key, int scan) {
+        if (NUMPAD_MODE.matches(key, scan)) {
+            toggleNumpad();
+            return true;
+        }
         for (int i = 0; i < RESIZE.length; i++) {
             if (RESIZE[i].matches(key, scan)) {
                 resize(i);
@@ -61,6 +95,7 @@ public final class McBuildItClient {
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.register(OPEN);
             for (KeyMapping k : RESIZE) e.register(k);
+            e.register(NUMPAD_MODE);
         });
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(McBuildIt.id("info"), InfoHud::render));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> BuildInput.preTick(Minecraft.getInstance()));
@@ -80,6 +115,9 @@ public final class McBuildItClient {
             while (RESIZE[i].consumeClick()) {
                 if (ClientState.buildMode()) resize(i);
             }
+        }
+        while (NUMPAD_MODE.consumeClick()) {
+            if (ClientState.buildMode()) toggleNumpad();
         }
         while (OPEN.consumeClick()) {
             if (mc.player == null) continue;

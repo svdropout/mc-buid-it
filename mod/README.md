@@ -11,12 +11,15 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   7/4, 8/5, 9/6** make it wider/narrower, taller/shorter, deeper/shallower (Shift: 5 at a time);
   the corner stays put. These keys can be rebound under Controls → MC Build It.
 - **B** opens the Build panel (rebind under Options → Controls → MC Build It). While it's open
-  you can still fly (WASD, Space/Shift, Ctrl), click the world beside the panel to select,
-  right-drag to look around and scroll over the world for fly speed. Ctrl+Z / Ctrl+Shift+Z undo
-  and redo.
-- **Build tab:** Select (Corner, Size, Deselect, Copy, Cut, Clear), Transform (move, rotate
-  around the center, flip, duplicate; blue outline shows where it goes) and Fill (Block, Land,
-  Clipboard, AI; Clipboard places at the selection's corner, gold outline). Undo / Redo at the bottom.
+  you can still fly (WASD, Space/Shift, Ctrl), click the world beside the panel to select
+  (Alt+click: corner in the air), right-drag to look around and scroll over the world for fly
+  speed. Ctrl+Z / Ctrl+Shift+Z undo and redo. The **?** button lists every control.
+- **Build tab:** Select (Corner and Size with ▲ ▼ buttons, Deselect, Copy, Cut, Clear),
+  Transform (move, rotate around the center, flip, duplicate; blue outline shows where it goes)
+  and Fill (Block, Land, Paste, AI; Paste places the copied blocks at the selection's corner,
+  gold outline). Land generates rolling hills that join the ground around the selection, or
+  fills it flat; Ground picks grass, sand, snow… or matches the surroundings. Undo / Redo / ? at
+  the bottom.
 - **Fill → AI:** describe what to build and press **Build**. Claude Opus 5.5 designs it inside the
   selection (3–64 wide and deep, 3–96 tall), looking at the ground and what's already there and
   putting any entrance on the side you're looking from. Drop up to 3 JPG/PNG pictures on the

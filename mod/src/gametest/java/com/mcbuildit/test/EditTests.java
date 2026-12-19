@@ -102,12 +102,51 @@ public final class EditTests {
         ServerPlayer p = builder(h);
         CompoundTag t = new CompoundTag();
         t.putBoolean("onlyEmpty", true);
-        t.putBoolean("match", false);
+        t.putString("ground", "grass");
+        t.putString("shape", "flat");
         // The test area is 3 blocks tall: grass on top, then dirt.
         op(h, p, "fill_land", box(h, 1, 0, 1, 2, 3, 2), t);
         expect(h, 1, 2, 1, Blocks.GRASS_BLOCK.defaultBlockState(), "grass on top");
         expect(h, 2, 1, 2, Blocks.DIRT.defaultBlockState(), "dirt below");
         expect(h, 1, 0, 1, Blocks.DIRT.defaultBlockState(), "dirt");
+        h.succeed();
+    }
+
+    /** Hills: a rolling surface, grass on top of every column, nothing above it, joining the ground at the edges. */
+    @GameTest(template = "empty_large")
+    public static void landHills(GameTestHelper h) {
+        ServerPlayer p = builder(h);
+        // Ground outside the selection is 2 blocks high on the west side.
+        for (int z = 0; z < 14; z++) {
+            h.setBlock(new BlockPos(0, 1, z), Blocks.GRASS_BLOCK);
+            h.setBlock(new BlockPos(0, 0, z), Blocks.DIRT);
+        }
+        h.setBlock(new BlockPos(5, 4, 5), Blocks.GOLD_BLOCK); // at the top inside: above the hills, so cleared
+        CompoundTag t = new CompoundTag();
+        t.putString("ground", "grass");
+        t.putString("shape", "hills");
+        t.putBoolean("onlyEmpty", false);
+        op(h, p, "fill_land", box(h, 1, 0, 1, 11, 5, 11), t); // fits under the test area's barrier ceiling
+        java.util.Set<Integer> heights = new java.util.HashSet<>();
+        for (int z = 1; z < 12; z++) {
+            for (int x = 1; x < 12; x++) {
+                int top = -1;
+                for (int y = 0; y < 5; y++) {
+                    BlockState s = h.getBlockState(new BlockPos(x, y, z));
+                    if (!s.isAir()) {
+                        if (top != y - 1) h.fail("a gap in the ground at " + x + "," + y + "," + z);
+                        top = y;
+                    }
+                }
+                if (top < 0) h.fail("no ground at " + x + "," + z);
+                if (h.getBlockState(new BlockPos(x, top, z)).getBlock() != Blocks.GRASS_BLOCK) h.fail("no grass on top at " + x + "," + z);
+                if (top >= 1 && top <= 3 && h.getBlockState(new BlockPos(x, top - 1, z)).getBlock() != Blocks.DIRT) h.fail("no dirt under the grass at " + x + "," + z);
+                heights.add(top);
+                if (x == 1 && top > 2) h.fail("the west edge should meet the 2-high ground, got " + (top + 1));
+            }
+        }
+        if (heights.size() < 2) h.fail("not hilly: heights " + heights);
+        if (h.getBlockState(new BlockPos(5, 4, 5)).getBlock() == Blocks.GOLD_BLOCK) h.fail("the block above the hills should be cleared");
         h.succeed();
     }
 

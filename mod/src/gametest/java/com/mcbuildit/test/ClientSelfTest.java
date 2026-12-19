@@ -146,13 +146,74 @@ public final class ClientSelfTest {
                 McBuildIt.LOG.info("SELFTEST ai retry undo={} runs={} {}", ClientBuild.undoLabel, aiRuns,
                         "Opus: Selftest grid two".equals(ClientBuild.undoLabel) && aiRuns == 2 && lastRequest.contains("(Make a different design from last time.)") ? "OK" : "WRONG");
             }
-            case 650 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
+            // ---- corner in the air, numpad corner mode, hills, arrows, help ----
+            case 650 -> {
+                mc.setScreen(null);
+                mc.player.connection.sendCommand("time set noon");
+                var eye = mc.gameRenderer.getMainCamera().getPosition();
+                BlockPos air = com.mcbuildit.client.BuildInput.airPoint(mc, eye, new Vec3(1, 0, 0));
+                ClientBuild.placeCornerAt(air, Direction.WEST);
+                BlockPos got = ClientBuild.anchorOf(ClientBuild.selection, ClientBuild.facing);
+                McBuildIt.LOG.info("SELFTEST air corner {} from eye {} {}", got, eye, got.equals(air) ? "OK" : "WRONG");
+                ClientBuild.numpadMovesCorner = true;
+                ClientBuild.moveCorner(1, 5); // up 5
+                ClientBuild.moveCorner(0, 2); // 2 to the left (south when facing west)
+                BlockPos moved = ClientBuild.anchorOf(ClientBuild.selection, ClientBuild.facing);
+                McBuildIt.LOG.info("SELFTEST numpad corner mode: {} -> {} text='{}' {}", got, moved,
+                        com.mcbuildit.client.McBuildItClient.numpadModeText(),
+                        moved.equals(got.above(5).south(2)) ? "OK" : "WRONG");
+                ClientBuild.numpadMovesCorner = false;
+                // A hills area in front of the player (looking west, a little down).
+                BlockPos p = mc.player.blockPosition();
+                int gx = p.getX() - 34, gz = p.getZ() - 12;
+                int gy = mc.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, gx, gz);
+                while (gy > mc.level.getMinBuildHeight()) {
+                    var st = mc.level.getBlockState(new BlockPos(gx, gy - 1, gz));
+                    if (!st.isAir() && !st.is(net.minecraft.tags.BlockTags.LEAVES) && !st.is(net.minecraft.tags.BlockTags.LOGS)
+                            && !st.getCollisionShape(mc.level, new BlockPos(gx, gy - 1, gz)).isEmpty()) break;
+                    gy--;
+                }
+                floorY = gy;
+                ClientBuild.setSelection(new com.mcbuildit.edit.Box(gx, gy, gz, 24, 20, 24));
+                mc.player.setYRot(90);
+                mc.player.setXRot(20);
+                ClientBuild.send("clear"); // the trees, so the hills show
+            }
+            case 675 -> {
+                var b = ClientBuild.selection;
+                ClientBuild.setSelection(new com.mcbuildit.edit.Box(b.x(), floorY, b.z(), 24, 10, 24));
+                CompoundTag t = new CompoundTag();
+                t.putString("ground", "AUTO");
+                t.putString("shape", "hills");
+                t.putBoolean("onlyEmpty", true);
+                ClientBuild.send("fill_land", t);
+            }
+            case 705 -> {
+                var b = ClientBuild.selection;
+                mc.player.connection.sendCommand("tp @s " + (b.x() + 12) + " " + (b.y() + 22) + " " + (b.z() + 44) + " facing "
+                        + (b.x() + 12) + " " + b.y() + " " + (b.z() + 10));
+            }
+            case 720 -> {
+                shot(mc, "14-hills");
+                McBuildIt.LOG.info("SELFTEST hills status={} {}", ClientBuild.status, ClientBuild.statusOk ? "OK" : "WRONG");
+            }
+            case 725 -> {
+                ClientBuild.section = ClientBuild.Section.SELECT;
+                mc.setScreen(new BuildScreen());
+                ((BuildScreen) mc.screen).showBuildForTest();
+            }
+            case 745 -> shot(mc, "15-select-arrows");
+            case 750 -> { ClientBuild.section = ClientBuild.Section.FILL; ClientBuild.fillKind = ClientBuild.FillKind.LAND; ((BuildScreen) mc.screen).rebuildForTest(); }
+            case 765 -> shot(mc, "16-fill-land");
+            case 770 -> mc.setScreen(new com.mcbuildit.client.HelpScreen(mc.screen));
+            case 790 -> shot(mc, "17-help");
+            case 800 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
             default -> {}
         }
     }
 
     private static Vec3 start;
-    private static int aiRuns;
+    private static int aiRuns, floorY;
     private static String lastRequest = "";
 
     /** Stands in for Opus: 4,000 one-block fills in 16 wool colours, plus a flight of stairs. */
