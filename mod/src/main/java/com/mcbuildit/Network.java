@@ -1,6 +1,9 @@
 package com.mcbuildit;
 
+import com.mcbuildit.edit.EditService;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -20,9 +23,39 @@ public final class Network {
         }
     }
 
+    /** Client → server: an action from the Build panel ("copy", "fill_block", "undo"…). */
+    public record EditRequest(String op, CompoundTag args) implements CustomPacketPayload {
+        public static final Type<EditRequest> TYPE = new Type<>(McBuildIt.id("edit"));
+        public static final StreamCodec<ByteBuf, EditRequest> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, EditRequest::op, ByteBufCodecs.COMPOUND_TAG, EditRequest::args, EditRequest::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /** Server → client: what happened, plus clipboard / undo / selection info. */
+    public record EditResult(boolean ok, String message, CompoundTag info) implements CustomPacketPayload {
+        public static final Type<EditResult> TYPE = new Type<>(McBuildIt.id("edit_result"));
+        public static final StreamCodec<ByteBuf, EditResult> CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, EditResult::ok, ByteBufCodecs.STRING_UTF8, EditResult::message,
+                ByteBufCodecs.COMPOUND_TAG, EditResult::info, EditResult::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     static void register(RegisterPayloadHandlersEvent e) {
-        e.registrar("1").playToClient(BuildModePayload.TYPE, BuildModePayload.CODEC,
+        var r = e.registrar("1");
+        r.playToClient(BuildModePayload.TYPE, BuildModePayload.CODEC,
                 (payload, ctx) -> ClientState.setBuildMode(payload.on()));
+        r.playToClient(EditResult.TYPE, EditResult.CODEC, (payload, ctx) -> ClientState.onEditResult(payload));
+        r.playToServer(EditRequest.TYPE, EditRequest.CODEC, (payload, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer p) EditService.handle(p, payload.op(), payload.args());
+        });
     }
 
     private Network() {}

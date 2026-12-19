@@ -29,6 +29,13 @@ neoForge {
             client()
             gameDirectory = project.file('run')
         }
+        // Scripted client check: enters Build mode in run/saves/selftest and saves screenshots.
+        selftest {
+            client()
+            gameDirectory = project.file('run')
+            systemProperty 'mcbuildit.selftest', 'true'
+            programArguments.addAll '--quickPlaySingleplayer', 'selftest'
+        }
         gameTestServer {
             type = 'gameTestServer'
             sourceSet = sourceSets.gametest

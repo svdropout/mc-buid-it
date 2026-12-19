@@ -12,5 +12,12 @@ public final class ClientState {
         buildMode = on;
     }
 
+    /** Set by the client mod: receives edit results (kept here so the server never loads client classes). */
+    public static volatile java.util.function.Consumer<Network.EditResult> editResults = r -> {};
+
+    public static void onEditResult(Network.EditResult r) {
+        editResults.accept(r);
+    }
+
     private ClientState() {}
 }

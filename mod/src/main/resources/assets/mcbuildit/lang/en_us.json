@@ -12,11 +12,18 @@
   "mcbuildit.info.speed": "Speed %s blocks/s",
 
   "mcbuildit.screen.title": "MC Build It",
+  "mcbuildit.screen.controls": "WASD move · Space/Shift up/down · click the world to select · right-drag to look · scroll for speed · B to close",
   "mcbuildit.tab.places": "Places",
   "mcbuildit.tab.blocks": "Blocks",
   "mcbuildit.tab.build": "Build",
   "mcbuildit.tab.library": "Library",
   "mcbuildit.tab.soon": "Coming in a later step.",
+  "mcbuildit.build.select": "Select",
+  "mcbuildit.build.transform": "Transform",
+  "mcbuildit.build.fill": "Fill",
+  "mcbuildit.fill.block": "Block",
+  "mcbuildit.fill.land": "Land",
+  "mcbuildit.fill.clipboard": "Clipboard",
 
   "mcbuildit.settings.title": "MC Build It Settings",
   "mcbuildit.settings.panels": "Panels shown in Build mode",

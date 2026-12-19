@@ -1,6 +1,12 @@
 package com.mcbuildit.client;
 
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.tabs.GridLayoutTab;
 import net.minecraft.client.gui.components.tabs.TabManager;
@@ -11,13 +17,24 @@ import net.minecraft.network.chat.Component;
 
 /**
  * The Build mode side panel (B): Places, Blocks, Build and Library tabs on the left, the world
- * still visible on the right. The game keeps running while it's open.
+ * still visible on the right. The game keeps running while it's open, and you can still fly:
+ * the movement keys (WASD, Space, Shift, Ctrl) work unless you're typing in a field, right-drag
+ * over the world to look around, and scroll over the world to change fly speed. B or Esc closes
+ * the panel and gives the mouse back to normal looking.
  */
 public final class BuildScreen extends Screen {
     private static int lastTab = 2; // Build
-    private final TabManager tabs = new TabManager(this::addRenderableWidget, this::removeWidget);
+    private final TabManager tabs = new TabManager(this::addRenderableWidget, this::removeWidget) {
+        @Override
+        public void setCurrentTab(net.minecraft.client.gui.components.tabs.Tab tab, boolean sound) {
+            super.setCurrentTab(tab, sound);
+            int i = tabList.indexOf(tab);
+            if (i >= 0) lastTab = i;
+        }
+    };
+    private BuildTab buildTab;
     private TabNavigationBar bar;
-    private final java.util.List<GridLayoutTab> tabList = new java.util.ArrayList<>();
+    private final java.util.List<net.minecraft.client.gui.components.tabs.Tab> tabList = new java.util.ArrayList<>();
     private int panelW;
 
     public BuildScreen() {
@@ -26,11 +43,14 @@ public final class BuildScreen extends Screen {
 
     @Override
     protected void init() {
-        panelW = Math.max(200, Math.min(300, width / 3));
+        panelW = Math.max(210, Math.min(300, width / 3));
         tabList.clear();
-        bar = TabNavigationBar.builder(tabs, panelW)
-                .addTabs(placeholder("places"), placeholder("blocks"), placeholder("build"), placeholder("library"))
-                .build();
+        GridLayoutTab places = placeholder("places"), blocks = placeholder("blocks");
+        buildTab = new BuildTab(this, font, panelW);
+        tabList.add(2, buildTab);
+        GridLayoutTab library = placeholder("library");
+        bar = TabNavigationBar.builder(tabs, panelW).addTabs(places, blocks, buildTab, library).build();
+        ClientBuild.onChange = () -> { if (buildTab != null) buildTab.refresh(); };
         addRenderableWidget(bar);
         bar.selectTab(lastTab, false);
         repositionElements();
@@ -58,6 +78,7 @@ public final class BuildScreen extends Screen {
         bar.arrangeElements();
         int top = bar.getRectangle().bottom();
         tabs.setTabArea(new ScreenRectangle(0, top, panelW, height - top));
+        if (tabs.getCurrentTab() != null) tabs.getCurrentTab().doLayout(new ScreenRectangle(0, top, panelW, height - top));
     }
 
     /** Only the panel gets a background: the world stays visible (and un-blurred) beside it. */
@@ -68,17 +89,113 @@ public final class BuildScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if (McBuildItClient.OPEN.matches(key, scan)) {
+        if (!typing() && McBuildItClient.OPEN.matches(key, scan)) {
             onClose();
+            return true;
+        }
+        // Movement keys fly you around (see BuildInput); don't let Space press a focused button.
+        if (!typing() && isMovementKey(key, scan)) return true;
+        if (!typing() && key == GLFW.GLFW_KEY_Z && hasControlDown()) {
+            ClientBuild.send(hasShiftDown() ? "redo" : "undo");
             return true;
         }
         return super.keyPressed(key, scan, mods);
     }
 
+    boolean typing() {
+        return getFocused() instanceof EditBox box && box.isFocused();
+    }
+
+    private boolean isMovementKey(int key, int scan) {
+        Options o = minecraft.options;
+        for (KeyMapping k : new KeyMapping[] {o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keyJump, o.keyShift, o.keySprint}) {
+            if (k.matches(key, scan)) return true;
+        }
+        return false;
+    }
+
+    private boolean overWorld(double mx) {
+        return mx > panelW;
+    }
+
+    /** Right-drag over the world turns the view, like moving the mouse in-game. */
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && overWorld(mx) && minecraft.player != null) {
+            double scale = minecraft.getWindow().getGuiScale();
+            double sens = minecraft.options.sensitivity().get() * 0.6 + 0.2;
+            double f = sens * sens * sens * 8.0;
+            int invert = minecraft.options.invertYMouse().get() ? -1 : 1;
+            minecraft.player.turn(dx * scale * f, dy * scale * f * invert);
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    /** Scrolling over the world changes fly speed, as it does in Spectator. */
+    @Override
+    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        if (!overWorld(mx) && tabs.getCurrentTab() == buildTab && buildTab.scroll(sy)) return true;
+        if (overWorld(mx) && minecraft.player != null && sy != 0) {
+            var abilities = minecraft.player.getAbilities();
+            abilities.setFlyingSpeed(Mth.clamp(abilities.getFlyingSpeed() + (float) sy * 0.005f, 0.0f, 0.2f));
+            return true;
+        }
+        return super.mouseScrolled(mx, my, sx, sy);
+    }
+
+    public int panelWidth() {
+        return panelW;
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mx, int my, float pt) {
+        super.render(g, mx, my, pt);
+        // A thin scroll bar when the Build tab's content doesn't fit.
+        if (tabs.getCurrentTab() == buildTab && buildTab.maxScroll > 0) {
+            int top = buildTab.contentTop, bottom = buildTab.contentBottom, h = bottom - top;
+            int barH = Math.max(12, h * h / buildTab.contentHeight());
+            int barY = top + (h - barH) * buildTab.scrollPos() / buildTab.maxScroll;
+            g.fill(panelW - 4, top, panelW - 2, bottom, 0x40FFFFFF);
+            g.fill(panelW - 4, barY, panelW - 2, barY + barH, 0xC0FFFFFF);
+        }
+        var lines = font.split(Component.translatable("mcbuildit.screen.controls"), panelW - 12);
+        int y = height - 6 - lines.size() * 10;
+        for (FormattedCharSequence line : lines) {
+            g.drawString(font, line, 6, y, 0xFF909090);
+            y += 10;
+        }
+    }
+
     @Override
     public void removed() {
-        int i = tabList.indexOf(tabs.getCurrentTab());
-        if (i >= 0) lastTab = i;
+        ClientBuild.onChange = () -> {};
+    }
+
+    /** Rebuilds the panel (after switching section or fill kind). */
+    void rebuild() {
+        minecraft.execute(this::rebuildWidgets);
+    }
+
+    /** For the dev self-test. */
+    public void rebuildForTest() {
+        rebuildWidgets();
+    }
+
+    int hintHeight() {
+        return font.split(Component.translatable("mcbuildit.screen.controls"), panelW - 12).size() * 10 + 8;
+    }
+
+    /** Clicking the world beside the panel puts the selection on the block under the mouse. */
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (overWorld(mx) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            setFocused(null);
+            var hit = BuildInput.mouseHit(minecraft, mx, my);
+            if (hit != null) ClientBuild.placeOn(hit.getBlockPos());
+            return true;
+        }
+        return super.mouseClicked(mx, my, button);
     }
 
     @Override

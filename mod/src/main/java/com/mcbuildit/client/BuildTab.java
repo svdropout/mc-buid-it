@@ -1,0 +1,394 @@
+package com.mcbuildit.client;
+
+import com.mcbuildit.edit.Box;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.tabs.Tab;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+
+/** The Build tab: Select / Transform / Fill, with Undo and Redo at the bottom. */
+final class BuildTab implements Tab {
+    private static final int GAP = 4, ROW = 20;
+    private static final String NEED_SELECTION =
+            "Select a region first: left-click a block with the crosshair, or click the world beside this panel.";
+
+    private final BuildScreen screen;
+    private final Font font;
+    private final int w;
+    private final List<AbstractWidget> widgets = new ArrayList<>();
+    private final List<int[]> rel = new ArrayList<>(); // x, y, fromBottom
+    private int y = 4, bottomY;
+    private boolean refreshing;
+    private final boolean hadSelection;
+
+    private final EditBox[] corner = new EditBox[3], size = new EditBox[3];
+    private StringWidget summary;
+    private MultiLineTextWidget statusText, clipText;
+    private Button undo, redo, deselect;
+    private final List<AbstractWidget> actions = new ArrayList<>(); // disabled while the server works
+
+    BuildTab(BuildScreen screen, Font font, int panelW) {
+        this.screen = screen;
+        this.font = font;
+        this.w = panelW - 12;
+        this.hadSelection = ClientBuild.selection != null;
+        build();
+        refresh();
+    }
+
+    @Override
+    public Component getTabTitle() {
+        return Component.translatable("mcbuildit.tab.build");
+    }
+
+    @Override
+    public void visitChildren(java.util.function.Consumer<AbstractWidget> v) {
+        widgets.forEach(v);
+    }
+
+    private static final int BOTTOM_BLOCK = ROW + 4 + 30; // status text + Undo/Redo
+    private static int scroll;
+    private ScreenRectangle area;
+    int maxScroll, contentTop, contentBottom;
+
+    /**
+     * Content scrolls (mouse wheel over the panel) when the window is too short for it; Undo,
+     * Redo and the status line stay at the bottom.
+     */
+    @Override
+    public void doLayout(ScreenRectangle area) {
+        this.area = area;
+        int bottom = area.bottom() - screen.hintHeight();
+        contentTop = area.top();
+        contentBottom = bottom - BOTTOM_BLOCK;
+        maxScroll = Math.max(0, y - (contentBottom - contentTop));
+        scroll = Mth.clamp(scroll, 0, maxScroll);
+        for (int i = 0; i < widgets.size(); i++) {
+            int[] r = rel.get(i);
+            AbstractWidget wd = widgets.get(i);
+            if (r[2] == 1) {
+                wd.setPosition(area.left() + 6 + r[0], bottom - r[1]);
+                continue;
+            }
+            int py = contentTop + r[1] - scroll;
+            wd.setPosition(area.left() + 6 + r[0], py);
+            wd.visible = py >= contentTop && py + wd.getHeight() <= contentBottom;
+        }
+    }
+
+    boolean scroll(double amount) {
+        if (maxScroll == 0 || area == null) return false;
+        scroll = Mth.clamp(scroll - (int) (amount * 12), 0, maxScroll);
+        doLayout(area);
+        return true;
+    }
+
+    int scrollPos() {
+        return scroll;
+    }
+
+    int contentHeight() {
+        return y;
+    }
+
+    // ---- building ----
+
+    private void build() {
+        Button[] secs = new Button[3];
+        for (ClientBuild.Section s : ClientBuild.Section.values()) {
+            Button b = Button.builder(Component.translatable("mcbuildit.build." + s.name().toLowerCase()), x -> {
+                ClientBuild.section = s;
+                scroll = 0;
+                screen.rebuild();
+            }).build();
+            b.active = ClientBuild.section != s;
+            secs[s.ordinal()] = b;
+        }
+        row(secs);
+        y += 4;
+        switch (ClientBuild.section) {
+            case SELECT -> buildSelect();
+            case TRANSFORM -> buildTransform();
+            case FILL -> buildFill();
+        }
+        buildBottom();
+    }
+
+    private void buildSelect() {
+        text("Left-click a block to put the box on top of it; click another to move it.", 0xA0A0A0);
+        xyz("Corner", corner, i -> v -> setCorner(i, v));
+        xyz("Size", size, i -> v -> setSize(i, v));
+        summary = new StringWidget(w, 12, Component.empty(), font).alignLeft();
+        add(summary, 0, w, 12);
+        y += 2;
+        deselect = Button.builder(Component.literal("Deselect"), b -> ClientBuild.setSelection(null)).build();
+        row(deselect);
+        y += 6;
+        row(action("Copy", b -> ClientBuild.send("copy")),
+                action("Cut", b -> ClientBuild.send("cut")),
+                action("Clear", b -> ClientBuild.send("clear")));
+    }
+
+    private void buildTransform() {
+        if (ClientBuild.selection == null) {
+            text(NEED_SELECTION, 0xA0A0A0);
+            return;
+        }
+        EditBox[] move = new EditBox[3];
+        xyz("Move", move, i -> v -> {
+            Integer n = parse(v);
+            int val = n == null ? 0 : n;
+            if (i == 0) ClientBuild.moveX = val; else if (i == 1) ClientBuild.moveY = val; else ClientBuild.moveZ = val;
+        });
+        move[0].setValue(String.valueOf(ClientBuild.moveX));
+        move[1].setValue(String.valueOf(ClientBuild.moveY));
+        move[2].setValue(String.valueOf(ClientBuild.moveZ));
+        row(rotate(ClientBuild.turns, v -> ClientBuild.turns = v));
+        row(toggle("Flip E–W", ClientBuild.flipX, v -> ClientBuild.flipX = v),
+                toggle("Flip N–S", ClientBuild.flipZ, v -> ClientBuild.flipZ = v));
+        row(toggle("Duplicate", ClientBuild.duplicate, v -> ClientBuild.duplicate = v));
+        row(toggle("Don't change empty space", ClientBuild.transformSkipAir, v -> ClientBuild.transformSkipAir = v));
+        text("Turns around the selection's center. The blue box shows where the blocks go.", 0xA0A0A0);
+        row(action("Apply", b -> {
+            CompoundTag t = new CompoundTag();
+            t.putInt("dx", ClientBuild.moveX);
+            t.putInt("dy", ClientBuild.moveY);
+            t.putInt("dz", ClientBuild.moveZ);
+            t.putInt("turns", ClientBuild.turns / 90);
+            t.putBoolean("flipX", ClientBuild.flipX);
+            t.putBoolean("flipZ", ClientBuild.flipZ);
+            t.putBoolean("duplicate", ClientBuild.duplicate);
+            t.putBoolean("skipAir", ClientBuild.transformSkipAir);
+            ClientBuild.send("transform", t);
+        }));
+    }
+
+    private void buildFill() {
+        Button[] kinds = new Button[3];
+        for (ClientBuild.FillKind k : ClientBuild.FillKind.values()) {
+            Button b = Button.builder(Component.translatable("mcbuildit.fill." + k.name().toLowerCase()), x -> {
+                ClientBuild.fillKind = k;
+                screen.rebuild();
+            }).build();
+            b.active = ClientBuild.fillKind != k;
+            kinds[k.ordinal()] = b;
+        }
+        row(kinds);
+        y += 4;
+        if (ClientBuild.selection == null) {
+            text(NEED_SELECTION, 0xA0A0A0);
+            return;
+        }
+        switch (ClientBuild.fillKind) {
+            case BLOCK -> {
+                EditBox block = new EditBox(font, 0, 0, w, ROW, Component.literal("Block"));
+                block.setMaxLength(200);
+                block.setValue(ClientBuild.fillBlock);
+                block.setHint(Component.literal("stone, oak_planks, glass…").withStyle(ChatFormatting.DARK_GRAY));
+                block.setResponder(v -> ClientBuild.fillBlock = v);
+                row(block);
+                row(CycleButton.<Integer>builder(v -> Component.literal(v == 0 ? "Everything" : v == 1 ? "Empty space" : "Solid blocks"))
+                        .withValues(0, 1, 2).withInitialValue(ClientBuild.fillMode)
+                        .create(0, 0, w, ROW, Component.literal("Replace"), (b, v) -> ClientBuild.fillMode = v));
+                row(action("Fill", b -> {
+                    CompoundTag t = new CompoundTag();
+                    t.putString("block", ClientBuild.fillBlock);
+                    t.putInt("mode", ClientBuild.fillMode);
+                    ClientBuild.send("fill_block", t);
+                }));
+            }
+            case LAND -> {
+                text("Fills like natural ground: grass (or sand, snow…) where it meets the sky, a few layers of dirt, then stone.", 0xA0A0A0);
+                row(toggle("Match surroundings", ClientBuild.landMatch, v -> ClientBuild.landMatch = v));
+                row(toggle("Only empty space", ClientBuild.landOnlyEmpty, v -> ClientBuild.landOnlyEmpty = v));
+                row(action("Fill", b -> {
+                    CompoundTag t = new CompoundTag();
+                    t.putBoolean("match", ClientBuild.landMatch);
+                    t.putBoolean("onlyEmpty", ClientBuild.landOnlyEmpty);
+                    ClientBuild.send("fill_land", t);
+                }));
+            }
+            case CLIPBOARD -> {
+                clipText = text("", 0xE0E0E0);
+                row(rotate(ClientBuild.pasteTurns, v -> ClientBuild.pasteTurns = v / 90));
+                row(toggle("Flip E–W", ClientBuild.pasteFlipX, v -> ClientBuild.pasteFlipX = v),
+                        toggle("Flip N–S", ClientBuild.pasteFlipZ, v -> ClientBuild.pasteFlipZ = v));
+                row(toggle("Don't change empty space", ClientBuild.pasteSkipAir, v -> ClientBuild.pasteSkipAir = v));
+                text("Goes with its corner at the selection's corner: the gold box. Move the selection to change where.", 0xA0A0A0);
+                row(action("Place", b -> {
+                    CompoundTag t = new CompoundTag();
+                    t.putInt("turns", ClientBuild.pasteTurns);
+                    t.putBoolean("flipX", ClientBuild.pasteFlipX);
+                    t.putBoolean("flipZ", ClientBuild.pasteFlipZ);
+                    t.putBoolean("skipAir", ClientBuild.pasteSkipAir);
+                    ClientBuild.send("paste", t);
+                }));
+            }
+        }
+    }
+
+    private void buildBottom() {
+        undo = Button.builder(Component.literal("↶ Undo"), b -> ClientBuild.send("undo")).build();
+        redo = Button.builder(Component.literal("↷ Redo"), b -> ClientBuild.send("redo")).build();
+        int bw = (w - GAP) / 2;
+        undo.setWidth(bw);
+        redo.setWidth(bw);
+        addBottom(undo, 0, ROW + 4);
+        addBottom(redo, bw + GAP, ROW + 4);
+        statusText = new MultiLineTextWidget(Component.empty(), font).setMaxWidth(w);
+        addBottom(statusText, 0, BOTTOM_BLOCK - 4);
+    }
+
+    // ---- helpers ----
+
+    private void add(AbstractWidget wd, int x, int width, int height) {
+        widgets.add(wd);
+        rel.add(new int[] {x, y, 0});
+        y += height + GAP;
+    }
+
+    private void addBottom(AbstractWidget wd, int x, int fromBottom) {
+        widgets.add(wd);
+        rel.add(new int[] {x, fromBottom, 1});
+    }
+
+    private void row(AbstractWidget... ws) {
+        int each = (w - GAP * (ws.length - 1)) / ws.length;
+        for (int i = 0; i < ws.length; i++) {
+            ws[i].setWidth(each);
+            widgets.add(ws[i]);
+            rel.add(new int[] {i * (each + GAP), y, 0});
+        }
+        y += ROW + GAP;
+    }
+
+    private MultiLineTextWidget text(String s, int color) {
+        MultiLineTextWidget t = new MultiLineTextWidget(Component.literal(s), font).setMaxWidth(w).setColor(color);
+        widgets.add(t);
+        rel.add(new int[] {0, y, 0});
+        y += Math.max(t.getHeight(), 9) + GAP;
+        return t;
+    }
+
+    private void xyz(String label, EditBox[] boxes, java.util.function.IntFunction<java.util.function.Consumer<String>> responder) {
+        int lw = 40, each = (w - lw - GAP * 2) / 3;
+        StringWidget l = new StringWidget(lw, ROW, Component.literal(label), font).alignLeft();
+        widgets.add(l);
+        rel.add(new int[] {0, y, 0});
+        String[] axes = {"X", "Y", "Z"};
+        for (int i = 0; i < 3; i++) {
+            EditBox b = new EditBox(font, 0, 0, each, ROW, Component.literal(label + " " + axes[i]));
+            b.setFilter(s -> s.matches("-?\\d{0,6}"));
+            b.setHint(Component.literal(axes[i]).withStyle(ChatFormatting.DARK_GRAY));
+            b.setResponder(responder.apply(i));
+            boxes[i] = b;
+            widgets.add(b);
+            rel.add(new int[] {lw + i * (each + GAP), y, 0});
+        }
+        y += ROW + GAP;
+    }
+
+    private Button action(String label, Button.OnPress press) {
+        Button b = Button.builder(Component.literal(label), press).build();
+        actions.add(b);
+        return b;
+    }
+
+    private static CycleButton<Boolean> toggle(String label, boolean value, java.util.function.Consumer<Boolean> set) {
+        return CycleButton.onOffBuilder(value).create(0, 0, 100, ROW, Component.literal(label), (b, v) -> set.accept(v));
+    }
+
+    private static CycleButton<Integer> rotate(int turns, IntConsumer set) {
+        return CycleButton.<Integer>builder(v -> Component.literal(v + "°")).withValues(0, 90, 180, 270)
+                .withInitialValue(Math.floorMod(turns, 4) * 90)
+                .create(0, 0, 100, ROW, Component.literal("Rotate"), (b, v) -> set.accept(v));
+    }
+
+    private static Integer parse(String v) {
+        try {
+            return v.isEmpty() || v.equals("-") ? null : Integer.parseInt(v);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    // ---- typing a selection ----
+
+    private Box selectionOrNew() {
+        if (ClientBuild.selection != null) return ClientBuild.selection;
+        var p = Minecraft.getInstance().player;
+        int[] d = ClientBuild.DEFAULT_SIZE;
+        return new Box(Mth.floor(p.getX()), Mth.floor(p.getY()), Mth.floor(p.getZ()), d[0], d[1], d[2]);
+    }
+
+    private void setCorner(int axis, String v) {
+        Integer n = parse(v);
+        if (refreshing || n == null) return;
+        Box s = selectionOrNew();
+        ClientBuild.setSelection(new Box(axis == 0 ? n : s.x(), axis == 1 ? n : s.y(), axis == 2 ? n : s.z(), s.sx(), s.sy(), s.sz()));
+    }
+
+    private void setSize(int axis, String v) {
+        Integer n = parse(v);
+        if (refreshing || n == null || n < 1) return;
+        Box s = selectionOrNew();
+        ClientBuild.setSelection(new Box(s.x(), s.y(), s.z(), axis == 0 ? n : s.sx(), axis == 1 ? n : s.sy(), axis == 2 ? n : s.sz()));
+    }
+
+    // ---- refresh from state ----
+
+    void refresh() {
+        if ((ClientBuild.selection != null) != hadSelection && ClientBuild.section != ClientBuild.Section.SELECT) {
+            screen.rebuild();
+            return;
+        }
+        refreshing = true;
+        Box s = ClientBuild.selection;
+        int[] c = s == null ? null : new int[] {s.x(), s.y(), s.z()};
+        int[] z = s == null ? null : new int[] {s.sx(), s.sy(), s.sz()};
+        for (int i = 0; i < 3; i++) {
+            if (corner[i] != null) setIfIdle(corner[i], c == null ? "" : String.valueOf(c[i]));
+            if (size[i] != null) setIfIdle(size[i], z == null ? "" : String.valueOf(z[i]));
+        }
+        refreshing = false;
+        if (summary != null) {
+            summary.setMessage(s == null ? Component.literal("Nothing selected").withStyle(ChatFormatting.GRAY)
+                    : Component.literal(s.describe() + " · " + s.volume() + " blocks"));
+        }
+        if (deselect != null) deselect.active = s != null;
+        if (clipText != null) {
+            clipText.setMessage(ClientBuild.clipSize == null
+                    ? Component.literal("The clipboard is empty: Copy or Cut in Select first.").withStyle(ChatFormatting.GRAY)
+                    : Component.literal("Clipboard: " + ClientBuild.clipSize[0] + " × " + ClientBuild.clipSize[1] + " × "
+                            + ClientBuild.clipSize[2] + " · " + ClientBuild.clipCount + " blocks"));
+        }
+        boolean needClip = ClientBuild.section == ClientBuild.Section.FILL && ClientBuild.fillKind == ClientBuild.FillKind.CLIPBOARD;
+        for (AbstractWidget a : actions) {
+            a.active = !ClientBuild.busy && s != null && (!needClip || ClientBuild.clipSize != null);
+        }
+        undo.active = !ClientBuild.busy && ClientBuild.undoLabel != null;
+        redo.active = !ClientBuild.busy && ClientBuild.redoLabel != null;
+        undo.setTooltip(ClientBuild.undoLabel == null ? null : Tooltip.create(Component.literal("Undo " + ClientBuild.undoLabel)));
+        redo.setTooltip(ClientBuild.redoLabel == null ? null : Tooltip.create(Component.literal("Redo " + ClientBuild.redoLabel)));
+        statusText.setMessage(Component.literal(ClientBuild.busy ? "Working…" : ClientBuild.status)
+                .withStyle(ClientBuild.busy ? ChatFormatting.GRAY : ClientBuild.statusOk ? ChatFormatting.GREEN : ChatFormatting.RED));
+    }
+
+    private static void setIfIdle(EditBox b, String v) {
+        if (!b.isFocused() && !b.getValue().equals(v)) b.setValue(v);
+    }
+}

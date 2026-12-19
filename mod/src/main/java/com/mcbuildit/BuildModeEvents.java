@@ -84,5 +84,10 @@ public final class BuildModeEvents {
         if (e.getEntity() instanceof ServerPlayer p) BuildMode.sync(p);
     }
 
+    @SubscribeEvent
+    static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) com.mcbuildit.edit.EditService.forget(p);
+    }
+
     private BuildModeEvents() {}
 }

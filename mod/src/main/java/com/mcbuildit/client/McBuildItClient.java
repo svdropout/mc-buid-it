@@ -28,8 +28,15 @@ public final class McBuildItClient {
         container.registerExtensionPoint(IConfigScreenFactory.class, (mod, parent) -> new SettingsScreen(parent));
         modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(OPEN));
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(McBuildIt.id("info"), InfoHud::render));
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> BuildInput.preTick(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> onTick());
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> ClientState.setBuildMode(false));
+        NeoForge.EVENT_BUS.addListener(BuildInput::onMovementInput);
+        NeoForge.EVENT_BUS.addListener(SelectionRenderer::render);
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+            ClientState.setBuildMode(false);
+            ClientBuild.reset();
+        });
+        ClientState.editResults = ClientBuild::onResult;
     }
 
     private static void onTick() {

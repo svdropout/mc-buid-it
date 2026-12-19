@@ -5,7 +5,15 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
 - `/gamemode build` (or `/gamemode build <player>`): Spectator-style flying plus the MC Build It
   tools. Any other `/gamemode` (or F3+N / F3+F4) leaves Build mode. Needs cheats / operator, like
   vanilla `/gamemode`.
-- **B** opens the Build panel (rebind under Options → Controls → MC Build It).
+- **Selecting:** with the panel closed you fly as in Spectator; **left-click** puts the selection
+  box (white outline) on top of the block under the crosshair, or moves it there.
+- **B** opens the Build panel (rebind under Options → Controls → MC Build It). While it's open
+  you can still fly (WASD, Space/Shift, Ctrl), click the world beside the panel to select,
+  right-drag to look around and scroll over the world for fly speed. Ctrl+Z / Ctrl+Shift+Z undo
+  and redo.
+- **Build tab:** Select (Corner, Size, Deselect, Copy, Cut, Clear), Transform (move, rotate
+  around the center, flip, duplicate; blue outline shows where it goes) and Fill (Block, Land,
+  Clipboard; Clipboard places at the selection's corner, gold outline). Undo / Redo at the bottom.
 - **Settings** (Mods → MC Build It → Config): Info panel and Mini Map on/off, and your Anthropic
   API key for AI designs.
 
@@ -24,4 +32,6 @@ Needs JDK 21.
 ./gradlew build              # jar in build/libs/
 ./gradlew runClient          # a dev game with the mod
 ./gradlew runGameTestServer  # automated in-game tests (src/gametest)
+./gradlew runSelftest        # scripted dev client: needs a world at run/saves/selftest,
+                             # saves screenshots to run/screenshots
 ```

@@ -47,7 +47,8 @@ public final class InfoHud {
         Font font = mc.font;
         int w = 0;
         for (Component c : lines) w = Math.max(w, font.width(c));
-        int x = 4, y = 4, lh = font.lineHeight + 2;
+        // Beside the Build panel while it's open, top-left otherwise.
+        int x = mc.screen instanceof BuildScreen b ? b.panelWidth() + 6 : 4, y = 4, lh = font.lineHeight + 2;
         g.fill(x - 2, y - 2, x + w + 4, y + lines.size() * lh + 1, 0x90000000);
         for (int i = 0; i < lines.size(); i++) {
             g.drawString(font, lines.get(i), x + 1, y + 1 + i * lh, i == 0 ? 0xFFFFFF55 : i == 2 ? 0xFFFFFFFF : 0xFFE0E0E0);
