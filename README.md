@@ -50,7 +50,7 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
   terrain*, *Ores only* for x-ray). Below it, click any block type to show or hide it;
   shift-click to show only that block.
 - **Cut above Y**: removes every block above a height, giving a cross-section.
-- **Map** panel (Build tab): drag to pan, scroll to zoom, click to move there, click a
+- **Map** panel (under Info on Places and Blocks, at the bottom of Build): drag to pan, scroll to zoom, click to move there, click a
   marker to select it.
 
 ## Building

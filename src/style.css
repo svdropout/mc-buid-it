@@ -416,7 +416,8 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .pnl .presets { padding: 0; flex-wrap: wrap; }
 .pnl .place-area, .pnl .place-ctl { display: flex; flex-direction: column; gap: 12px; }
 .pnl .lib-name { font-size: 14px; font-weight: 600; }
-/* Library: an open item adds two panels, so the whole tab scrolls as one instead. */
-.panel.library { overflow-y: auto; scrollbar-width: thin; }
-.library .tab-panels { max-height: none; overflow: visible; }
-.library .lib-list { flex: none; overflow: visible; }
+/* With Map (Places, Blocks) or an open item (Library) the panels are too tall to keep above a
+   scrolling list, so each of these tabs scrolls as one: panels, then the list. */
+.panel.places, .panel.blocks, .panel.library { overflow-y: auto; scrollbar-width: thin; }
+.places .tab-panels, .blocks .tab-panels, .library .tab-panels { max-height: none; overflow: visible; }
+.panel.places .list, .panel.blocks .list, .library .lib-list { flex: none; overflow: visible; }
