@@ -34,12 +34,15 @@ neoForge {
             client()
             gameDirectory = project.file('run')
             systemProperty 'mcbuildit.selftest', 'true'
+            systemProperty 'mcbuildit.library', project.file('run/library').absolutePath
             programArguments.addAll '--quickPlaySingleplayer', 'selftest'
         }
         gameTestServer {
             type = 'gameTestServer'
             sourceSet = sourceSets.gametest
             systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            // A throwaway library, so tests never touch ~/.mcbuildit/library.
+            systemProperty 'mcbuildit.library', project.file('run-gametest/library').absolutePath
             gameDirectory = project.file('run-gametest')
         }
         server {
@@ -64,3 +67,8 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// Each game test run starts with an empty test library.
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    doFirst { delete 'run-gametest/library', 'run-gametest/exports' }
+}

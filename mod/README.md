@@ -17,6 +17,13 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
 - **Build tab:** Select (Corner, Size, Deselect, Copy, Cut, Clear), Transform (move, rotate
   around the center, flip, duplicate; blue outline shows where it goes) and Fill (Block, Land,
   Clipboard; Clipboard places at the selection's corner, gold outline). Undo / Redo at the bottom.
+- **Library tab:** type a name and **Save** the selection (the empty space around it is
+  trimmed). Pick an item, set Rotate / Flip / Skip air, and **Place at the selection** puts it at
+  the selection's corner (gold outline), growing the way the selection does; the selection then
+  covers it, so Undo, Transform and Copy work on it. Items live in `~/.mcbuildit/library`, shared
+  by every Minecraft instance. **Export all** writes a .zip the website can import; drop a
+  website library .zip on the game window to import it. Chest contents and sign text are kept
+  (the website ignores that part).
 - **Settings** (Mods → MC Build It → Config): Info panel and Mini Map on/off, and your Anthropic
   API key for AI designs.
 

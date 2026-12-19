@@ -81,7 +81,28 @@ public final class ClientSelfTest {
                 McBuildIt.LOG.info("SELFTEST input after closing={} {}", mc.player.input.getClass().getSimpleName(),
                         mc.player.input instanceof PanelInput ? "WRONG" : "OK");
             }
-            case 380 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
+            case 380 -> { mc.setScreen(new BuildScreen()); }
+            case 385 -> ((BuildScreen) mc.screen).showLibraryForTest();
+            case 390 -> { CompoundTag n = new CompoundTag(); n.putString("name", "Selftest hut"); ClientBuild.send("lib_save", n); }
+            case 430 -> {
+                shot(mc, "9-library-saved");
+                McBuildIt.LOG.info("SELFTEST library status={} items={} selected={} {}", ClientBuild.status,
+                        com.mcbuildit.library.LibraryStore.get().list().size(), ClientBuild.libSelected,
+                        ClientBuild.statusOk && ClientBuild.libSelected != null ? "OK" : "WRONG");
+            }
+            case 440 -> {
+                CompoundTag a = new CompoundTag();
+                a.putString("id", ClientBuild.libSelected);
+                a.putInt("turns", 1);
+                a.putBoolean("skipAir", true);
+                ClientBuild.libTurns = 1;
+                ClientBuild.send("lib_place", a);
+            }
+            case 480 -> {
+                shot(mc, "10-library-placed");
+                McBuildIt.LOG.info("SELFTEST place status={} {}", ClientBuild.status, ClientBuild.statusOk ? "OK" : "WRONG");
+            }
+            case 490 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
             default -> {}
         }
     }

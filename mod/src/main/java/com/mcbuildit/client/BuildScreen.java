@@ -27,12 +27,14 @@ public final class BuildScreen extends Screen {
     private final TabManager tabs = new TabManager(this::addRenderableWidget, this::removeWidget) {
         @Override
         public void setCurrentTab(net.minecraft.client.gui.components.tabs.Tab tab, boolean sound) {
+            ClientBuild.libraryOpen = tab instanceof LibraryTab; // before layout: the hint differs
             super.setCurrentTab(tab, sound);
             int i = tabList.indexOf(tab);
             if (i >= 0) lastTab = i;
         }
     };
     private BuildTab buildTab;
+    private LibraryTab libraryTab;
     private TabNavigationBar bar;
     private final java.util.List<net.minecraft.client.gui.components.tabs.Tab> tabList = new java.util.ArrayList<>();
     private int panelW;
@@ -49,9 +51,14 @@ public final class BuildScreen extends Screen {
         GridLayoutTab places = placeholder("places"), blocks = placeholder("blocks");
         buildTab = new BuildTab(this, font, panelW);
         tabList.add(2, buildTab);
-        GridLayoutTab library = placeholder("library");
-        bar = TabNavigationBar.builder(tabs, panelW).addTabs(places, blocks, buildTab, library).build();
-        ClientBuild.onChange = () -> { if (buildTab != null) buildTab.refresh(); };
+        libraryTab = new LibraryTab(this, font, panelW);
+        tabList.add(libraryTab);
+        bar = TabNavigationBar.builder(tabs, panelW).addTabs(places, blocks, buildTab, libraryTab).build();
+        ClientBuild.onChange = () -> {
+            if (buildTab != null) buildTab.refresh();
+            if (libraryTab != null) libraryTab.refresh();
+        };
+        ClientBuild.onLibraryChanged = () -> { if (libraryTab != null) libraryTab.reload(); };
         addRenderableWidget(bar);
         bar.selectTab(lastTab, false);
         repositionElements();
@@ -166,7 +173,7 @@ public final class BuildScreen extends Screen {
             g.fill(panelW - 4, top, panelW - 2, bottom, 0x40FFFFFF);
             g.fill(panelW - 4, barY, panelW - 2, barY + barH, 0xC0FFFFFF);
         }
-        var lines = font.split(Component.translatable("mcbuildit.screen.controls"), panelW - 12);
+        var lines = font.split(hint(), panelW - 12);
         int y = height - 6 - lines.size() * 10;
         for (FormattedCharSequence line : lines) {
             g.drawString(font, line, 6, y, 0xFF909090);
@@ -176,9 +183,28 @@ public final class BuildScreen extends Screen {
 
     private net.minecraft.client.player.Input savedInput;
 
+    /** Dropping library .zip files on the window imports them (Library tab). */
+    @Override
+    public void onFilesDrop(java.util.List<java.nio.file.Path> paths) {
+        bar.selectTab(tabList.indexOf(libraryTab), false);
+        libraryTab.importFiles(paths);
+    }
+
+    @Override
+    public void tick() {
+        if (libraryTab != null) libraryTab.tick();
+    }
+
+    /** For the dev self-test. */
+    public void showLibraryForTest() {
+        bar.selectTab(tabList.indexOf(libraryTab), false);
+    }
+
     @Override
     public void removed() {
         ClientBuild.onChange = () -> {};
+        ClientBuild.onLibraryChanged = () -> {};
+        ClientBuild.libraryOpen = false;
         var p = minecraft.player;
         if (p != null && p.input instanceof PanelInput) {
             p.input = savedInput != null ? savedInput : new net.minecraft.client.player.KeyboardInput(minecraft.options);
@@ -205,8 +231,12 @@ public final class BuildScreen extends Screen {
         rebuildWidgets();
     }
 
+    private Component hint() {
+        return Component.translatable(ClientBuild.libraryOpen ? "mcbuildit.screen.controls.library" : "mcbuildit.screen.controls");
+    }
+
     int hintHeight() {
-        return font.split(Component.translatable("mcbuildit.screen.controls"), panelW - 12).size() * 10 + 8;
+        return font.split(hint(), panelW - 12).size() * 10 + 8;
     }
 
     /** Clicking the world beside the panel puts the selection on the block under the mouse. */

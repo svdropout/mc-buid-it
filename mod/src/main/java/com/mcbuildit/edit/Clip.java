@@ -19,7 +19,7 @@ public final class Clip {
     final BlockState[] states;
     final Map<Integer, CompoundTag> blockEntities;
 
-    Clip(int sx, int sy, int sz, BlockState[] states, Map<Integer, CompoundTag> blockEntities) {
+    public Clip(int sx, int sy, int sz, BlockState[] states, Map<Integer, CompoundTag> blockEntities) {
         this.sx = sx;
         this.sy = sy;
         this.sz = sz;
@@ -27,7 +27,43 @@ public final class Clip {
         this.blockEntities = blockEntities;
     }
 
-    int index(int x, int y, int z) {
+    public BlockState state(int i) {
+        return states[i];
+    }
+
+    /** Block entity data by index (see index()). */
+    public Map<Integer, CompoundTag> blockEntities() {
+        return blockEntities;
+    }
+
+    /**
+     * Drops the empty (air) layers around the blocks; air inside is kept. Null if it's all air.
+     * `offset` gets the minimum corner of what's kept.
+     */
+    public Clip crop(int[] offset) {
+        int x0 = sx, y0 = sy, z0 = sz, x1 = -1, y1 = -1, z1 = -1;
+        int i = 0;
+        for (int y = 0; y < sy; y++) for (int z = 0; z < sz; z++) for (int x = 0; x < sx; x++, i++) {
+            if (states[i].isAir()) continue;
+            x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z);
+            x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z);
+        }
+        if (x1 < 0) return null;
+        int nsx = x1 - x0 + 1, nsy = y1 - y0 + 1, nsz = z1 - z0 + 1;
+        BlockState[] out = new BlockState[nsx * nsy * nsz];
+        Map<Integer, CompoundTag> bes = new HashMap<>();
+        int j = 0;
+        for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++, j++) {
+            int k = index(x, y, z);
+            out[j] = states[k];
+            CompoundTag t = blockEntities.get(k);
+            if (t != null) bes.put(j, t);
+        }
+        if (offset != null) { offset[0] = x0; offset[1] = y0; offset[2] = z0; }
+        return new Clip(nsx, nsy, nsz, out, bes);
+    }
+
+    public int index(int x, int y, int z) {
         return (y * sz + z) * sx + x;
     }
 

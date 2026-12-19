@@ -18,6 +18,7 @@
   "mcbuildit.info.speed": "Speed %s blocks/s",
 
   "mcbuildit.screen.title": "MC Build It",
+  "mcbuildit.screen.controls.library": "Drop a library .zip on the window to import it · WASD fly · B closes",
   "mcbuildit.screen.controls": "WASD fly · Space/Shift up/down · click the world to set the corner · right-drag to look · scroll for speed · Enter leaves a field · B closes",
   "mcbuildit.tab.places": "Places",
   "mcbuildit.tab.blocks": "Blocks",

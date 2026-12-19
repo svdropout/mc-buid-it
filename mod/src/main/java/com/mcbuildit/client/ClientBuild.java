@@ -40,6 +40,22 @@ public final class ClientBuild {
     public static int pasteTurns;
     public static boolean pasteFlipX, pasteFlipZ, pasteSkipAir = true;
 
+    // Library
+    public static String libSelected; // item id
+    public static int[] libSelectedSize;
+    public static int libTurns;
+    public static boolean libFlipX, libFlipZ, libSkipAir = true;
+    /** True while the Library tab is showing (for the preview outline). */
+    public static boolean libraryOpen;
+    /** Called when the server changed the library (a save). */
+    public static Runnable onLibraryChanged = () -> {};
+
+    /** Where Library → Place would put the selected item. */
+    public static Box libraryPreview() {
+        if (selection == null || libSelectedSize == null) return null;
+        return placed(libSelectedSize, libTurns);
+    }
+
     // From the server
     public static int[] clipSize; // null = empty clipboard
     public static int clipCount;
@@ -72,18 +88,12 @@ public final class ClientBuild {
         onChange.run();
     }
 
-    /** Width (to the left), height, depth (away) of a box seen from `f`. */
     static int[] relDims(Box b, Direction f) {
-        return f.getAxis() == Direction.Axis.Z ? new int[] {b.sx(), b.sy(), b.sz()} : new int[] {b.sz(), b.sy(), b.sx()};
+        return b.relDims(f);
     }
 
     static Box boxFrom(BlockPos a, Direction f, int w, int h, int d) {
-        Direction left = f.getCounterClockWise();
-        int wx = left.getStepX() * (w - 1), wz = left.getStepZ() * (w - 1);
-        int dx = f.getStepX() * (d - 1), dz = f.getStepZ() * (d - 1);
-        int x0 = a.getX() + Math.min(0, wx) + Math.min(0, dx), x1 = a.getX() + Math.max(0, wx) + Math.max(0, dx);
-        int z0 = a.getZ() + Math.min(0, wz) + Math.min(0, dz), z1 = a.getZ() + Math.max(0, wz) + Math.max(0, dz);
-        return new Box(x0, a.getY(), z0, x1 - x0 + 1, h, z1 - z0 + 1);
+        return Box.fromCorner(a, f, w, h, d);
     }
 
     public static Box boxFromForTest(BlockPos a, Direction f, int w, int h, int d) {
@@ -92,11 +102,7 @@ public final class ClientBuild {
 
     /** The lower front right corner of a box seen from `f`. */
     public static BlockPos anchorOf(Box b, Direction f) {
-        Direction left = f.getCounterClockWise();
-        int sx = left.getStepX() + f.getStepX(), sz = left.getStepZ() + f.getStepZ();
-        int x = sx > 0 ? b.x() : b.x() + b.sx() - 1;
-        int z = sz > 0 ? b.z() : b.z() + b.sz() - 1;
-        return new BlockPos(x, b.y(), z);
+        return b.corner(f);
     }
 
     public static String sizeText() {
@@ -113,6 +119,7 @@ public final class ClientBuild {
     /** Sends an action for the current selection. */
     public static void send(String op, CompoundTag args) {
         if (selection != null) args.put("sel", selection.save());
+        args.putInt("facing", facing.get2DDataValue());
         busy = true;
         PacketDistributor.sendToServer(new Network.EditRequest(op, args));
         onChange.run();
@@ -133,8 +140,11 @@ public final class ClientBuild {
         }
         undoLabel = info.contains("undo") ? info.getString("undo") : null;
         redoLabel = info.contains("redo") ? info.getString("redo") : null;
+        if (info.contains("saved")) libSelected = info.getString("saved");
+        if (info.getBoolean("library")) onLibraryChanged.run();
         Box moved = Box.load(info, "sel");
         if (moved != null) {
+            // Keep the corner where it was when the box grows from it (a placement).
             selection = moved;
             moveX = moveY = moveZ = 0;
         }
@@ -152,9 +162,13 @@ public final class ClientBuild {
     /** The box a Fill → Clipboard placement would fill (for the preview outline). */
     public static Box pastePreview() {
         if (selection == null || clipSize == null) return null;
-        boolean swap = Math.floorMod(pasteTurns, 4) % 2 == 1;
-        return new Box(selection.x(), selection.y(), selection.z(),
-                swap ? clipSize[2] : clipSize[0], clipSize[1], swap ? clipSize[0] : clipSize[2]);
+        return placed(clipSize, pasteTurns);
+    }
+
+    /** Where something of `size` (turned `turns` × 90°) goes: starting at the selection's corner. */
+    static Box placed(int[] size, int turns) {
+        boolean swap = Math.floorMod(turns, 4) % 2 == 1;
+        return selection.placeAtCorner(facing, swap ? size[2] : size[0], size[1], swap ? size[0] : size[2]);
     }
 
     /** Where Transform would put the blocks (for the preview outline). */

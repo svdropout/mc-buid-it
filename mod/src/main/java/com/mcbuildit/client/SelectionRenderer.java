@@ -43,7 +43,11 @@ public final class SelectionRenderer {
 
         Box preview = null;
         float r = 0, g = 0, b = 0;
-        if (ClientBuild.section == ClientBuild.Section.TRANSFORM && mc.screen instanceof BuildScreen) {
+        boolean panel = mc.screen instanceof BuildScreen;
+        if (panel && ClientBuild.libraryOpen) {
+            preview = ClientBuild.libraryPreview();
+            r = 1f; g = 0.8f; b = 0.2f;
+        } else if (ClientBuild.section == ClientBuild.Section.TRANSFORM && panel) {
             Box t = ClientBuild.transformPreview();
             if (t != null && !t.equals(sel)) { preview = t; r = 0.35f; g = 0.65f; b = 1f; }
         } else if (ClientBuild.section == ClientBuild.Section.FILL && ClientBuild.fillKind == ClientBuild.FillKind.CLIPBOARD) {

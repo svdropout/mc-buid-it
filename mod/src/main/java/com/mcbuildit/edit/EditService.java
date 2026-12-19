@@ -1,7 +1,10 @@
 package com.mcbuildit.edit;
 
 import com.mcbuildit.BuildMode;
+import com.google.gson.JsonObject;
 import com.mcbuildit.Network;
+import com.mcbuildit.library.LibraryStore;
+import net.minecraft.core.Direction;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -128,10 +131,53 @@ public final class EditService {
             case "paste": {
                 if (s.clipboard == null) throw new Problem("The clipboard is empty: Copy in Select first.");
                 Clip c = s.clipboard.transform(a.getInt("turns"), a.getBoolean("flipX"), a.getBoolean("flipZ"));
-                Box dest = new Box(sel.x(), sel.y(), sel.z(), c.sx, c.sy, c.sz);
-                checkSize(dest);
+                Box dest = placeAt(sel, a, c);
                 edit(p, "Paste", dest, () -> c.write(level, dest.x(), dest.y(), dest.z(), a.getBoolean("skipAir")));
-                return "Placed " + c.count() + " blocks at the selection's corner.";
+                info.put("sel", dest.save());
+                return "Placed " + c.count() + " blocks at the selection's corner. The selection now covers them.";
+            }
+            case "lib_save": {
+                Clip c = Clip.read(level, sel).crop(null);
+                if (c == null) throw new Problem("The selection is empty (only air), so there is nothing to save.");
+                JsonObject source = new JsonObject();
+                source.addProperty("world", p.server.getWorldData().getLevelName());
+                source.addProperty("dim", level.dimension().location().toString());
+                source.addProperty("x", sel.x());
+                source.addProperty("y", sel.y());
+                source.addProperty("z", sel.z());
+                LibraryStore.Item item;
+                try {
+                    item = LibraryStore.get().save(a.getString("name"), c, source);
+                } catch (java.io.IOException e) {
+                    throw new Problem("Couldn't save to the library: " + e.getMessage());
+                }
+                info.putBoolean("library", true);
+                info.putString("saved", item.id());
+                return "Saved \"" + item.name() + "\" to the Library (" + item.count() + " blocks).";
+            }
+            case "lib_place": {
+                LibraryStore.Item item = LibraryStore.get().find(a.getString("id"));
+                if (item == null) throw new Problem("That item isn't in the library any more.");
+                if (item.sx() > Box.MAX_SIDE || item.sy() > Box.MAX_SIDE || item.sz() > Box.MAX_SIDE) {
+                    throw new Problem("\"" + item.name() + "\" is too big to place here (sides up to " + Box.MAX_SIDE + ").");
+                }
+                java.util.List<String> unknown = new java.util.ArrayList<>();
+                Clip loaded;
+                try {
+                    loaded = LibraryStore.get().load(item.id(), level.registryAccess().lookupOrThrow(Registries.BLOCK), unknown);
+                } catch (java.io.IOException e) {
+                    throw new Problem("Couldn't read \"" + item.name() + "\": " + e.getMessage());
+                }
+                Clip c = loaded.transform(a.getInt("turns"), a.getBoolean("flipX"), a.getBoolean("flipZ"));
+                Box dest = placeAt(sel, a, c);
+                edit(p, "Place " + item.name(), dest, () -> c.write(level, dest.x(), dest.y(), dest.z(), a.getBoolean("skipAir")));
+                info.put("sel", dest.save());
+                String msg = "Placed \"" + item.name() + "\" (" + c.count() + " blocks). The selection now covers it.";
+                if (!unknown.isEmpty()) {
+                    msg += " " + unknown.size() + " block type" + (unknown.size() == 1 ? "" : "s")
+                            + " this game doesn't have became air (e.g. " + unknown.get(0) + ").";
+                }
+                return msg;
             }
             case "transform": {
                 int turns = a.getInt("turns");
@@ -155,6 +201,19 @@ public final class EditService {
             default:
                 throw new Problem("Unknown action " + op + ".");
         }
+    }
+
+    /**
+     * Where a placed clip goes: grown from the selection's lower front right corner the way the
+     * selection grows (seen from the facing the client sends), or at its minimum corner.
+     */
+    static Box placeAt(Box sel, CompoundTag a, Clip c) {
+        if (c.sx > Box.MAX_SIDE || c.sy > Box.MAX_SIDE || c.sz > Box.MAX_SIDE) throw new Problem("That's too big to place.");
+        Box dest = a.contains("facing")
+                ? sel.placeAtCorner(Direction.from2DDataValue(a.getInt("facing")), c.sx, c.sy, c.sz)
+                : new Box(sel.x(), sel.y(), sel.z(), c.sx, c.sy, c.sz);
+        checkSize(dest);
+        return dest;
     }
 
     static void checkSize(Box b) {
