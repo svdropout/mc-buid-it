@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="mcbuildit"
+version="${mod_version}"
+displayName="MC Build It"
+description='''
+Build mode for Minecraft: /gamemode build lets you fly through the world (like Spectator)
+and select, copy, transform and fill regions, keep a library of builds, find places, show or
+hide block types, and design builds with Claude using your own Anthropic API key.
+'''
+
+[[dependencies.mcbuildit]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.mcbuildit]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft_version},1.21.2)"
+ordering="NONE"
+side="BOTH"
