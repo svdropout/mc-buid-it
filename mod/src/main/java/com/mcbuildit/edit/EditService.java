@@ -1,6 +1,7 @@
 package com.mcbuildit.edit;
 
 import com.mcbuildit.BuildMode;
+import com.mcbuildit.ai.Design;
 import com.google.gson.JsonObject;
 import com.mcbuildit.Network;
 import com.mcbuildit.library.LibraryStore;
@@ -179,6 +180,35 @@ public final class EditService {
                 }
                 return msg;
             }
+            case "ai_build": {
+                // An Opus design, already made on the player's computer: build it in the selection.
+                if (sel.sx() < Design.MIN_SIDE || sel.sz() < Design.MIN_SIDE || sel.sy() < Design.MIN_SIDE
+                        || sel.sx() > Design.MAX_SIDE || sel.sz() > Design.MAX_SIDE || sel.sy() > Design.MAX_HEIGHT) {
+                    throw new Problem("For Opus, keep the selection within " + Design.MAX_SIDE + "×" + Design.MAX_SIDE
+                            + " and " + Design.MAX_HEIGHT + " tall, and at least 3×3×3.");
+                }
+                Design design;
+                try {
+                    design = Design.fromTag(a.getCompound("design")).sanitize(sel.sx(), sel.sy(), sel.sz()).design();
+                } catch (IllegalArgumentException e) {
+                    throw new Problem("The design couldn't be read.");
+                }
+                Design.Rendered r;
+                try {
+                    r = design.render(sel.sx(), sel.sy(), sel.sz(), b -> lookupBlock(level, b));
+                } catch (IllegalArgumentException e) {
+                    throw new Problem(e.getMessage());
+                }
+                String label = "Opus: " + design.title();
+                edit(p, label, sel, () -> r.clip().write(level, sel.x(), sel.y(), sel.z(), false));
+                info.putInt("ai_changed", r.changed());
+                String msg = "Built \"" + design.title() + "\": " + r.changed() + " blocks changed.";
+                if (!r.unknown().isEmpty()) {
+                    msg += " Skipped " + r.unknown().size() + " block type" + (r.unknown().size() == 1 ? "" : "s")
+                            + " this game doesn't have (e.g. " + r.unknown().get(0) + ").";
+                }
+                return msg;
+            }
             case "transform": {
                 int turns = a.getInt("turns");
                 boolean fx = a.getBoolean("flipX"), fz = a.getBoolean("flipZ"), dup = a.getBoolean("duplicate");
@@ -227,6 +257,25 @@ public final class EditService {
             return BlockStateParser.parseForBlock(level.registryAccess().lookupOrThrow(Registries.BLOCK), text.trim(), false).blockState();
         } catch (Exception e) {
             throw new Problem("Unknown block \"" + text + "\". Try e.g. stone, oak_planks or glass.");
+        }
+    }
+
+    /**
+     * A block state from its text, e.g. "minecraft:oak_stairs[facing=east]"; with properties this
+     * game doesn't know, the block's default state; null for an unknown block.
+     */
+    public static BlockState lookupBlock(net.minecraft.world.level.Level level, String text) {
+        var blocks = level.registryAccess().lookupOrThrow(Registries.BLOCK);
+        try {
+            return BlockStateParser.parseForBlock(blocks, text, false).blockState();
+        } catch (Exception e) {
+            int i = text.indexOf('[');
+            if (i < 0) return null;
+            try {
+                return BlockStateParser.parseForBlock(blocks, text.substring(0, i), false).blockState();
+            } catch (Exception e2) {
+                return null;
+            }
         }
     }
 

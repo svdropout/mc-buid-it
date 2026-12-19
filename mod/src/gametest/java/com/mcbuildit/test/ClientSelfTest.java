@@ -102,12 +102,75 @@ public final class ClientSelfTest {
                 shot(mc, "10-library-placed");
                 McBuildIt.LOG.info("SELFTEST place status={} {}", ClientBuild.status, ClientBuild.statusOk ? "OK" : "WRONG");
             }
-            case 490 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
+            // ---- Fill → AI, with a stand-in for Opus (no API call): a 4,000-operation design ----
+            case 490 -> {
+                mc.setScreen(null);
+                BlockPos p = mc.player.blockPosition();
+                ClientBuild.setSelection(new com.mcbuildit.edit.Box(p.getX() - 20, p.getY() - 3, p.getZ() + 6, 40, 20, 40));
+                ClientBuild.section = ClientBuild.Section.FILL;
+                ClientBuild.fillKind = ClientBuild.FillKind.AI;
+                mc.setScreen(new BuildScreen());
+                ((BuildScreen) mc.screen).showBuildForTest();
+                try {
+                    java.nio.file.Path png = java.nio.file.Path.of("selftest-ref.png"), jpg = java.nio.file.Path.of("selftest-ref.jpg");
+                    var img = new java.awt.image.BufferedImage(3000, 2000, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    for (int x = 0; x < 3000; x += 7) for (int y = 0; y < 2000; y += 5) img.setRGB(x, y, 0xFF000000 | (x * 31 + y * 17));
+                    javax.imageio.ImageIO.write(img, "png", png.toFile());
+                    var rgb = new java.awt.image.BufferedImage(800, 600, java.awt.image.BufferedImage.TYPE_INT_RGB);
+                    javax.imageio.ImageIO.write(rgb, "jpg", jpg.toFile());
+                    ((BuildScreen) mc.screen).onFilesDrop(java.util.List.of(png, jpg));
+                } catch (Exception ex) {
+                    McBuildIt.LOG.info("SELFTEST images failed {} WRONG", ex.toString());
+                }
+                McBuildIt.LOG.info("SELFTEST images {} status={} {}", com.mcbuildit.client.AiFill.imageInfo(), ClientBuild.status,
+                        com.mcbuildit.client.AiFill.imageInfo().size() == 2 ? "OK" : "WRONG");
+                com.mcbuildit.client.AiFill.fake = req -> fakeDesign(req, aiRuns++ == 0 ? "Selftest grid" : "Selftest grid two");
+                com.mcbuildit.client.AiFill.prompt = "a grid of wool";
+            }
+            case 500 -> shot(mc, "11-panel-ai");
+            case 505 -> com.mcbuildit.client.AiFill.start(false);
+            case 560 -> {
+                shot(mc, "12-ai-built");
+                var sel = ClientBuild.selection;
+                var at = mc.level.getBlockState(new BlockPos(sel.x(), sel.y(), sel.z())).getBlock();
+                var items = com.mcbuildit.library.LibraryStore.get().list();
+                McBuildIt.LOG.info("SELFTEST ai status={} undo={} block={} library top={} plan={} {}", ClientBuild.status,
+                        ClientBuild.undoLabel, at, items.get(0).name(), items.get(0).plan(),
+                        "Opus: Selftest grid".equals(ClientBuild.undoLabel) && at == net.minecraft.world.level.block.Blocks.WHITE_WOOL
+                                && items.get(0).plan() && items.get(0).name().equals("Selftest grid") ? "OK" : "WRONG");
+                McBuildIt.LOG.info("SELFTEST ai request: {}", lastRequest.replace("\n", " | ").substring(0, Math.min(400, lastRequest.length())));
+            }
+            case 570 -> com.mcbuildit.client.AiFill.start(true);
+            case 640 -> {
+                shot(mc, "13-ai-retried");
+                McBuildIt.LOG.info("SELFTEST ai retry undo={} runs={} {}", ClientBuild.undoLabel, aiRuns,
+                        "Opus: Selftest grid two".equals(ClientBuild.undoLabel) && aiRuns == 2 && lastRequest.contains("(Make a different design from last time.)") ? "OK" : "WRONG");
+            }
+            case 650 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
             default -> {}
         }
     }
 
     private static Vec3 start;
+    private static int aiRuns;
+    private static String lastRequest = "";
+
+    /** Stands in for Opus: 4,000 one-block fills in 16 wool colours, plus a flight of stairs. */
+    private static com.mcbuildit.ai.OpusDesigner.Result fakeDesign(com.mcbuildit.ai.DesignRequest req, String title) {
+        lastRequest = req.describe();
+        String[] colors = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+                "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"};
+        java.util.List<com.mcbuildit.ai.Design.Op> ops = new java.util.ArrayList<>();
+        for (int i = 0; i < 3999; i++) {
+            int x = i % 40, z = (i / 40) % 40, y = i / 1600;
+            ops.add(new com.mcbuildit.ai.Design.Op(com.mcbuildit.ai.Design.Kind.FILL, x, y, z, x, y, z,
+                    "minecraft:" + colors[(x + z) % 16] + "_wool"));
+        }
+        ops.add(new com.mcbuildit.ai.Design.Op(com.mcbuildit.ai.Design.Kind.STAIRS, 5, 3, 5, 6, 8, 5,
+                "minecraft:oak_stairs[facing=south,half=bottom,shape=straight]"));
+        var d = new com.mcbuildit.ai.Design(title, "A stand-in design for the self-test.", ops).sanitize(req.w(), req.h(), req.d()).design();
+        return new com.mcbuildit.ai.OpusDesigner.Result(d, 0, 100, 200, "selftest");
+    }
 
     /** For each facing, the clicked corner must come back as the box's lower front right corner. */
     private static void checkCornerMath() {

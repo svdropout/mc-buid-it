@@ -31,6 +31,7 @@
   "mcbuildit.fill.block": "Block",
   "mcbuildit.fill.land": "Land",
   "mcbuildit.fill.clipboard": "Clipboard",
+  "mcbuildit.fill.ai": "AI",
 
   "mcbuildit.settings.title": "MC Build It Settings",
   "mcbuildit.settings.panels": "Panels shown in Build mode",

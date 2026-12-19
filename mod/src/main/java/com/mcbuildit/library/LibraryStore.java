@@ -122,6 +122,14 @@ public final class LibraryStore {
 
     /** Saves a clip (already cropped) as a new item; returns it. */
     public synchronized Item save(String name, Clip clip, JsonObject source) throws IOException {
+        return save(name, clip, source, null);
+    }
+
+    /**
+     * Saves a clip as a new item, with the AI plan that made it (the website's SavedPlan: the
+     * request, the design and the area it was made for) when `plan` isn't null.
+     */
+    public synchronized Item save(String name, Clip clip, JsonObject source, JsonObject plan) throws IOException {
         String id = UUID.randomUUID().toString();
         long now = System.currentTimeMillis();
         JsonObject m = new JsonObject();
@@ -142,6 +150,10 @@ public final class LibraryStore {
         if (source != null) m.add("source", source);
         m.addProperty("blocksAt", now);
         writeBlocks(itemDir(id), clip);
+        if (plan != null) {
+            Files.writeString(itemDir(id).resolve("plan.json"), GSON.toJson(plan));
+            m.addProperty("plan", true);
+        }
         Map<String, JsonObject> index = readIndex();
         index.put(id, m);
         writeIndex(index);
@@ -176,8 +188,8 @@ public final class LibraryStore {
         int[] pos = ints(Files.readAllBytes(d.resolve("positions.bin")));
         int[] idx = shorts(Files.readAllBytes(d.resolve("blocks.bin")));
         int sx = num(m, "sx"), sy = num(m, "sy"), sz = num(m, "sz");
+        // Positions the item doesn't list are gaps (null): placing leaves those blocks as they are.
         BlockState[] states = new BlockState[sx * sy * sz];
-        java.util.Arrays.fill(states, Blocks.AIR.defaultBlockState());
         BlockState[] parsed = new BlockState[palette.length];
         for (int i = 0; i < palette.length; i++) {
             try {
@@ -219,6 +231,7 @@ public final class LibraryStore {
         int i = 0;
         for (int y = 0; y < c.sy; y++) for (int z = 0; z < c.sz; z++) for (int x = 0; x < c.sx; x++, i++) {
             BlockState s = c.state(i);
+            if (s == null) continue; // a gap: not stored
             Integer p = lookup.get(s);
             if (p == null) {
                 p = lookup.size();
@@ -238,8 +251,8 @@ public final class LibraryStore {
         JsonArray palette = new JsonArray();
         for (BlockState s : lookup.keySet()) palette.add(BlockStateParser.serialize(s));
         Files.writeString(d.resolve("palette.json"), GSON.toJson(palette));
-        Files.write(d.resolve("positions.bin"), pos.array());
-        Files.write(d.resolve("blocks.bin"), blk.array());
+        Files.write(d.resolve("positions.bin"), java.util.Arrays.copyOf(pos.array(), pos.position()));
+        Files.write(d.resolve("blocks.bin"), java.util.Arrays.copyOf(blk.array(), blk.position()));
         if (!bes.isEmpty()) {
             CompoundTag root = new CompoundTag();
             root.put("list", bes);

@@ -1,0 +1,19 @@
+{
+  "title": "Fixture house",
+  "description": "Every operation kind, for checking the mod against the website.",
+  "operations": [
+    {"kind": "fill", "x1": 0, "y1": 0, "z1": 0, "x2": 11, "y2": 0, "z2": 9, "block": "minecraft:stone_bricks"},
+    {"kind": "hollow", "x1": 1, "y1": 1, "z1": 1, "x2": 10, "y2": 6, "z2": 8, "block": "minecraft:oak_planks"},
+    {"kind": "walls", "x1": 0, "y1": 1, "z1": 0, "x2": 11, "y2": 3, "z2": 9, "block": "cobblestone"},
+    {"kind": "outline", "x1": 9, "y1": 7, "z1": 7, "x2": 2, "y2": 2, "z2": 2, "block": "minecraft:oak_log[axis=y]"},
+    {"kind": "clear", "x1": 3, "y1": 1, "z1": 3, "x2": 4, "y2": 2, "z2": 4, "block": ""},
+    {"kind": "ellipsoid", "x1": 5, "y1": 1, "z1": 2, "x2": 9, "y2": 5, "z2": 7, "block": "minecraft:glass"},
+    {"kind": "cylinder", "x1": 0, "y1": 0, "z1": 0, "x2": 4, "y2": 7, "z2": 4, "block": "minecraft:stone"},
+    {"kind": "stairs", "x1": 6, "y1": 1, "z1": 3, "x2": 7, "y2": 4, "z2": 6, "block": "minecraft:oak_stairs[half=bottom,facing=east,shape=straight]"},
+    {"kind": "stairs", "x1": 2, "y1": 1, "z1": 1, "x2": 3, "y2": 3, "z2": 8, "block": "minecraft:spruce_stairs[facing=north,half=bottom]"},
+    {"kind": "stairs", "x1": 10, "y1": 5, "z1": 1, "x2": 10, "y2": 5, "z2": 2, "block": "minecraft:oak_stairs"},
+    {"kind": "fill", "x1": -3, "y1": -2, "z1": 9, "x2": 20, "y2": 1, "z2": 30, "block": "  Minecraft:Mossy_Cobblestone "},
+    {"kind": "fill", "x1": 1, "y1": 1, "z1": 1, "x2": 2, "y2": 2, "z2": 2, "block": "minecraft:bad block!"},
+    {"kind": "cylinder", "x1": 8, "y1": 0, "z1": 6, "x2": 11, "y2": 2, "z2": 9, "block": "minecraft:water[level=0]"}
+  ]
+}

@@ -13,7 +13,11 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** A copied box of block states (plus block entity data such as chest contents and sign text). */
+/**
+ * A copied box of block states (plus block entity data such as chest contents and sign text).
+ * A null state is a gap: that block is left as it is when the clip is placed (AI designs only
+ * touch some of their area; the website's library stores those the same way).
+ */
 public final class Clip {
     public final int sx, sy, sz;
     final BlockState[] states;
@@ -44,7 +48,7 @@ public final class Clip {
         int x0 = sx, y0 = sy, z0 = sz, x1 = -1, y1 = -1, z1 = -1;
         int i = 0;
         for (int y = 0; y < sy; y++) for (int z = 0; z < sz; z++) for (int x = 0; x < sx; x++, i++) {
-            if (states[i].isAir()) continue;
+            if (states[i] == null || states[i].isAir()) continue;
             x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z);
             x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z);
         }
@@ -74,7 +78,7 @@ public final class Clip {
     /** Blocks that aren't air. */
     public int count() {
         int n = 0;
-        for (BlockState s : states) if (!s.isAir()) n++;
+        for (BlockState s : states) if (s != null && !s.isAir()) n++;
         return n;
     }
 
@@ -108,7 +112,7 @@ public final class Clip {
             for (int z = 0; z < sz; z++) {
                 for (int x = 0; x < sx; x++, i++) {
                     BlockState s = states[i];
-                    if (skipAir && s.isAir()) continue;
+                    if (s == null || skipAir && s.isAir()) continue;
                     p.set(ox + x, oy + y, oz + z);
                     setBlock(level, p, s, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
                     CompoundTag tag = blockEntities.get(i);
@@ -155,9 +159,11 @@ public final class Clip {
                         default -> { rx = fx; rz = fz; }
                     }
                     BlockState s = states[i];
-                    if (flipX) s = s.mirror(Mirror.FRONT_BACK);
-                    if (flipZ) s = s.mirror(Mirror.LEFT_RIGHT);
-                    s = s.rotate(rot);
+                    if (s != null) {
+                        if (flipX) s = s.mirror(Mirror.FRONT_BACK);
+                        if (flipZ) s = s.mirror(Mirror.LEFT_RIGHT);
+                        s = s.rotate(rot);
+                    }
                     int j = (y * nsz + rz) * nsx + rx;
                     out[j] = s;
                     CompoundTag tag = blockEntities.get(i);

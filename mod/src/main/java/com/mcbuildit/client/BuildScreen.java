@@ -186,6 +186,15 @@ public final class BuildScreen extends Screen {
     /** Dropping library .zip files on the window imports them (Library tab). */
     @Override
     public void onFilesDrop(java.util.List<java.nio.file.Path> paths) {
+        // Pictures dropped while Fill → AI is showing are reference images for Opus; anything
+        // else (library .zip backups) goes to the Library.
+        boolean aiOpen = !ClientBuild.libraryOpen && ClientBuild.section == ClientBuild.Section.FILL
+                && ClientBuild.fillKind == ClientBuild.FillKind.AI;
+        if (aiOpen && paths.stream().noneMatch(p -> p.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip"))) {
+            AiFill.addImages(paths);
+            rebuild();
+            return;
+        }
         bar.selectTab(tabList.indexOf(libraryTab), false);
         libraryTab.importFiles(paths);
     }
@@ -193,6 +202,12 @@ public final class BuildScreen extends Screen {
     @Override
     public void tick() {
         if (libraryTab != null) libraryTab.tick();
+        if (buildTab != null) buildTab.tick();
+    }
+
+    /** For the dev self-test. */
+    public void showBuildForTest() {
+        bar.selectTab(tabList.indexOf(buildTab), false);
     }
 
     /** For the dev self-test. */

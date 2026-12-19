@@ -39,6 +39,9 @@ final class BuildTab implements Tab {
     private StringWidget summary, sizeLine;
     private MultiLineTextWidget statusText, clipText;
     private Button undo, redo, deselect;
+    private Button aiBuild, aiRetry, aiCancel;
+    private MultiLineTextWidget aiStatus;
+    private boolean aiWasBusy = AiFill.busy();
     private final List<AbstractWidget> actions = new ArrayList<>(); // disabled while the server works
 
     BuildTab(BuildScreen screen, Font font, int panelW) {
@@ -180,7 +183,7 @@ final class BuildTab implements Tab {
     }
 
     private void buildFill() {
-        Button[] kinds = new Button[3];
+        Button[] kinds = new Button[ClientBuild.FillKind.values().length];
         for (ClientBuild.FillKind k : ClientBuild.FillKind.values()) {
             Button b = Button.builder(Component.translatable("mcbuildit.fill." + k.name().toLowerCase()), x -> {
                 ClientBuild.fillKind = k;
@@ -224,6 +227,7 @@ final class BuildTab implements Tab {
                     ClientBuild.send("fill_land", t);
                 }));
             }
+            case AI -> buildAi();
             case CLIPBOARD -> {
                 clipText = text("", 0xE0E0E0);
                 row(rotate(ClientBuild.pasteTurns, v -> ClientBuild.pasteTurns = v / 90));
@@ -241,6 +245,64 @@ final class BuildTab implements Tab {
                 }));
             }
         }
+    }
+
+    private void buildAi() {
+        text("Opus designs something inside the selection (3–64 wide and deep, 3–96 tall), using your own "
+                + "Anthropic API key. Each design costs a little. Undo takes it away.", 0xA0A0A0);
+        EditBox ask = new EditBox(font, 0, 0, w, ROW, Component.literal("What to build"));
+        ask.setMaxLength(com.mcbuildit.ai.DesignRequest.MAX_PROMPT);
+        ask.setValue(AiFill.prompt);
+        ask.setHint(Component.literal("a cozy stone cottage with a garden…").withStyle(ChatFormatting.DARK_GRAY));
+        ask.setResponder(v -> AiFill.prompt = v);
+        row(ask);
+        if (AiFill.images.isEmpty()) {
+            text("Drop up to 3 JPG or PNG pictures on the window to show Opus what you mean.", 0xA0A0A0);
+        } else {
+            List<String> names = new ArrayList<>();
+            for (RefImages.Ref r : AiFill.images) names.add(r.name());
+            text("Pictures: " + String.join(", ", names), 0xE0E0E0);
+            row(Button.builder(Component.literal("Remove pictures"), b -> {
+                AiFill.clearImages();
+                screen.rebuild();
+            }).build());
+        }
+        aiBuild = Button.builder(Component.literal("Build"), b -> AiFill.start(false)).build();
+        aiRetry = Button.builder(Component.literal("Retry"), b -> AiFill.start(true))
+                .tooltip(Tooltip.create(Component.literal("Undo the last design and ask for a different one"))).build();
+        aiCancel = Button.builder(Component.literal("Cancel"), b -> AiFill.cancel()).build();
+        row(aiBuild, aiRetry, aiCancel);
+        if (ApiKeyStore.get() == null) {
+            text("No API key yet: add yours in Settings.", 0xFF7070);
+        }
+        row(Button.builder(Component.literal("Settings…"), b -> Minecraft.getInstance().setScreen(new SettingsScreen(screen))).build());
+        aiStatus = text("", 0xE0E0E0);
+        // Room for a two-line result below the status.
+        y += 18;
+    }
+
+    /** Updates the progress line every tick while Opus works; rebuilds when a design finishes. */
+    void tick() {
+        boolean busy = AiFill.busy();
+        if (busy != aiWasBusy) {
+            aiWasBusy = busy;
+            if (!busy && ClientBuild.section == ClientBuild.Section.FILL && ClientBuild.fillKind == ClientBuild.FillKind.AI) {
+                screen.rebuild();
+                return;
+            }
+        }
+        if (aiStatus != null && busy) refreshAi();
+    }
+
+    private void refreshAi() {
+        if (aiStatus == null) return;
+        boolean busy = AiFill.busy();
+        aiStatus.setMessage(Component.literal(AiFill.progress())
+                .withStyle(busy ? ChatFormatting.GRAY : AiFill.statusOk ? ChatFormatting.WHITE : ChatFormatting.RED));
+        Box s = ClientBuild.selection;
+        aiBuild.active = !busy && !ClientBuild.busy && s != null;
+        aiRetry.active = !busy && !ClientBuild.busy && s != null && AiFill.canRetry();
+        aiCancel.active = busy;
     }
 
     private void buildBottom() {
@@ -383,6 +445,7 @@ final class BuildTab implements Tab {
         for (AbstractWidget a : actions) {
             a.active = !ClientBuild.busy && s != null && (!needClip || ClientBuild.clipSize != null);
         }
+        refreshAi();
         undo.active = !ClientBuild.busy && ClientBuild.undoLabel != null;
         redo.active = !ClientBuild.busy && ClientBuild.redoLabel != null;
         undo.setTooltip(ClientBuild.undoLabel == null ? null : Tooltip.create(Component.literal("Undo " + ClientBuild.undoLabel)));

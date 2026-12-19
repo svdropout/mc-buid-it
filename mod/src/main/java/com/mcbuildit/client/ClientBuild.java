@@ -13,7 +13,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** The Build tab's state on the client: the selection, tool settings, and the last server reply. */
 public final class ClientBuild {
     public enum Section { SELECT, TRANSFORM, FILL }
-    public enum FillKind { BLOCK, LAND, CLIPBOARD }
+    public enum FillKind { BLOCK, LAND, CLIPBOARD, AI }
 
     /** Default width, height, depth of a new selection. */
     public static final int[] DEFAULT_SIZE = {9, 7, 9};
@@ -63,6 +63,9 @@ public final class ClientBuild {
     public static String status = "";
     public static boolean statusOk = true;
     public static boolean busy;
+
+    /** Run once with the next server reply (AI Fill uses it to chain steps). */
+    static java.util.function.Consumer<Network.EditResult> afterResult;
 
     /** Called when anything here changes, so an open Build panel can refresh. */
     public static Runnable onChange = () -> {};
@@ -118,7 +121,7 @@ public final class ClientBuild {
 
     /** Sends an action for the current selection. */
     public static void send(String op, CompoundTag args) {
-        if (selection != null) args.put("sel", selection.save());
+        if (selection != null && !args.contains("sel")) args.put("sel", selection.save());
         args.putInt("facing", facing.get2DDataValue());
         busy = true;
         PacketDistributor.sendToServer(new Network.EditRequest(op, args));
@@ -156,6 +159,9 @@ public final class ClientBuild {
                 mc.player.displayClientMessage(Component.literal(r.message()), true);
             }
         }
+        var next = afterResult;
+        afterResult = null;
+        if (next != null) next.accept(r);
         onChange.run();
     }
 
@@ -186,6 +192,8 @@ public final class ClientBuild {
         undoLabel = redoLabel = null;
         status = "";
         busy = false;
+        afterResult = null;
+        AiFill.cancel();
     }
 
     private ClientBuild() {}

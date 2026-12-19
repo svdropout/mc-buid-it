@@ -16,7 +16,15 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   and redo.
 - **Build tab:** Select (Corner, Size, Deselect, Copy, Cut, Clear), Transform (move, rotate
   around the center, flip, duplicate; blue outline shows where it goes) and Fill (Block, Land,
-  Clipboard; Clipboard places at the selection's corner, gold outline). Undo / Redo at the bottom.
+  Clipboard, AI; Clipboard places at the selection's corner, gold outline). Undo / Redo at the bottom.
+- **Fill → AI:** describe what to build and press **Build**. Claude Opus 5.5 designs it inside the
+  selection (3–64 wide and deep, 3–96 tall), looking at the ground and what's already there and
+  putting any entrance on the side you're looking from. Drop up to 3 JPG/PNG pictures on the
+  window to show it what you mean. It takes a minute or two; **Cancel** stops it. The result is
+  one Undo step, **Retry** undoes it and asks for a different design, and every design is saved
+  to the Library with its plan (the website can import it). Uses your own key, so each design
+  costs a little on your Anthropic account. The design instructions are the same file the website
+  uses (`server/prompts/designer-system.md`).
 - **Library tab:** type a name and **Save** the selection (the empty space around it is
   trimmed). Pick an item, set Rotate / Flip / Skip air, and **Place at the selection** puts it at
   the selection's corner (gold outline), growing the way the selection does; the selection then
