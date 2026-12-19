@@ -35,7 +35,11 @@ public final class SelectionRenderer {
             if (hit != null) LevelRenderer.renderLineBox(ps, lines, new AABB(hit.getBlockPos()).inflate(0.002), 0f, 0f, 0f, 0.5f);
         }
         Box sel = ClientBuild.selection;
-        if (sel != null) LevelRenderer.renderLineBox(ps, lines, sel.aabb().inflate(0.01), 1f, 1f, 1f, 1f);
+        if (sel != null) {
+            LevelRenderer.renderLineBox(ps, lines, sel.aabb().inflate(0.01), 1f, 1f, 1f, 1f);
+            // The clicked corner (lower front right), which stays put while resizing.
+            LevelRenderer.renderLineBox(ps, lines, new AABB(ClientBuild.anchorOf(sel, ClientBuild.facing)).deflate(0.15), 1f, 0.85f, 0.2f, 1f);
+        }
 
         Box preview = null;
         float r = 0, g = 0, b = 0;

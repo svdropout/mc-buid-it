@@ -43,6 +43,7 @@ public final class BuildScreen extends Screen {
 
     @Override
     protected void init() {
+        takeOverMovement();
         panelW = Math.max(210, Math.min(300, width / 3));
         tabList.clear();
         GridLayoutTab places = placeholder("places"), blocks = placeholder("blocks");
@@ -89,12 +90,18 @@ public final class BuildScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        // Enter or Esc in a field gives the keys back to flying (Esc doesn't close the panel then).
+        if (typing() && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_ESCAPE)) {
+            setFocused(null);
+            return true;
+        }
         if (!typing() && McBuildItClient.OPEN.matches(key, scan)) {
             onClose();
             return true;
         }
         // Movement keys fly you around (see BuildInput); don't let Space press a focused button.
         if (!typing() && isMovementKey(key, scan)) return true;
+        if (!typing() && McBuildItClient.resizeKey(key, scan)) return true;
         if (!typing() && key == GLFW.GLFW_KEY_Z && hasControlDown()) {
             ClientBuild.send(hasShiftDown() ? "redo" : "undo");
             return true;
@@ -167,9 +174,25 @@ public final class BuildScreen extends Screen {
         }
     }
 
+    private net.minecraft.client.player.Input savedInput;
+
     @Override
     public void removed() {
         ClientBuild.onChange = () -> {};
+        var p = minecraft.player;
+        if (p != null && p.input instanceof PanelInput) {
+            p.input = savedInput != null ? savedInput : new net.minecraft.client.player.KeyboardInput(minecraft.options);
+        }
+        savedInput = null;
+    }
+
+    /** Swap in PanelInput so the movement keys keep working while the panel is open. */
+    private void takeOverMovement() {
+        var p = minecraft.player;
+        if (p != null && !(p.input instanceof PanelInput)) {
+            savedInput = p.input;
+            p.input = new PanelInput();
+        }
     }
 
     /** Rebuilds the panel (after switching section or fill kind). */
@@ -192,7 +215,7 @@ public final class BuildScreen extends Screen {
         if (overWorld(mx) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             setFocused(null);
             var hit = BuildInput.mouseHit(minecraft, mx, my);
-            if (hit != null) ClientBuild.placeOn(hit.getBlockPos());
+            if (hit != null) ClientBuild.placeAt(hit, minecraft.player.getDirection());
             return true;
         }
         return super.mouseClicked(mx, my, button);

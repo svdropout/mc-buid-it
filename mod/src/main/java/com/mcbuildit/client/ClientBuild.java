@@ -4,6 +4,8 @@ import com.mcbuildit.Network;
 import com.mcbuildit.edit.Box;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -13,9 +15,15 @@ public final class ClientBuild {
     public enum Section { SELECT, TRANSFORM, FILL }
     public enum FillKind { BLOCK, LAND, CLIPBOARD }
 
+    /** Default width, height, depth of a new selection. */
     public static final int[] DEFAULT_SIZE = {9, 7, 9};
 
     public static Box selection;
+    /**
+     * The way the player faced when placing the selection. The clicked corner is the box's
+     * lower front right corner: width runs to the player's left, depth away from them.
+     */
+    public static Direction facing = Direction.NORTH;
     public static Section section = Section.SELECT;
     public static FillKind fillKind = FillKind.BLOCK;
 
@@ -43,13 +51,58 @@ public final class ClientBuild {
     /** Called when anything here changes, so an open Build panel can refresh. */
     public static Runnable onChange = () -> {};
 
-    /** Puts the box on top of the clicked block, centered (a new box gets the default size). */
-    public static void placeOn(BlockPos hit) {
-        int sx = selection != null ? selection.sx() : DEFAULT_SIZE[0];
-        int sy = selection != null ? selection.sy() : DEFAULT_SIZE[1];
-        int sz = selection != null ? selection.sz() : DEFAULT_SIZE[2];
-        selection = new Box(hit.getX() - sx / 2, hit.getY() + 1, hit.getZ() - sz / 2, sx, sy, sz);
+    /**
+     * Puts the box's lower front right corner on the block in front of the clicked face (click
+     * the top of the ground and the box sits on it). Keeps the current width/height/depth.
+     */
+    public static void placeAt(BlockHitResult hit, Direction playerFacing) {
+        int[] dims = selection != null ? relDims(selection, facing) : DEFAULT_SIZE.clone();
+        facing = playerFacing.getAxis().isHorizontal() ? playerFacing : Direction.NORTH;
+        selection = boxFrom(hit.getBlockPos().relative(hit.getDirection()), facing, dims[0], dims[1], dims[2]);
         onChange.run();
+    }
+
+    /** Numpad sizing: axis 0 width, 1 height, 2 depth; the clicked corner stays put. */
+    public static void resize(int axis, int delta) {
+        if (selection == null) return;
+        BlockPos a = anchorOf(selection, facing);
+        int[] dims = relDims(selection, facing);
+        dims[axis] = Math.max(1, Math.min(Box.MAX_SIDE, dims[axis] + delta));
+        selection = boxFrom(a, facing, dims[0], dims[1], dims[2]);
+        onChange.run();
+    }
+
+    /** Width (to the left), height, depth (away) of a box seen from `f`. */
+    static int[] relDims(Box b, Direction f) {
+        return f.getAxis() == Direction.Axis.Z ? new int[] {b.sx(), b.sy(), b.sz()} : new int[] {b.sz(), b.sy(), b.sx()};
+    }
+
+    static Box boxFrom(BlockPos a, Direction f, int w, int h, int d) {
+        Direction left = f.getCounterClockWise();
+        int wx = left.getStepX() * (w - 1), wz = left.getStepZ() * (w - 1);
+        int dx = f.getStepX() * (d - 1), dz = f.getStepZ() * (d - 1);
+        int x0 = a.getX() + Math.min(0, wx) + Math.min(0, dx), x1 = a.getX() + Math.max(0, wx) + Math.max(0, dx);
+        int z0 = a.getZ() + Math.min(0, wz) + Math.min(0, dz), z1 = a.getZ() + Math.max(0, wz) + Math.max(0, dz);
+        return new Box(x0, a.getY(), z0, x1 - x0 + 1, h, z1 - z0 + 1);
+    }
+
+    public static Box boxFromForTest(BlockPos a, Direction f, int w, int h, int d) {
+        return boxFrom(a, f, w, h, d);
+    }
+
+    /** The lower front right corner of a box seen from `f`. */
+    public static BlockPos anchorOf(Box b, Direction f) {
+        Direction left = f.getCounterClockWise();
+        int sx = left.getStepX() + f.getStepX(), sz = left.getStepZ() + f.getStepZ();
+        int x = sx > 0 ? b.x() : b.x() + b.sx() - 1;
+        int z = sz > 0 ? b.z() : b.z() + b.sz() - 1;
+        return new BlockPos(x, b.y(), z);
+    }
+
+    public static String sizeText() {
+        if (selection == null) return "";
+        int[] d = relDims(selection, facing);
+        return "Selection " + d[0] + " wide × " + d[1] + " high × " + d[2] + " deep";
     }
 
     public static void setSelection(Box b) {

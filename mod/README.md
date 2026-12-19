@@ -5,8 +5,11 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
 - `/gamemode build` (or `/gamemode build <player>`): Spectator-style flying plus the MC Build It
   tools. Any other `/gamemode` (or F3+N / F3+F4) leaves Build mode. Needs cheats / operator, like
   vanilla `/gamemode`.
-- **Selecting:** with the panel closed you fly as in Spectator; **left-click** puts the selection
-  box (white outline) on top of the block under the crosshair, or moves it there.
+- **Selecting:** with the panel closed you fly as in Spectator. **Left-click** a block: the
+  block in front of the face you clicked becomes the selection's lower front right corner (seen
+  from where you're facing), and the box grows to your left, up and away from you. **Numpad
+  7/4, 8/5, 9/6** make it wider/narrower, taller/shorter, deeper/shallower (Shift: 5 at a time);
+  the corner stays put. These keys can be rebound under Controls → MC Build It.
 - **B** opens the Build panel (rebind under Options → Controls → MC Build It). While it's open
   you can still fly (WASD, Space/Shift, Ctrl), click the world beside the panel to select,
   right-drag to look around and scroll over the world for fly speed. Ctrl+Z / Ctrl+Shift+Z undo

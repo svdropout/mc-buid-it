@@ -36,7 +36,7 @@ final class BuildTab implements Tab {
     private final boolean hadSelection;
 
     private final EditBox[] corner = new EditBox[3], size = new EditBox[3];
-    private StringWidget summary;
+    private StringWidget summary, sizeLine;
     private MultiLineTextWidget statusText, clipText;
     private Button undo, redo, deselect;
     private final List<AbstractWidget> actions = new ArrayList<>(); // disabled while the server works
@@ -129,11 +129,13 @@ final class BuildTab implements Tab {
     }
 
     private void buildSelect() {
-        text("Left-click a block to put the box on top of it; click another to move it.", 0xA0A0A0);
+        text("Click a block to set the lower front right corner. Numpad 7/4, 8/5, 9/6: width, height, depth (Shift ×5).", 0xA0A0A0);
         xyz("Corner", corner, i -> v -> setCorner(i, v));
         xyz("Size", size, i -> v -> setSize(i, v));
         summary = new StringWidget(w, 12, Component.empty(), font).alignLeft();
         add(summary, 0, w, 12);
+        sizeLine = new StringWidget(w, 12, Component.empty(), font).alignLeft();
+        add(sizeLine, 0, w, 12);
         y += 2;
         deselect = Button.builder(Component.literal("Deselect"), b -> ClientBuild.setSelection(null)).build();
         row(deselect);
@@ -367,8 +369,9 @@ final class BuildTab implements Tab {
         refreshing = false;
         if (summary != null) {
             summary.setMessage(s == null ? Component.literal("Nothing selected").withStyle(ChatFormatting.GRAY)
-                    : Component.literal(s.describe() + " · " + s.volume() + " blocks"));
+                    : Component.literal(s.volume() + " blocks"));
         }
+        if (sizeLine != null) sizeLine.setMessage(Component.literal(ClientBuild.sizeText()).withStyle(ChatFormatting.GRAY));
         if (deselect != null) deselect.active = s != null;
         if (clipText != null) {
             clipText.setMessage(ClientBuild.clipSize == null

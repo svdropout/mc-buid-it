@@ -5,6 +5,12 @@
 
   "key.categories.mcbuildit": "MC Build It",
   "key.mcbuildit.open": "Open Build panel",
+  "key.mcbuildit.width_plus": "Selection width +",
+  "key.mcbuildit.width_minus": "Selection width −",
+  "key.mcbuildit.height_plus": "Selection height +",
+  "key.mcbuildit.height_minus": "Selection height −",
+  "key.mcbuildit.depth_plus": "Selection depth +",
+  "key.mcbuildit.depth_minus": "Selection depth −",
   "mcbuildit.not_building": "Build panel: use /gamemode build first",
 
   "mcbuildit.info.title": "Build Mode",
@@ -12,7 +18,7 @@
   "mcbuildit.info.speed": "Speed %s blocks/s",
 
   "mcbuildit.screen.title": "MC Build It",
-  "mcbuildit.screen.controls": "WASD move · Space/Shift up/down · click the world to select · right-drag to look · scroll for speed · B to close",
+  "mcbuildit.screen.controls": "WASD fly · Space/Shift up/down · click the world to set the corner · right-drag to look · scroll for speed · Enter leaves a field · B closes",
   "mcbuildit.tab.places": "Places",
   "mcbuildit.tab.blocks": "Blocks",
   "mcbuildit.tab.build": "Build",
