@@ -4,9 +4,13 @@ import { bearing, compass, convert, directions, horizontalDistance } from '../na
 import type { CameraState } from '../render/viewer';
 import { CATEGORIES, CATEGORY, Landmark } from '../world/landmarks';
 import { DIM_LABEL } from '../world/types';
+import { Panel } from './panel';
 
 export class PlacesPanel {
   readonly el: HTMLDivElement;
+  /** The column of panels above the results (the Info panel is added here too). */
+  readonly top: HTMLDivElement;
+  readonly filterPanel = new Panel('places-filter', 'Filter', 'filter', true);
   private cats: HTMLDivElement;
   private list: HTMLDivElement;
   private route: HTMLDivElement;
@@ -23,9 +27,12 @@ export class PlacesPanel {
   constructor() {
     this.el = document.createElement('div');
     this.el.className = 'panel places';
-    this.el.innerHTML = `<div class="route"></div><div class="cats"></div><div class="list"></div>`;
+    this.el.innerHTML = `<div class="tab-panels"></div><div class="route"></div><div class="list"></div>`;
+    this.top = this.el.querySelector('.tab-panels')!;
+    this.filterPanel.body.innerHTML = '<div class="cats"></div>';
+    this.top.append(this.filterPanel.el);
     this.route = this.el.querySelector('.route')!;
-    this.cats = this.el.querySelector('.cats')!;
+    this.cats = this.filterPanel.body.querySelector('.cats')!;
     this.list = this.el.querySelector('.list')!;
 
     this.cats.addEventListener('click', (e) => {

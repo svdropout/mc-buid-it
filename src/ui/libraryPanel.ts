@@ -1,11 +1,13 @@
 // Library tab: saved builds, a 3D preview of the chosen one with its anchor, and
-// "Place in world", which opens the item in the Place panel. Items made by Opus also show the
+// "Place in world", which opens the item in Build → Fill → Library. The open item's details are
+// in two panels (Item info, Anchor); Import / Export is a panel above the list. Items made by Opus also show the
 // request and open their plan in the plan editor (planEditor.ts).
 
 import { backupName, downloadBlob, exportLibrary, readBackup } from '../library/backup';
 import type { Library, LibraryMeta, Vec3 } from '../library/library';
 import { defaultAnchor } from '../library/library';
 import type { PreviewScene } from '../render/preview';
+import { Panel } from './panel';
 import { PlanEditor } from './planEditor';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -16,8 +18,12 @@ export class LibraryPanel {
   readonly previewBar: HTMLDivElement;
   /** The plan editor drawer (goes over the 3D view, beside the preview). */
   readonly planEditor: PlanEditor;
+  /** The column of panels above the list (the Info panel is added here too). */
+  readonly top: HTMLDivElement;
+  private itemPanel = new Panel('lib-item', 'Item info', 'info', true);
+  private anchorPanel = new Panel('lib-anchor', 'Anchor', 'anchor', true);
+  private ioPanel = new Panel('lib-io', 'Import / Export', 'importExport', true);
   private list: HTMLDivElement;
-  private detail: HTMLDivElement;
   private selected: string | null = null;
   private picking = false;
   private visible = false;
@@ -31,18 +37,20 @@ export class LibraryPanel {
 
   constructor(private library: Library, private preview: PreviewScene) {
     this.el = document.createElement('div');
-    this.el.className = 'panel library build';
-    this.el.innerHTML = `
-      <div class="lib-detail" hidden></div>
-      <div class="lib-tools">
+    this.el.className = 'panel library';
+    this.el.innerHTML = `<div class="tab-panels"></div><div class="list lib-list"></div>`;
+    this.top = this.el.querySelector('.tab-panels')!;
+    this.ioPanel.body.innerHTML = `
+      <div class="row">
         <button data-act="export-all" title="Download every library item as one backup file">Export library</button>
         <label class="file-btn" title="Add items from a backup file">Import…<input type="file" name="lib-import" accept=".zip,application/zip" hidden /></label>
-        <span class="lib-status muted"></span>
       </div>
-      <div class="lib-sync muted" hidden></div>
-      <div class="list lib-list"></div>`;
+      <div class="lib-status cap" hidden></div>
+      <div class="lib-sync cap" hidden></div>`;
+    this.itemPanel.el.hidden = true;
+    this.anchorPanel.el.hidden = true;
+    this.top.append(this.itemPanel.el, this.anchorPanel.el, this.ioPanel.el);
     this.list = this.el.querySelector('.lib-list')!;
-    this.detail = this.el.querySelector('.lib-detail')!;
 
     this.previewBar = document.createElement('div');
     this.previewBar.className = 'preview-bar';
@@ -175,7 +183,9 @@ export class LibraryPanel {
   }
 
   private status(text: string): void {
-    this.el.querySelector('.lib-status')!.textContent = text;
+    const el = this.el.querySelector<HTMLElement>('.lib-status')!;
+    el.textContent = text;
+    el.hidden = !text;
   }
 
   private async exportItems(items: LibraryMeta[], label: string): Promise<void> {
@@ -228,12 +238,13 @@ export class LibraryPanel {
           </div>
         </div>`).join('')
       : `<div class="empty">Your library is empty.<br /><br />
-          To add a build: open the <b>Build</b> tab, select it, then in <b>Edit</b> tick <b>Copy to library</b> and press <b>Copy</b>.
+          To add a build: open the <b>Build</b> tab, select it, then in <b>Select</b> tick <b>Copy to library</b> and press <b>Copy</b>.
           Everything you make with <b>Fill → AI</b> is added here automatically, with your request and Opus's plan.<br /><br />
           Saved builds stay in this browser (and in your account, if you sign in) and can be placed into any world.
           Use <b>Export library</b> to back them up, and <b>Import…</b> to restore a backup.</div>`;
 
-    this.detail.hidden = !item;
+    this.itemPanel.el.hidden = !item;
+    this.anchorPanel.el.hidden = !item;
     if (item) this.renderDetail(item);
 
     if (item) {
@@ -246,52 +257,47 @@ export class LibraryPanel {
 
   private renderDetail(item: LibraryMeta): void {
     const focused = document.activeElement;
-    // Don't rebuild while the user is typing in this section (it would drop their cursor).
-    if (focused instanceof HTMLInputElement && this.detail.contains(focused)) {
+    const info = this.itemPanel.body, anchor = this.anchorPanel.body;
+    // Don't rebuild while the user is typing in these panels (it would drop their cursor).
+    if (focused instanceof HTMLInputElement && (info.contains(focused) || anchor.contains(focused))) {
       for (const k of ['x', 'y', 'z'] as const) {
-        const input = this.detail.querySelector<HTMLInputElement>(`[name="a-${k}"]`);
+        const input = anchor.querySelector<HTMLInputElement>(`[name="a-${k}"]`);
         if (input && input !== focused) input.value = String(item.anchor[k]);
       }
       return;
     }
     const src = item.source ? `Saved from ${esc(item.source.world)} at ${item.source.x}, ${item.source.y}, ${item.source.z}` : '';
     const num = (k: 'x' | 'y' | 'z', n: number) =>
-      `<label class="num">${k.toUpperCase()}<input type="number" name="a-${k}" min="0" max="${n - 1}" value="${item.anchor[k]}" /></label>`;
-    this.detail.innerHTML = `
-      <section>
-        <input class="lib-name" name="lib-name" value="${esc(item.name)}" title="Rename" />
-        <div class="muted sub">${item.sx}×${item.sy}×${item.sz} blocks (W×H×D) · ${item.count.toLocaleString()} blocks</div>
-        ${src ? `<div class="muted sub">${src}</div>` : ''}
-        ${this.message ? `<div class="note">${esc(this.message)}</div>` : ''}
-        ${item.plan ? `
-        <h4>Made by Opus</h4>
-        <div class="lib-prompt" data-plan-prompt>…</div>
-        <div class="row"><button data-act="plan" title="See and edit the plan Opus wrote">View / edit plan</button></div>` : ''}
-        <h4>Anchor</h4>
-        <div class="muted hint">The gold block is the anchor. When you place this item, the anchor goes on the block you click,
-          and the rest is laid out along the axes shown (+X east, +Z south, +Y up).</div>
-        <div class="grid3">
-          <span class="lbl">Anchor</span>${num('x', item.sx)}${num('y', item.sy)}${num('z', item.sz)}
-        </div>
-        <div class="row">
-          <button data-act="anchor-bottom" title="Middle of the bottom layer">Bottom middle</button>
-          <button data-act="anchor-corner" title="North-west corner of the bottom layer">Bottom corner</button>
-          <button data-act="anchor-center">Center</button>
-        </div>
-        <div class="row">
-          <button data-act="anchor-pick" class="${this.picking ? 'on-toggle' : ''}">${this.picking ? 'Click a block in the preview…' : 'Pick anchor in preview'}</button>
-        </div>
-        <div class="row">
-          <button data-act="place" class="primary">Place in world</button>
-          <button data-act="export" title="Download this item as a file">Export</button>
-          <button data-act="close">Close</button>
-          <span class="spacer"></span>
-          <button data-act="delete" class="danger">Delete</button>
-        </div>
-      </section>`;
+      `<label>${k.toUpperCase()}<input type="number" name="a-${k}" min="0" max="${n - 1}" value="${item.anchor[k]}" /></label>`;
+    info.innerHTML = `
+      <input class="text lib-name" name="lib-name" value="${esc(item.name)}" title="Rename" />
+      <div class="cap">${item.sx}×${item.sy}×${item.sz} blocks (W×H×D) · ${item.count.toLocaleString()} blocks${src ? `<br />${src}` : ''}</div>
+      ${this.message ? `<div class="note">${esc(this.message)}</div>` : ''}
+      ${item.plan ? `
+      <div class="lbl">Made by Opus</div>
+      <div class="lib-prompt" data-plan-prompt>…</div>
+      <div class="row"><button data-act="plan" title="See and edit the plan Opus wrote">View / edit plan</button></div>` : ''}
+      <hr class="rule" />
+      <div class="row">
+        <button data-act="place" class="primary">Place in world</button>
+        <button data-act="export" title="Download this item as a file">Export</button>
+        <button data-act="close">Close</button>
+        <span class="spacer"></span>
+        <button data-act="delete" class="danger">Delete</button>
+      </div>`;
+    anchor.innerHTML = `
+      <div class="xyzrow"><span class="lbl">Anchor</span>${num('x', item.sx)}${num('y', item.sy)}${num('z', item.sz)}</div>
+      <div class="row">
+        <button data-act="anchor-bottom" title="Middle of the bottom layer">Bottom middle</button>
+        <button data-act="anchor-corner" title="North-west corner of the bottom layer">Bottom corner</button>
+        <button data-act="anchor-center">Center</button>
+      </div>
+      <div class="row">
+        <button data-act="anchor-pick" class="${this.picking ? 'on' : ''}">${this.picking ? 'Click a block in the preview…' : 'Pick anchor in preview'}</button>
+      </div>`;
     if (item.plan) {
       void this.library.plan(item.id).then((plan) => {
-        const el = this.detail.querySelector('[data-plan-prompt]');
+        const el = info.querySelector('[data-plan-prompt]');
         if (el) el.textContent = plan?.prompt ? `“${plan.prompt}”` : '(no request saved)';
       });
     }

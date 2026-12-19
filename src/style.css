@@ -404,3 +404,19 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .sync-line.bad { color: #f0a0a0; }
 .lib-sync { padding: 0 12px 8px; font-size: 12px; }
 .lib-sync.bad { color: #f0a0a0; }
+
+/* ---- panels above the lists in Places, Blocks and Library (the Info panel joins them) ---- */
+.tab-panels {
+  flex: none; max-height: 65%; display: flex; flex-direction: column; gap: 4px; padding: 6px 0;
+  overflow-y: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line);
+}
+.tab-panels:empty { display: none; }
+.pnl .cats { padding: 0; border-bottom: 0; }
+.pnl .search { margin: 0; }
+.pnl .presets { padding: 0; flex-wrap: wrap; }
+.pnl .place-area, .pnl .place-ctl { display: flex; flex-direction: column; gap: 12px; }
+.pnl .lib-name { font-size: 14px; font-weight: 600; }
+/* Library: an open item adds two panels, so the whole tab scrolls as one instead. */
+.panel.library { overflow-y: auto; scrollbar-width: thin; }
+.library .tab-panels { max-height: none; overflow: visible; }
+.library .lib-list { flex: none; overflow: visible; }

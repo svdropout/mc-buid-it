@@ -38,16 +38,20 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
 | Look | drag with the mouse; double-click to capture the mouse, Esc to release |
 | Change speed | scroll wheel |
 
-- **Places** tab: landmarks sorted by distance, with an arrow showing which way to
+- **Info** is the first panel on every tab: your dimension, position, facing and speed. Each
+  tab's tools are in collapsible panels under it (click a header to open or close it).
+- **Places** tab: the **Filter** panel picks which kinds of landmark to list; below it are the
+  landmarks sorted by distance, with an arrow showing which way to
   turn. Pick one to get step-by-step directions (including Nether shortcuts and
   Overworld/Nether coordinate conversion), a beacon in 3D, and a route line on the map.
   **Fly there** moves the camera; for underground targets it also cuts away the
   ground above.
-- **Blocks** tab: toggle any block type. Shift-click a row to show only that block.
-  Presets: *Hide terrain* and *Ores only* (x-ray).
+- **Blocks** tab: the **View** panel has the search and the presets (*Show all*, *Hide
+  terrain*, *Ores only* for x-ray). Below it, click any block type to show or hide it;
+  shift-click to show only that block.
 - **Cut above Y**: removes every block above a height, giving a cross-section.
 - **Map** panel (Build tab): drag to pan, scroll to zoom, click to move there, click a
-  marker to select it. **Info** shows your dimension, position, facing and speed.
+  marker to select it.
 
 ## Building
 
@@ -57,17 +61,20 @@ which are open, except Select, which starts closed each time. The
 arrow at the right of the tabs shrinks the side panel to a thin strip to give the 3D view more
 room; click it again to bring the panel back.
 
-- **Select** and **Place** are always available. While the Build tab is showing, clicks in the
-  3D view go to whichever of the two is open (the one with the green border). With both open, the one you used last gets
-  them. With neither open, a click shows the block's details.
-- **Transform**, **Edit** and **Fill** are greyed out until a region is selected.
+- **Select** and **Fill** are always available. While the Build tab is showing, clicks in the
+  3D view go to Select (to move the selection) or to Fill while it's placing from the
+  Clipboard or Library (to set the anchor point), whichever is open (the one with the green
+  border). With both open, the one you used last gets them. With neither open, a click shows
+  the block's details.
+- **Transform** is greyed out until a region is selected.
 
-**Select.** Choose a shape (Rectangle, Sphere, Pyramid, Cone, Cylinder) and how it sits on the
-block you click: **Centered**, **Floor** (it sits on the surface) or **Top** (it digs down).
-Press **Add**, or just click a block in the world. Each shape gets a row: expand it to set its
-corner and size, or click another block to move it. With more than one shape, **Union**,
-**Subtract** and **Intersect** set how the open shape combines with the ones above it (e.g. a
-box minus a sphere). ✕ removes a shape.
+**Select** is one box that always sits on the floor: click a block in the world and the box
+goes on top of it, centered; click another block to move it. **Corner** and **Size** set it
+exactly (typing a corner also starts a box). **Deselect** clears it. Below that:
+- **Copy:** put the selected blocks on the clipboard. Tick **Copy to library** and name it to
+  also keep it as a library item (see below).
+- **Cut:** copy, then clear.
+- **Clear:** set everything selected to air.
 
 **Transform:** move the selected blocks by X/Y/Z, rotate them 90/180/270° around the
 selection's center, and/or flip them east–west or north–south. Stairs, doors, logs and other
@@ -75,13 +82,8 @@ oriented blocks are turned to match. **Duplicate** leaves the original where it 
 transforms a copy. **Don't change empty space** keeps air from overwriting what's at the
 destination. The selection follows the blocks.
 
-**Edit:**
-- **Copy:** put the selected blocks on the clipboard. Tick **Copy to library** and name it to
-  also keep it as a library item (see below).
-- **Cut:** copy, then clear.
-- **Clear:** set everything selected to air.
-
-**Fill**, in one of three ways:
+**Fill** fills the selection with **Block**, **Land** or **AI**, or places blocks from the
+**Clipboard** or the **Library**:
 - **Block:** fill with any block (e.g. `stone`, `oak_planks`, `glass`). It can replace
   everything, only empty space, or only solid blocks.
 - **Land:** fill like natural ground: grass (or sand, snow…) where it meets the sky, a few
@@ -90,14 +92,12 @@ destination. The selection follows the blocks.
   holes.
 - **AI:** describe what to make (house, tower, cave, garden, or anything else). Claude Opus
   5.5 designs it to fit the selected volume, the terrain and what's in there now, and only
-  places blocks inside the selection's shape. To build on the ground, use a Rectangle with
-  "Floor" and click the ground; for a cave, select a volume underground. **Try another
-  design** swaps in a new one.
-
-**Place:** choose the clipboard or a library item as the **Source**, then click a block in the
-world: the item's anchor goes on it (the gold box), with a colored preview of the result.
-Adjust the anchor, rotation and flips if needed, then press **Place**. **Preview** shows or
-hides the preview.
+  places blocks inside the selection. To build on the ground, click the ground in Select; for
+  a cave, set the corner underground. **Try another design** swaps in a new one.
+- **Clipboard** / **Library:** place what you copied, or a library item (choose it under
+  **Item**). No selection needed: click a block in the world and the anchor goes on it (the
+  gold box), with a colored preview of the result. Adjust the anchor, rotation and flips if
+  needed, then press **Place**. **Preview** shows or hides the preview.
 
 Everything can be undone with ↶ / ↷ in the top bar (or Ctrl+Z / Ctrl+Shift+Z).
 
@@ -105,16 +105,17 @@ Everything can be undone with ↶ / ↷ in the top bar (or Ctrl+Z / Ctrl+Shift+Z
 
 Save builds once and place them in any world.
 
-1. **Save:** select the build, open **Edit**, tick **Copy to library**, type a name and press
+1. **Save:** select the build, and in **Select** tick **Copy to library**, type a name and press
    **Copy**. Empty (air) layers around it are trimmed.
-2. **Preview:** open the **Library** tab and click an item. The 3D view switches to the item on
+2. **Preview:** open the **Library** tab and click an item. Its **Item info** (name, size,
+   request and plan for AI builds) and **Anchor** panels open above the list. The 3D view switches to the item on
    its own: drag to orbit, right-drag to pan, scroll to zoom. **← Back to world** returns.
 3. **Anchor:** the gold block is the anchor. When placing, the anchor goes on the block you
    click, and the rest is laid out along the axes shown (+X east, +Y up, +Z south). The grid
    is the ground the anchor sits on. It starts at the middle of the bottom layer; change it
    with the X/Y/Z fields, the presets, or **Pick anchor in preview** and click a block. For
    example, set Y to 1 to sink a one-block foundation into the ground.
-4. **Place:** press **Place in world** (or pick the item as the Source in the **Place** panel),
+4. **Place:** press **Place in world** (or choose the item in **Fill → Library** in the Build tab),
    click a block in the world, rotate/flip if you like, then **Place**.
 
 **Reference images.** In **Fill → AI**, press **Add reference images…** (or drop pictures on
@@ -137,7 +138,7 @@ Library items are stored in this browser (IndexedDB), separately from any world.
 lost if you clear this site's data, and they don't carry over to another browser, so back
 them up:
 
-- **Export library** (top of the Library tab) downloads every item as one zip, e.g.
+- **Export library** (in the **Import / Export** panel of the Library tab) downloads every item as one zip, e.g.
   `mc-buildit-library-2026-12-02.zip`. **Export** on an open item downloads just that one,
   handy for sharing a build.
 - **Import…** adds the items from a backup zip. Items already in the library are skipped, so

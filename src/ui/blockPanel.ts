@@ -1,6 +1,7 @@
 // Lists block types with show/hide toggles and quick presets.
 
 import { blockInfo, displayName } from '../world/blocks';
+import { Panel } from './panel';
 
 const TERRAIN = [
   'stone', 'deepslate', 'dirt', 'grass_block', 'sand', 'sandstone', 'gravel', 'granite', 'diorite',
@@ -13,6 +14,9 @@ const KEEP_FOR_ORES = /(_ore$|ancient_debris|spawner|chest|amethyst|raw_.*_block
 
 export class BlockPanel {
   readonly el: HTMLDivElement;
+  /** The column of panels above the block list (the Info panel is added here too). */
+  readonly top: HTMLDivElement;
+  readonly viewPanel = new Panel('blocks-view', 'View', 'view', true);
   private list: HTMLDivElement;
   private search: HTMLInputElement;
   private names = new Set<string>();
@@ -24,19 +28,21 @@ export class BlockPanel {
   constructor() {
     this.el = document.createElement('div');
     this.el.className = 'panel blocks';
-    this.el.innerHTML = `
-      <input type="search" placeholder="Search blocks…" class="search" />
+    this.el.innerHTML = `<div class="tab-panels"></div><div class="list"></div>`;
+    this.top = this.el.querySelector('.tab-panels')!;
+    this.viewPanel.body.innerHTML = `
+      <input type="search" placeholder="Search blocks…" class="text search" />
       <div class="presets">
         <button data-p="all">Show all</button>
         <button data-p="terrain" title="Hide stone, dirt, water and other natural ground">Hide terrain</button>
         <button data-p="ores" title="Hide everything except ores, spawners and chests">Ores only</button>
       </div>
-      <div class="hint">Counts are for the area loaded around you. Shift-click a row to show only that block.</div>
-      <div class="list"></div>`;
+      <div class="cap">Counts are for the area loaded around you. Click a block to show or hide it; shift-click to show only that block.</div>`;
+    this.top.append(this.viewPanel.el);
     this.list = this.el.querySelector('.list')!;
-    this.search = this.el.querySelector('.search')!;
+    this.search = this.viewPanel.body.querySelector('.search')!;
     this.search.addEventListener('input', () => this.render());
-    this.el.querySelector('.presets')!.addEventListener('click', (e) => {
+    this.viewPanel.body.querySelector('.presets')!.addEventListener('click', (e) => {
       const p = (e.target as HTMLElement).dataset.p;
       if (!p) return;
       if (p === 'all') this.hidden.clear();
