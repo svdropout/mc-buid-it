@@ -104,6 +104,7 @@ public final class McBuildItClient {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> BuildInput.preTick(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> onTick());
         NeoForge.EVENT_BUS.addListener(SelectionRenderer::render);
+        NeoForge.EVENT_BUS.addListener(BlockOutlines::render);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             ClientState.setBuildMode(false);
             ClientBuild.reset();
@@ -117,6 +118,7 @@ public final class McBuildItClient {
             mc.player.getAbilities().setFlyingSpeed(MIN_FLY_SPEED);
         }
         InfoHud.tick(mc);
+        BlockOutlines.tick(mc);
         for (int i = 0; i < RESIZE.length; i++) {
             while (RESIZE[i].consumeClick()) {
                 if (ClientState.buildMode()) resize(i);

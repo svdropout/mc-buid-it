@@ -70,6 +70,12 @@ public final class ClientBuild {
     /** Run once with the next server reply (AI Fill uses it to chain steps). */
     static java.util.function.Consumer<Network.EditResult> afterResult;
 
+    /** The server's list for the Places tab (see places.Places), and who to tell when it arrives. */
+    public static net.minecraft.nbt.ListTag places;
+    public static Runnable onPlacesChanged = () -> {};
+    /** Block types outlined through walls (Blocks tab). */
+    public static final java.util.Set<net.minecraft.world.level.block.Block> outlined = new java.util.LinkedHashSet<>();
+
     /** Called when anything here changes, so an open Build panel can refresh. */
     public static Runnable onChange = () -> {};
 
@@ -167,6 +173,10 @@ public final class ClientBuild {
         redoLabel = info.contains("redo") ? info.getString("redo") : null;
         if (info.contains("saved")) libSelected = info.getString("saved");
         if (info.getBoolean("library")) onLibraryChanged.run();
+        if (info.contains("places")) {
+            places = info.getList("places", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            onPlacesChanged.run();
+        }
         Box moved = Box.load(info, "sel");
         if (moved != null) {
             // Keep the corner where it was when the box grows from it (a placement).
@@ -216,6 +226,9 @@ public final class ClientBuild {
         busy = false;
         afterResult = null;
         AiFill.cancel();
+        places = null;
+        outlined.clear();
+        BlockOutlines.clear();
     }
 
     private ClientBuild() {}

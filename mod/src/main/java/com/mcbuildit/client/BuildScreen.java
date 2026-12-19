@@ -8,7 +8,6 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
-import net.minecraft.client.gui.components.tabs.GridLayoutTab;
 import net.minecraft.client.gui.components.tabs.TabManager;
 import net.minecraft.client.gui.components.tabs.TabNavigationBar;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -35,6 +34,8 @@ public final class BuildScreen extends Screen {
     };
     private BuildTab buildTab;
     private LibraryTab libraryTab;
+    private PlacesTab placesTab;
+    private BlocksTab blocksTab;
     private TabNavigationBar bar;
     private final java.util.List<net.minecraft.client.gui.components.tabs.Tab> tabList = new java.util.ArrayList<>();
     private int panelW;
@@ -48,15 +49,18 @@ public final class BuildScreen extends Screen {
         takeOverMovement();
         panelW = Math.max(210, Math.min(300, width / 3));
         tabList.clear();
-        GridLayoutTab places = placeholder("places"), blocks = placeholder("blocks");
+        placesTab = new PlacesTab(this, font, panelW);
+        blocksTab = new BlocksTab(this, font, panelW);
         buildTab = new BuildTab(this, font, panelW);
-        tabList.add(2, buildTab);
         libraryTab = new LibraryTab(this, font, panelW);
-        tabList.add(libraryTab);
-        bar = TabNavigationBar.builder(tabs, panelW).addTabs(places, blocks, buildTab, libraryTab).build();
+        tabList.addAll(java.util.List.of(placesTab, blocksTab, buildTab, libraryTab));
+        bar = TabNavigationBar.builder(tabs, panelW).addTabs(placesTab, blocksTab, buildTab, libraryTab).build();
+        ClientBuild.onPlacesChanged = () -> { if (placesTab != null) placesTab.setPlaces(ClientBuild.places); };
         ClientBuild.onChange = () -> {
             if (buildTab != null) buildTab.refresh();
             if (libraryTab != null) libraryTab.refresh();
+            if (placesTab != null) placesTab.refresh();
+            if (blocksTab != null) blocksTab.refresh();
         };
         ClientBuild.onLibraryChanged = () -> { if (libraryTab != null) libraryTab.reload(); };
         addRenderableWidget(bar);
@@ -64,20 +68,6 @@ public final class BuildScreen extends Screen {
         repositionElements();
     }
 
-    private GridLayoutTab placeholder(String key) {
-        GridLayoutTab tab = new PlaceholderTab(Component.translatable("mcbuildit.tab." + key),
-                new MultiLineTextWidget(Component.translatable("mcbuildit.tab.soon"), font).setMaxWidth(panelW - 20));
-        tabList.add(tab);
-        return tab;
-    }
-
-    /** A tab that shows one line of text (until the real tab replaces it). */
-    private static final class PlaceholderTab extends GridLayoutTab {
-        PlaceholderTab(Component title, MultiLineTextWidget text) {
-            super(title);
-            layout.rowSpacing(8).createRowHelper(1).addChild(text);
-        }
-    }
 
     @Override
     public void repositionElements() {
@@ -196,13 +186,29 @@ public final class BuildScreen extends Screen {
 
     @Override
     public void tick() {
+        // A new player object (after changing dimension) starts with normal input again.
+        takeOverMovement();
         if (libraryTab != null) libraryTab.tick();
         if (buildTab != null) buildTab.tick();
+        var current = tabs.getCurrentTab();
+        if (current == placesTab) placesTab.tick();
+        if (current == blocksTab) blocksTab.tick();
     }
 
     /** For the dev self-test. */
     public void showBuildForTest() {
         bar.selectTab(tabList.indexOf(buildTab), false);
+    }
+
+    /** For the dev self-test: 0 Places, 1 Blocks, 2 Build, 3 Library. */
+    public void showTabForTest(int i) {
+        bar.selectTab(i, false);
+    }
+
+    /** Switches to the Build tab, rebuilt (e.g. after Blocks → Use for Fill). */
+    void showBuildTab() {
+        lastTab = tabList.indexOf(buildTab);
+        rebuild();
     }
 
     /** For the dev self-test. */
@@ -214,6 +220,7 @@ public final class BuildScreen extends Screen {
     public void removed() {
         ClientBuild.onChange = () -> {};
         ClientBuild.onLibraryChanged = () -> {};
+        ClientBuild.onPlacesChanged = () -> {};
         ClientBuild.libraryOpen = false;
         var p = minecraft.player;
         if (p != null && p.input instanceof PanelInput) {

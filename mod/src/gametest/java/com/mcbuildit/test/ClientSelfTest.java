@@ -218,7 +218,73 @@ public final class ClientSelfTest {
             case 765 -> shot(mc, "16-fill-land");
             case 770 -> mc.setScreen(new com.mcbuildit.client.HelpScreen(mc.screen));
             case 790 -> shot(mc, "17-help");
-            case 800 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
+            // ---- Places: list, saved spot, Fly there to the Nether and back ----
+            case 800 -> {
+                mc.setScreen(new BuildScreen());
+                ((BuildScreen) mc.screen).showTabForTest(0);
+                try {
+                    var b = mc.player.blockPosition();
+                    com.mcbuildit.client.Spots.add(new com.mcbuildit.client.Spots.Spot("Selftest base", "minecraft:overworld", b.getX(), b.getY(), b.getZ()));
+                } catch (Exception ex) {
+                    McBuildIt.LOG.info("SELFTEST spot save failed {} WRONG", ex.toString());
+                }
+                com.mcbuildit.client.TestHooks.requestPlaces();
+            }
+            case 830 -> {
+                shot(mc, "18-places");
+                var l = ClientBuild.places;
+                java.util.Map<String, Integer> cats = new java.util.TreeMap<>();
+                for (int i = 0; l != null && i < l.size(); i++) cats.merge(l.getCompound(i).getString("cat"), 1, Integer::sum);
+                McBuildIt.LOG.info("SELFTEST places {} spots={} {}", cats, com.mcbuildit.client.Spots.list().size(),
+                        l != null && cats.containsKey("spawn") && cats.containsKey("player") && !com.mcbuildit.client.Spots.list().isEmpty() ? "OK" : "WRONG");
+                CompoundTag t = new CompoundTag();
+                t.putString("dim", "minecraft:the_nether");
+                t.putInt("x", mc.player.getBlockX() / 8);
+                t.putInt("y", 80);
+                t.putInt("z", mc.player.getBlockZ() / 8);
+                t.putString("title", "the Nether");
+                ClientBuild.send("teleport", t);
+            }
+            case 950 -> {
+                shot(mc, "19-nether");
+                McBuildIt.LOG.info("SELFTEST nether dim={} buildMode={} input={} screen={} {}", mc.level.dimension().location(),
+                        com.mcbuildit.ClientState.buildMode(), mc.player.input.getClass().getSimpleName(),
+                        mc.screen == null ? "none" : mc.screen.getClass().getSimpleName(),
+                        mc.level.dimension() == net.minecraft.world.level.Level.NETHER && com.mcbuildit.ClientState.buildMode()
+                                && !(mc.player.input instanceof PanelInput) ? "OK" : "WRONG");
+                var s = com.mcbuildit.client.Spots.list().get(0);
+                CompoundTag t = new CompoundTag();
+                t.putString("dim", s.dim());
+                t.putInt("x", s.x());
+                t.putInt("y", s.y());
+                t.putInt("z", s.z());
+                t.putString("title", s.name());
+                ClientBuild.send("teleport", t);
+            }
+            case 1070 -> McBuildIt.LOG.info("SELFTEST back home dim={} at {} {}", mc.level.dimension().location(), mc.player.blockPosition(),
+                    mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? "OK" : "WRONG");
+            // ---- Blocks: counts, outlines through walls ----
+            case 1080 -> {
+                mc.player.setXRot(60);
+                mc.setScreen(new BuildScreen());
+                ((BuildScreen) mc.screen).showTabForTest(1);
+            }
+            case 1100 -> shot(mc, "20-blocks");
+            case 1105 -> {
+                for (var b : new net.minecraft.world.level.block.Block[] {net.minecraft.world.level.block.Blocks.COAL_ORE,
+                        net.minecraft.world.level.block.Blocks.IRON_ORE, net.minecraft.world.level.block.Blocks.COPPER_ORE,
+                        net.minecraft.world.level.block.Blocks.DEEPSLATE_IRON_ORE, net.minecraft.world.level.block.Blocks.GOLD_ORE,
+                        net.minecraft.world.level.block.Blocks.DEEPSLATE_DIAMOND_ORE, net.minecraft.world.level.block.Blocks.DIAMOND_ORE}) {
+                    ClientBuild.outlined.add(b);
+                }
+                mc.setScreen(null);
+            }
+            case 1130 -> {
+                shot(mc, "21-outlines");
+                McBuildIt.LOG.info("SELFTEST outlines found={} {}", com.mcbuildit.client.TestHooks.outlinesFound(),
+                        com.mcbuildit.client.TestHooks.outlinesFound() > 0 ? "OK" : "WRONG");
+            }
+            case 1140 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
             default -> {}
         }
     }

@@ -82,6 +82,15 @@ public final class EditService {
         switch (op) {
             case "sync":
                 return "";
+            case "places":
+                info.put("places", com.mcbuildit.places.Places.gather(p));
+                return "";
+            case "teleport": {
+                String dim = com.mcbuildit.places.Places.teleport(p, a.getString("dim"), a.getInt("x"), a.getInt("y"), a.getInt("z"));
+                if (dim == null) throw new Problem("That dimension isn't loaded on this server.");
+                String title = a.getString("title");
+                return "Flew to " + (title.isEmpty() ? a.getInt("x") + " " + a.getInt("y") + " " + a.getInt("z") : title) + ".";
+            }
             case "undo": {
                 Snapshot snap = s.undo.poll();
                 if (snap == null) throw new Problem("Nothing to undo.");

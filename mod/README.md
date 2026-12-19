@@ -14,6 +14,16 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   you can still fly (WASD, Space/Shift, Ctrl), click the world beside the panel to select
   (Alt+click: corner in the air), right-drag to look around and scroll over the world for fly
   speed. Ctrl+Z / Ctrl+Shift+Z undo and redo. The **?** button lists every control.
+- **Places tab:** the world spawn, players, your bed, where you last died, and the structures
+  and dungeons found so far (villages, strongholds' portal rooms, fortresses, trial chambers…),
+  nearest first with distance and an arrow pointing the way. Structures are recorded as their
+  chunks load and saved with the world, so the list grows as you explore. **Fly there**
+  teleports you, also to another dimension. **Save spot** remembers where you are; spots live in
+  `~/.mcbuildit/spots`, one file per world.
+- **Blocks tab:** every block type in the 13×13 chunks around you with counts, and a search.
+  Tick a block (or press **Ores** / **Chests**) to outline it through walls, the nearest 2,000
+  in 9×9 chunks; the outlines stay while the panel is closed and work with Sodium/Embeddium.
+  **Use for Fill** makes it the block for Fill → Block.
 - **Build tab:** Select (Corner and Size with ▲ ▼ buttons, Deselect, Copy, Cut, Clear),
   Transform (move, rotate around the center, flip, duplicate; blue outline shows where it goes)
   and Fill (Block, Land, Paste, AI; Paste places the copied blocks at the selection's corner,

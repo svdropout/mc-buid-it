@@ -44,6 +44,14 @@ public final class HelpScreen extends Screen {
                 + "to put the corner on a block, Alt+click to put it in the air there, and drag with the right mouse button to look around.");
         line(t, "The ▲ ▼ buttons next to Corner and Size change them by 1 (Shift: 5). Enter leaves a text field.");
         line(t, "Ctrl+Z undoes, Ctrl+Shift+Z redoes.");
+        section(t, "Places", false);
+        line(t, "The world spawn, players, your bed, where you last died, and the structures and dungeons found so far "
+                + "(they're added as you fly near them), nearest first. The arrow points the way from where you're facing. "
+                + "Fly there teleports you, even to another dimension. Save spot remembers where you are, for this world.");
+        section(t, "Blocks", false);
+        line(t, "Every block type in the chunks around you, most common first. Tick one (or press Ores or Chests) to "
+                + "outline it through walls, nearest " + BlockOutlines.MAX_BOXES + " at most; the outlines stay while the panel is "
+                + "closed. Use for Fill makes it the block for Fill → Block.");
         section(t, "Fill", false);
         line(t, "Block fills with one block. Land makes natural ground: Hills generates rolling terrain that joins the "
                 + "ground around it; Flat fills the whole selection. Clipboard places what you copied at the corner (gold box). "

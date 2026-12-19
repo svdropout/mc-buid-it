@@ -35,6 +35,7 @@ neoForge {
             gameDirectory = project.file('run')
             systemProperty 'mcbuildit.selftest', 'true'
             systemProperty 'mcbuildit.library', project.file('run/library').absolutePath
+            systemProperty 'mcbuildit.spots', project.file('run/spots').absolutePath
             programArguments.addAll '--quickPlaySingleplayer', 'selftest'
         }
         gameTestServer {

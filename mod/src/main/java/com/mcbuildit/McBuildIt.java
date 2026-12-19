@@ -20,6 +20,8 @@ public final class McBuildIt {
         modBus.addListener(Network::register);
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         NeoForge.EVENT_BUS.register(BuildModeEvents.class);
+        NeoForge.EVENT_BUS.addListener(com.mcbuildit.places.Places::onChunkLoad);
+        NeoForge.EVENT_BUS.addListener(com.mcbuildit.places.Places::onServerTick);
     }
 
     public static ResourceLocation id(String path) {
