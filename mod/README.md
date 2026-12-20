@@ -65,4 +65,6 @@ Needs JDK 21.
 ./gradlew runGameTestServer  # automated in-game tests (src/gametest)
 ./gradlew runSelftest        # scripted dev client: needs a world at run/saves/selftest,
                              # saves screenshots to run/screenshots
+release/make-release.sh      # build/dist/mcbuildit-<version>-neoforge-1.21.1.zip for players:
+                             # the jar, release/README.md and LICENSE
 ```
