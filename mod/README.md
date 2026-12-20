@@ -5,12 +5,14 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
 - `/gamemode build` (or `/gamemode build <player>`): Spectator-style flying plus the MC Build It
   tools. Any other `/gamemode` (or F3+N / F3+F4) leaves Build mode. Needs cheats / operator, like
   vanilla `/gamemode`.
-- **Selecting:** with the panel closed you fly as in Spectator. **Left-click** a block: the
+- **Selecting:** with the panel closed you fly as in Spectator. Outlines are white (the block
+  you're aiming at, the selection) on a faint dark edge, with the clicked corner in yellow. **Left-click** a block: the
   block in front of the face you clicked becomes the selection's lower front right corner (seen
   from where you're facing), and the box grows to your left, up and away from you. **Numpad
   7/4, 8/5, 9/6** make it wider/narrower, taller/shorter, deeper/shallower (Shift: 5 at a time);
   the corner stays put. These keys can be rebound under Controls → MC Build It.
-- **B** opens the Build panel (rebind under Options → Controls → MC Build It). While it's open
+- **Ctrl+B** (**Cmd+B** on a Mac) opens the Build panel (rebind under Options → Controls → MC
+  Build It; players coming from 0.1 are moved from plain B once). While it's open
   you can still fly (WASD, Space/Shift, Ctrl), click the world beside the panel to select
   (Alt+click: corner in the air), right-drag to look around and scroll over the world for fly
   speed. Ctrl+Z / Ctrl+Shift+Z undo and redo. The **?** button lists every control.
@@ -18,16 +20,21 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   and dungeons found so far (villages, strongholds' portal rooms, fortresses, trial chambers…),
   nearest first with distance and an arrow pointing the way. Structures are recorded as their
   chunks load and saved with the world, so the list grows as you explore. **Fly there**
-  teleports you, also to another dimension. **Save spot** remembers where you are; spots live in
+  teleports you, also to another dimension. **Your selection** is pinned at the top: Fly there
+  takes you back to it (a few blocks out, facing it, even from another dimension); **Numpad 0**
+  does the same without the panel. **Save spot** remembers where you are; spots live in
   `~/.mcbuildit/spots`, one file per world.
-- **Blocks tab:** every block type in the 13×13 chunks around you with counts, and a search.
+- **Blocks tab:** every block type in the 13×13 chunks around you with counts, and a search
+  that suggests any block in the game as you type (blocks from other mods show their mod's
+  name); picking one that isn't nearby lists it with 0 so you can still outline it or fill with it.
   Tick a block (or press **Ores** / **Chests**) to outline it through walls, the nearest 2,000
   in 9×9 chunks; the outlines stay while the panel is closed and work with Sodium/Embeddium.
   **Use for Fill** makes it the block for Fill → Block.
-- **Build tab:** Select (Corner and Size with ▲ ▼ buttons, Deselect, Copy, Cut, Clear),
-  Transform (move, rotate around the center, flip, duplicate; blue outline shows where it goes)
-  and Fill (Block, Land, Paste, AI; Paste places the copied blocks at the selection's corner,
-  gold outline). Land generates rolling hills that join the ground around the selection, or
+- **Build tab:** Select (Corner and Size with ▲ ▼ buttons, Deselect, Copy, Cut, Clear, and
+  Paste with Rotate / Flip / Don't change empty space: it places what you copied at the
+  selection's corner, gold outline), Transform (move, rotate around the center, flip, duplicate;
+  blue outline shows where it goes) and Fill (Block, Land, AI). Land generates rolling hills
+  that join the ground around the selection, or
   fills it flat; Ground picks grass, sand, snow… or matches the surroundings. Undo / Redo / ? at
   the bottom.
 - **Fill → AI:** describe what to build and press **Build**. AI (Claude Opus 5.5) designs it inside the
@@ -38,14 +45,16 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   to the Library with its plan (the website can import it). Uses your own key, so each design
   costs a little on your Anthropic account. The design instructions are the same file the website
   uses (`server/prompts/designer-system.md`).
-- **Library tab:** type a name and **Save** the selection (the empty space around it is
-  trimmed). Pick an item, set Rotate / Flip / Skip air, and **Place at the selection** puts it at
+- **Library tab:** **Save Selection** stores the blocks in the selection; **Save Clipboard**
+  stores what you last copied or cut (as copied). Both take the name from the box below them
+  (it asks in red if it's empty), and the empty space around the blocks is trimmed. Pick an item, set Rotate / Flip / Skip air, and **Place at the selection** puts it at
   the selection's corner (gold outline), growing the way the selection does; the selection then
   covers it, so Undo, Transform and Copy work on it. Items live in `~/.mcbuildit/library`, shared
   by every Minecraft instance. **Export all** writes a .zip the website can import; drop a
   website library .zip on the game window to import it. Chest contents and sign text are kept
   (the website ignores that part).
-- **Settings** (Mods → MC Build It → Config): Info panel and Mini Map on/off, and your Anthropic
+- **Settings** (Mods → MC Build It → Config, or **Settings…** at the top of Fill → AI): Info
+  panel on/off, and your Anthropic
   API key for AI designs.
 
 ## Your Anthropic key

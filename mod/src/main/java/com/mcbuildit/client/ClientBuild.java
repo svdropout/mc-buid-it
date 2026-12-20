@@ -13,12 +13,14 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** The Build tab's state on the client: the selection, tool settings, and the last server reply. */
 public final class ClientBuild {
     public enum Section { SELECT, TRANSFORM, FILL }
-    public enum FillKind { BLOCK, LAND, CLIPBOARD, AI }
+    public enum FillKind { BLOCK, LAND, AI }
 
     /** Default width, height, depth of a new selection. */
     public static final int[] DEFAULT_SIZE = {9, 7, 9};
 
     public static Box selection;
+    /** The dimension the selection was made in (e.g. "minecraft:overworld"); null with no selection. */
+    public static String selectionDim;
     /**
      * The way the player faced when placing the selection. The clicked corner is the box's
      * lower front right corner: width runs to the player's left, depth away from them.
@@ -39,7 +41,7 @@ public final class ClientBuild {
     public static int moveX, moveY, moveZ, turns;
     public static boolean flipX, flipZ, duplicate, transformSkipAir;
 
-    // Fill → Clipboard
+    // Select → Paste
     public static int pasteTurns;
     public static boolean pasteFlipX, pasteFlipZ, pasteSkipAir = true;
 
@@ -87,6 +89,7 @@ public final class ClientBuild {
         int[] dims = selection != null ? relDims(selection, facing) : DEFAULT_SIZE.clone();
         facing = playerFacing.getAxis().isHorizontal() ? playerFacing : Direction.NORTH;
         selection = boxFrom(hit.getBlockPos().relative(hit.getDirection()), facing, dims[0], dims[1], dims[2]);
+        noteDim();
         onChange.run();
     }
 
@@ -116,6 +119,7 @@ public final class ClientBuild {
         int[] dims = selection != null ? relDims(selection, facing) : DEFAULT_SIZE.clone();
         facing = playerFacing.getAxis().isHorizontal() ? playerFacing : Direction.NORTH;
         selection = boxFrom(corner, facing, dims[0], dims[1], dims[2]);
+        noteDim();
         onChange.run();
     }
 
@@ -144,7 +148,45 @@ public final class ClientBuild {
 
     public static void setSelection(Box b) {
         selection = b;
+        noteDim();
         onChange.run();
+    }
+
+    /** Remembers the dimension you're in as the selection's (it's always set where you are). */
+    static void noteDim() {
+        var level = Minecraft.getInstance().level;
+        selectionDim = selection == null || level == null ? null : level.dimension().location().toString();
+    }
+
+    /**
+     * Flies back to the selection: a few blocks out from its front (the side you faced it from),
+     * a little above, looking at its middle, so the whole box is in view. Works from another
+     * dimension too. Returns false with no selection.
+     */
+    public static boolean flyToSelection() {
+        Box s = selection;
+        if (s == null || selectionDim == null) return false;
+        double cx = s.x() + s.sx() / 2.0, cy = s.y() + s.sy() / 2.0, cz = s.z() + s.sz() / 2.0;
+        boolean alongX = facing.getAxis() == Direction.Axis.X;
+        double depth = alongX ? s.sx() : s.sz(), width = alongX ? s.sz() : s.sx();
+        double back = Math.max(3, Math.ceil(Math.max(width, s.sy()) * 0.8));
+        double px = cx - facing.getStepX() * (depth / 2 + back), pz = cz - facing.getStepZ() * (depth / 2 + back);
+        double py = s.y() + Math.max(1, s.sy() * 0.5 + back * 0.35);
+        int bx = (int) Math.floor(px), by = (int) Math.floor(py), bz = (int) Math.floor(pz);
+        double ex = bx + 0.5, ey = by + 1.62, ez = bz + 0.5; // where your eyes will be
+        double dx = cx - ex, dy = cy - ey, dz = cz - ez;
+        float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90f;
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+        CompoundTag t = new CompoundTag();
+        t.putString("dim", selectionDim);
+        t.putInt("x", bx);
+        t.putInt("y", by);
+        t.putInt("z", bz);
+        t.putFloat("yaw", yaw);
+        t.putFloat("pitch", pitch);
+        t.putString("title", "your selection");
+        send("teleport", t);
+        return true;
     }
 
     /** Sends an action for the current selection. */
@@ -181,6 +223,7 @@ public final class ClientBuild {
         if (moved != null) {
             // Keep the corner where it was when the box grows from it (a placement).
             selection = moved;
+            noteDim();
             moveX = moveY = moveZ = 0;
         }
         if (!r.message().isEmpty()) {
@@ -197,7 +240,7 @@ public final class ClientBuild {
         onChange.run();
     }
 
-    /** The box a Fill → Clipboard placement would fill (for the preview outline). */
+    /** The box Paste would fill (for the preview outline). */
     public static Box pastePreview() {
         if (selection == null || clipSize == null) return null;
         return placed(clipSize, pasteTurns);
@@ -220,6 +263,7 @@ public final class ClientBuild {
 
     static void reset() {
         selection = null;
+        selectionDim = null;
         clipSize = null;
         undoLabel = redoLabel = null;
         status = "";

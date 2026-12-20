@@ -29,14 +29,8 @@ public final class SettingsScreen extends Screen {
         int x = (width - W) / 2, y = 40;
 
         addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.SHOW_INFO.get())
-                .create(x, y, 150, 20, Component.translatable("mcbuildit.settings.info"), (b, v) -> {
+                .create(x + (W - 150) / 2, y, 150, 20, Component.translatable("mcbuildit.settings.info"), (b, v) -> {
                     ClientConfig.SHOW_INFO.set(v);
-                    ClientConfig.SPEC.save();
-                }));
-        addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.SHOW_MAP.get())
-                .withTooltip(v -> net.minecraft.client.gui.components.Tooltip.create(Component.translatable("mcbuildit.settings.map.tip")))
-                .create(x + 160, y, 150, 20, Component.translatable("mcbuildit.settings.map"), (b, v) -> {
-                    ClientConfig.SHOW_MAP.set(v);
                     ClientConfig.SPEC.save();
                 }));
 

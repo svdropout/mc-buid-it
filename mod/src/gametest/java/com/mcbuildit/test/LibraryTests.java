@@ -159,4 +159,36 @@ public final class LibraryTests {
         }
         h.succeed();
     }
+
+    /** Save Clipboard: saves what was copied, as copied; it needs a name and a clipboard. */
+    @GameTest(template = "empty_large")
+    public static void savesClipboard(GameTestHelper h) {
+        ServerPlayer p = builder(h);
+        buildHut(h);
+        CompoundTag named = new CompoundTag();
+        named.putString("name", "Clip hut");
+        EditService.handle(p, "lib_save_clip", named.copy());
+        if (EditService.lastResult.ok()) h.fail("Save Clipboard with nothing copied should be refused");
+        op(h, p, "copy", box(h, 1, 1, 1, 4, 3, 3), new CompoundTag());
+        CompoundTag blank = new CompoundTag();
+        blank.putString("name", "  ");
+        EditService.handle(p, "lib_save_clip", blank);
+        if (EditService.lastResult.ok()) h.fail("Save Clipboard with no name should be refused");
+        EditService.handle(p, "lib_save", blank.copy());
+        if (EditService.lastResult.ok()) h.fail("Save Selection with no name should be refused");
+        // Copying again elsewhere must not matter: the clipboard is what's saved, not the selection.
+        String id = op(h, p, "lib_save_clip", box(h, 6, 1, 6, 2, 2, 2), named).getString("saved");
+        LibraryStore.Item it = LibraryStore.get().find(id);
+        if (it == null) h.fail("saved item not found");
+        if (!it.name().equals("Clip hut")) h.fail("name " + it.name());
+        // The hut is 2 wide, 2 high, 1 deep once the air around it is trimmed.
+        if (it.sx() != 2 || it.sy() != 2 || it.sz() != 1) h.fail("size " + it.sx() + "×" + it.sy() + "×" + it.sz());
+        if (it.count() != 4) h.fail("count " + it.count());
+        try {
+            LibraryStore.get().delete(id);
+        } catch (Exception e) {
+            h.fail("cleanup: " + e.getMessage());
+        }
+        h.succeed();
+    }
 }

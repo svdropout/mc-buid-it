@@ -86,7 +86,10 @@ public final class EditService {
                 info.put("places", com.mcbuildit.places.Places.gather(p));
                 return "";
             case "teleport": {
-                String dim = com.mcbuildit.places.Places.teleport(p, a.getString("dim"), a.getInt("x"), a.getInt("y"), a.getInt("z"));
+                String dim = a.contains("yaw")
+                        ? com.mcbuildit.places.Places.teleport(p, a.getString("dim"), a.getInt("x"), a.getInt("y"), a.getInt("z"),
+                                a.getFloat("yaw"), Math.max(-90f, Math.min(90f, a.getFloat("pitch"))))
+                        : com.mcbuildit.places.Places.teleport(p, a.getString("dim"), a.getInt("x"), a.getInt("y"), a.getInt("z"));
                 if (dim == null) throw new Problem("That dimension isn't loaded on this server.");
                 String title = a.getString("title");
                 return "Flew to " + (title.isEmpty() ? a.getInt("x") + " " + a.getInt("y") + " " + a.getInt("z") : title) + ".";
@@ -103,6 +106,16 @@ public final class EditService {
                 s.undo.push(restore(p, snap));
                 return "Redid " + snap.label() + ".";
             }
+            case "lib_save_clip": {
+                // The clipboard as it was copied (Paste's rotate/flip settings don't apply).
+                if (s.clipboard == null) throw new Problem("The clipboard is empty: Copy or Cut in Select first.");
+                Clip c = s.clipboard.crop(null);
+                if (c == null) throw new Problem("The clipboard is empty (only air), so there is nothing to save.");
+                JsonObject source = new JsonObject();
+                source.addProperty("world", p.server.getWorldData().getLevelName());
+                source.addProperty("dim", level.dimension().location().toString());
+                return saveToLibrary(a, c, source, info);
+            }
             default:
                 break;
         }
@@ -113,13 +126,13 @@ public final class EditService {
         switch (op) {
             case "copy": {
                 s.clipboard = Clip.read(level, sel);
-                return "Copied " + s.clipboard.count() + " blocks. Use Fill → Clipboard to place them.";
+                return "Copied " + s.clipboard.count() + " blocks. Press Paste to place them.";
             }
             case "cut": {
                 s.clipboard = Clip.read(level, sel);
                 int n = s.clipboard.count();
                 edit(p, "Cut", sel, () -> Fills.block(level, sel, Blocks.AIR.defaultBlockState(), Fills.Mode.ALL));
-                return "Cut " + n + " blocks. Use Fill → Clipboard to place them.";
+                return "Cut " + n + " blocks. Press Paste to place them.";
             }
             case "clear": {
                 int[] n = {0};
@@ -141,7 +154,7 @@ public final class EditService {
                 return (hills ? "Made hills: " : "Filled with land: ") + n[0] + " blocks changed.";
             }
             case "paste": {
-                if (s.clipboard == null) throw new Problem("The clipboard is empty: Copy in Select first.");
+                if (s.clipboard == null) throw new Problem("The clipboard is empty: Copy or Cut first.");
                 Clip c = s.clipboard.transform(a.getInt("turns"), a.getBoolean("flipX"), a.getBoolean("flipZ"));
                 Box dest = placeAt(sel, a, c);
                 edit(p, "Paste", dest, () -> c.write(level, dest.x(), dest.y(), dest.z(), a.getBoolean("skipAir")));
@@ -157,15 +170,7 @@ public final class EditService {
                 source.addProperty("x", sel.x());
                 source.addProperty("y", sel.y());
                 source.addProperty("z", sel.z());
-                LibraryStore.Item item;
-                try {
-                    item = LibraryStore.get().save(a.getString("name"), c, source);
-                } catch (java.io.IOException e) {
-                    throw new Problem("Couldn't save to the library: " + e.getMessage());
-                }
-                info.putBoolean("library", true);
-                info.putString("saved", item.id());
-                return "Saved \"" + item.name() + "\" to the Library (" + item.count() + " blocks).";
+                return saveToLibrary(a, c, source, info);
             }
             case "lib_place": {
                 LibraryStore.Item item = LibraryStore.get().find(a.getString("id"));
@@ -242,6 +247,19 @@ public final class EditService {
             default:
                 throw new Problem("Unknown action " + op + ".");
         }
+    }
+
+    static String saveToLibrary(CompoundTag a, Clip c, JsonObject source, CompoundTag info) {
+        if (a.getString("name").isBlank()) throw new Problem("Enter a name for the new library item.");
+        LibraryStore.Item item;
+        try {
+            item = LibraryStore.get().save(a.getString("name"), c, source);
+        } catch (java.io.IOException e) {
+            throw new Problem("Couldn't save to the library: " + e.getMessage());
+        }
+        info.putBoolean("library", true);
+        info.putString("saved", item.id());
+        return "Saved \"" + item.name() + "\" to the Library (" + item.count() + " blocks).";
     }
 
     /**

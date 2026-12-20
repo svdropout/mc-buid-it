@@ -38,6 +38,7 @@ final class PlacesTab implements Tab {
     record Category(String id, String label, String glyph, int color) {}
 
     static final List<Category> CATEGORIES = List.of(
+            new Category("selection", "Your selection", "#", 0xF0F0F0),
             new Category("spot", "Saved spots", "+", 0x55FF55),
             new Category("player", "Players", "P", 0xFFFFFF),
             new Category("spawn", "World spawn", "★", 0xFFD84A),
@@ -81,6 +82,7 @@ final class PlacesTab implements Tab {
     private List<Place> places = new ArrayList<>();
     private boolean confirmDelete;
     private int ticks;
+    private com.mcbuildit.edit.Box shownSelection;
 
     PlacesTab(BuildScreen screen, Font font, int panelW) {
         this.screen = screen;
@@ -165,6 +167,16 @@ final class PlacesTab implements Tab {
         rebuildList();
     }
 
+    /** The current selection as a place (its clicked corner), or null. */
+    static Place selectionPlace() {
+        var s = ClientBuild.selection;
+        if (s == null || ClientBuild.selectionDim == null) return null;
+        var c = ClientBuild.anchorOf(s, ClientBuild.facing);
+        int[] d = s.relDims(ClientBuild.facing);
+        return new Place("selection", "Your selection", d[0] + " × " + d[1] + " × " + d[2], ClientBuild.selectionDim,
+                c.getX(), c.getY(), c.getZ(), null);
+    }
+
     private Map<String, Integer> counts() {
         Map<String, Integer> c = new LinkedHashMap<>();
         for (Place p : places) c.merge(p.cat(), 1, Integer::sum);
@@ -194,6 +206,10 @@ final class PlacesTab implements Tab {
         shown.sort(Comparator.<Place>comparingInt(p -> p.dim().equals(here) ? 0 : 1)
                 .thenComparingDouble(p -> p.dim().equals(here) ? Math.hypot(p.x() + 0.5 - px, p.z() + 0.5 - pz) : 0)
                 .thenComparing(Place::dim).thenComparing(Place::title));
+        // Pinned first: the selection, to fly back to it after wandering off.
+        shownSelection = ClientBuild.selection;
+        Place sel0 = selectionPlace();
+        if (sel0 != null && filter.isEmpty()) shown.add(0, sel0);
         double scroll = list.getScrollAmount();
         list.set(shown.subList(0, Math.min(shown.size(), 500)));
         PlaceList.Entry sel = null;
@@ -235,6 +251,10 @@ final class PlacesTab implements Tab {
     private void flySelected() {
         Place p = selected();
         if (p == null) return;
+        if (p.cat().equals("selection")) {
+            ClientBuild.flyToSelection();
+            return;
+        }
         CompoundTag t = new CompoundTag();
         t.putString("dim", p.dim());
         t.putInt("x", p.x());
@@ -283,6 +303,7 @@ final class PlacesTab implements Tab {
 
     void tick() {
         // Live directions as you fly; a fresh list (player positions) every 5 seconds.
+        if (ClientBuild.selection != shownSelection) rebuildList();
         if (++ticks % 10 == 0) refresh();
         if (ticks % 100 == 0) request();
     }

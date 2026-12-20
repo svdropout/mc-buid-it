@@ -35,7 +35,9 @@ final class LibraryTab implements Tab {
     private final List<AbstractWidget> widgets = new ArrayList<>();
     private Button help;
     private final EditBox name;
-    private final Button save, rename, place, delete, exportAll;
+    private final Button saveSel, saveClip, rename, place, delete, exportAll;
+    /** Set when a save was tried with no name: the field's hint turns red until you type. */
+    private boolean needName;
     private final CycleButton<Integer> rotate, flip;
     private final CycleButton<Boolean> skipAir;
     private final MultiLineTextWidget status, empty;
@@ -46,16 +48,23 @@ final class LibraryTab implements Tab {
         this.screen = screen;
         this.font = font;
         this.w = panelW - 12;
-        int half = (w - GAP) / 2, third = (w - 2 * GAP) / 3;
+        int half = (w - GAP) / 2;
         name = new EditBox(font, 0, 0, w, ROW, Component.literal("Name"));
         name.setMaxLength(120);
-        name.setHint(Component.literal("Name").withStyle(ChatFormatting.DARK_GRAY));
-        save = Button.builder(Component.literal("Save"), b -> saveSelection()).width(third).build();
-        rename = Button.builder(Component.literal("Rename"), b -> renameSelected()).width(third).build();
+        setHint();
+        name.setResponder(v -> {
+            if (needName && !v.isEmpty()) {
+                needName = false;
+                setHint();
+            }
+        });
+        saveSel = Button.builder(Component.literal("Save Selection"), b -> save("lib_save")).width(half).build();
+        saveClip = Button.builder(Component.literal("Save Clipboard"), b -> save("lib_save_clip")).width(half).build();
+        rename = Button.builder(Component.literal("Rename"), b -> renameSelected()).width(half).build();
         rename.setTooltip(Tooltip.create(Component.literal("Gives the chosen item the name in the box.")));
         list = new ItemList(Minecraft.getInstance(), w, 60, 0);
         empty = new MultiLineTextWidget(Component.literal(
-                "Nothing saved yet. Select a build, type a name and press Save, or drop a library .zip from the website on this window.")
+                "Nothing saved yet. Type a name and press Save Selection or Save Clipboard, or drop a library .zip from the website on this window.")
                 .withStyle(ChatFormatting.GRAY), font).setMaxWidth(w - 8);
         rotate = CycleButton.<Integer>builder(v -> Component.literal(v + "°")).withValues(0, 90, 180, 270)
                 .withInitialValue(Math.floorMod(ClientBuild.libTurns, 4) * 90)
@@ -74,12 +83,12 @@ final class LibraryTab implements Tab {
         place = Button.builder(Component.literal("Place at the selection"), b -> placeSelected()).width(w - ROW - GAP).build();
         help = Button.builder(Component.literal("?"), b -> screen.openHelp())
                 .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Help: all the controls"))).width(ROW).build();
-        delete = Button.builder(Component.literal("Delete"), b -> deleteSelected()).width(third).build();
+        delete = Button.builder(Component.literal("Delete"), b -> deleteSelected()).width(half).build();
         exportAll = Button.builder(Component.literal("Export all"), b -> export()).width(half).build();
         exportAll.setTooltip(Tooltip.create(Component.literal(
                 "Saves the whole library as a .zip the website can import, and opens its folder.")));
         status = new MultiLineTextWidget(Component.empty(), font).setMaxWidth(w);
-        widgets.addAll(List.of(name, save, rename, delete, list, empty, rotate, flip, skipAir, exportAll, place, help, status));
+        widgets.addAll(List.of(saveSel, saveClip, name, rename, delete, list, empty, rotate, flip, skipAir, exportAll, place, help, status));
         reload();
     }
 
@@ -95,13 +104,14 @@ final class LibraryTab implements Tab {
 
     @Override
     public void doLayout(ScreenRectangle area) {
-        int x = area.left() + 6, half = (w - GAP) / 2, x2 = x + half + GAP, third = (w - 2 * GAP) / 3;
+        int x = area.left() + 6, half = (w - GAP) / 2, x2 = x + half + GAP;
         int top = area.top() + 4;
-        name.setPosition(x, top);
-        save.setPosition(x, top + ROW + GAP);
-        rename.setPosition(x + third + GAP, top + ROW + GAP);
-        delete.setPosition(x + 2 * (third + GAP), top + ROW + GAP);
-        int listTop = top + 2 * (ROW + GAP) + 2;
+        saveSel.setPosition(x, top);
+        saveClip.setPosition(x2, top);
+        name.setPosition(x, top + ROW + GAP);
+        rename.setPosition(x, top + 2 * (ROW + GAP));
+        delete.setPosition(x2, top + 2 * (ROW + GAP));
+        int listTop = top + 3 * (ROW + GAP) + 2;
         // From the bottom up: status, Place, Skip air / Export, Rotate / Flip.
         int bottom = area.bottom() - screen.hintHeight();
         int y = bottom - 22;
@@ -123,10 +133,34 @@ final class LibraryTab implements Tab {
 
     // ---- actions ----
 
-    private void saveSelection() {
+    /** Save Selection (lib_save) or Save Clipboard (lib_save_clip), named from the field. */
+    private void save(String op) {
+        if (name.getValue().isBlank()) {
+            needName = true;
+            name.setValue("");
+            setHint();
+            return;
+        }
         CompoundTag a = new CompoundTag();
-        a.putString("name", name.getValue());
-        ClientBuild.send("lib_save", a);
+        a.putString("name", name.getValue().trim());
+        ClientBuild.send(op, a);
+    }
+
+    private void setHint() {
+        name.setHint(needName
+                ? Component.literal("Enter name of new library item").withStyle(ChatFormatting.RED)
+                : Component.literal("Name").withStyle(ChatFormatting.DARK_GRAY));
+    }
+
+    /** For the dev self-test. */
+    boolean needsNameForTest() {
+        return needName;
+    }
+
+    /** For the dev self-test: types a name and presses Save Selection or Save Clipboard. */
+    void saveForTest(String text, boolean clipboard) {
+        name.setValue(text);
+        save(clipboard ? "lib_save_clip" : "lib_save");
     }
 
     private void renameSelected() {
@@ -238,10 +272,15 @@ final class LibraryTab implements Tab {
         LibraryStore.Item it = selected();
         boolean idle = !ClientBuild.busy;
         boolean hasSel = ClientBuild.selection != null;
-        save.active = idle && hasSel;
-        save.setTooltip(Tooltip.create(Component.literal(hasSel
-                ? "Saves the selection (minus the empty space around it) as a new item."
-                : "Select a region first.")));
+        boolean hasClip = ClientBuild.clipSize != null;
+        saveSel.active = idle && hasSel;
+        saveSel.setTooltip(Tooltip.create(Component.literal(hasSel
+                ? "Saves the blocks in the selection (minus the empty space around it) as a new item, named from the box below."
+                : "Select an area first.")));
+        saveClip.active = idle && hasClip;
+        saveClip.setTooltip(Tooltip.create(Component.literal(hasClip
+                ? "Saves what you last copied or cut, as it was copied, as a new item named from the box below."
+                : "Copy or Cut in Select first.")));
         rename.active = it != null && !name.getValue().isBlank() && !name.getValue().trim().equals(it.name());
         place.active = idle && it != null && hasSel;
         place.setTooltip(it != null && !hasSel ? Tooltip.create(Component.literal(

@@ -39,6 +39,7 @@ public final class HelpScreen extends Screen {
                 + ": width, height and depth + and −, keeping the corner where it is. Hold Shift for 5 at a time.");
         line(t, key(McBuildItClient.NUMPAD_MODE) + ": switch those keys to moving the corner instead (left/right, up/down, "
                 + "away/back) and back again.");
+        line(t, key(McBuildItClient.FLY_TO_SELECTION) + ": fly back to the selection (a few blocks out, facing it).");
         section(t, "With the panel open", false);
         line(t, key(McBuildItClient.OPEN) + " opens and closes the panel. You can still fly. Click the world beside the panel "
                 + "to put the corner on a block, Alt+click to put it in the air there, and drag with the right mouse button to look around.");
@@ -47,17 +48,23 @@ public final class HelpScreen extends Screen {
         section(t, "Places", false);
         line(t, "The world spawn, players, your bed, where you last died, and the structures and dungeons found so far "
                 + "(they're added as you fly near them), nearest first. The arrow points the way from where you're facing. "
-                + "Fly there teleports you, even to another dimension. Save spot remembers where you are, for this world.");
+                + "Fly there teleports you, even to another dimension. Your selection, pinned at the top, flies you back to "
+                + "it. Save spot remembers where you are, for this world.");
         section(t, "Blocks", false);
-        line(t, "Every block type in the chunks around you, most common first. Tick one (or press Ores or Chests) to "
+        line(t, "Every block type in the chunks around you, most common first. Typing in the search suggests any block "
+                + "in the game (Up/Down and Enter or Tab to pick); one that isn't nearby is listed with 0. Tick one (or press Ores or Chests) to "
                 + "outline it through walls, nearest " + BlockOutlines.MAX_BOXES + " at most; the outlines stay while the panel is "
                 + "closed. Use for Fill makes it the block for Fill → Block.");
+        section(t, "Select", false);
+        line(t, "Copy, Cut and Clear work on the selection. Paste places what you copied or cut with its corner at the "
+                + "selection's corner (the gold box), turned or flipped as set above it; move the selection to change where.");
         section(t, "Fill", false);
         line(t, "Block fills with one block. Land makes natural ground: Hills generates rolling terrain that joins the "
-                + "ground around it; Flat fills the whole selection. Clipboard places what you copied at the corner (gold box). "
-                + "AI designs something from your description; drop up to 3 images on the window to show it what you mean.");
+                + "ground around it; Flat fills the whole selection. AI designs something from your description; drop up "
+                + "to 3 images on the window to show it what you mean. Settings… (at the top) is where your API key goes.");
         section(t, "Library", false);
-        line(t, "Save the selection, then place it again anywhere. Export all writes a .zip the website can import; drop a "
+        line(t, "Type a name, then Save Selection (the blocks in the selection) or Save Clipboard (what you last copied "
+                + "or cut, as copied). Place it again anywhere. Export all writes a .zip the website can import; drop a "
                 + "library .zip on the game window to import it.");
         return t;
     }

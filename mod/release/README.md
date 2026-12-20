@@ -1,9 +1,22 @@
-MC Build It 0.1.0
+MC Build It 0.2.0
 =================
 
 A Build mode for Minecraft Java Edition. Type `/gamemode build` and fly through your world like
 in Spectator, select areas, copy and move them, fill them with blocks or rolling hills, keep a
 library of your builds, find places and blocks around you, and have AI design a build for you.
+
+What's new in 0.2.0
+-------------------
+
+- The panel opens with **Ctrl+B** (**Cmd+B** on a Mac) instead of B, to avoid clashing with
+  other mods. Your old B binding is moved over once.
+- Outlines are white, heavier, and sit on a faint dark edge, so they're easy to see on any block.
+- **Paste** moved from Fill to Select, right under Copy / Cut / Clear.
+- Library: **Save Selection** and **Save Clipboard**, above the name box.
+- Places: **Your selection** to fly back to it, also **Numpad 0**.
+- Blocks: the search suggests any block in the game as you type.
+- Fill → AI: **Settings…** is now above the prompt.
+- The unused Mini Map setting is gone.
 
 Requirements
 ------------
@@ -19,7 +32,7 @@ Install
 
 1. Make sure you have a Minecraft 1.21.1 profile with NeoForge installed. In the CurseForge app,
    any NeoForge 1.21.1 modpack or a new NeoForge 1.21.1 profile works.
-2. Copy `mcbuildit-neoforge-1.21.1-0.1.0.jar` into that profile's `mods` folder.
+2. Copy `mcbuildit-neoforge-1.21.1-0.2.0.jar` into that profile's `mods` folder.
    In CurseForge: right-click the profile, choose **Open Folder**, then open `mods`.
 3. Start the game. **MC Build It** should appear in the Mods list.
 
@@ -33,7 +46,9 @@ Getting started
 3. **Left-click** a block to start a selection there. It grows to your left, up and away from
    you. **Numpad 7/4, 8/5, 9/6** change its width, height and depth (hold Shift for 5 at a time).
    **Right-click** puts the corner in the air in front of you.
-4. Press **B** to open the Build It panel. You can still fly and select while it's open.
+4. Press **Ctrl+B** (**Cmd+B** on a Mac) to open the Build It panel. You can still fly and
+   select while it's open. (Coming from 0.1, where it was plain B? You're moved to the new key
+   automatically once.)
 5. Press **?** on the panel at any time for the full list of controls.
 
 Any other game mode (`/gamemode creative`, F3+N, F3+F4) leaves Build mode. All keys can be
@@ -45,17 +60,21 @@ The panel
 - **Places**: world spawn, players, your bed, where you last died, and the villages, strongholds,
   fortresses, dungeons and other structures found so far, nearest first, with the distance and an
   arrow pointing the way. Structures are added as you fly near them, so the list grows as you
-  explore. **Fly there** teleports you, even to another dimension. **Save spot** remembers where
-  you are.
-- **Blocks**: every block type around you with counts, and a search. Tick a block, or press
-  **Ores** or **Chests**, to outline it through walls. **Use for Fill** makes it the block for
-  Fill.
+  explore. **Fly there** teleports you, even to another dimension. **Your selection** is pinned
+  at the top to fly back to it after you wander off (or press **Numpad 0**). **Save spot**
+  remembers where you are.
+- **Blocks**: every block type around you with counts, and a search that suggests any block in
+  the game as you type (including other mods' blocks, with the mod's name). Tick a block, or
+  press **Ores** or **Chests**, to outline it through walls. **Use for Fill** makes it the block
+  for Fill.
 - **Build**:
-  - **Select**: set the corner and size exactly, deselect, copy, cut, clear.
+  - **Select**: set the corner and size exactly, deselect, copy, cut, clear, and **Paste** what
+    you copied (rotated or flipped if you like) at the selection's corner.
   - **Transform**: move, rotate, flip, duplicate.
-  - **Fill**: a block, land (hills or flat ground that blends into the area around it), paste
-    what you copied, or AI. Everything can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z).
-- **Library**: save the selection under a name and place it again anywhere, rotated or flipped.
+  - **Fill**: a block, land (hills or flat ground that blends into the area around it), or AI.
+    Everything can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z).
+- **Library**: type a name, then **Save Selection** (the blocks in the selection) or **Save
+  Clipboard** (what you last copied or cut), and place it again anywhere, rotated or flipped.
   The library is shared by all your Minecraft profiles. **Export all** makes a .zip, and you can
   drop a library .zip on the game window to import it.
 
@@ -73,7 +92,8 @@ account (usually a few cents). MC Build It never comes with a key.
 1. Make an account at https://platform.claude.com and add credits.
 2. Recommended: make a separate workspace just for MC Build It with a monthly spend limit
    (see "Keeping your key safe" below), and create the key in that workspace.
-3. In Minecraft: **Mods → MC Build It → Config**, paste the key, and save. Settings then shows
+3. In Minecraft: **Mods → MC Build It → Config** (or **Settings…** at the top of Fill → AI),
+   paste the key, and save. Settings then shows
    only the first and last few characters.
 
 The key is saved in your user folder (`~/.mcbuildit/anthropic-key` on Mac and Linux,
@@ -99,7 +119,6 @@ Settings
 **Mods → MC Build It → Config**:
 
 - **Info panel**: position, facing and speed in the corner while in Build mode.
-- **Mini map**: reserved for the map that's coming in a later version.
 - **Anthropic API key**: add, replace or remove your key.
 
 Where things are saved

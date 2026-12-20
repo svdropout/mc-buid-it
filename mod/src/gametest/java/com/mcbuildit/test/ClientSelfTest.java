@@ -34,7 +34,14 @@ public final class ClientSelfTest {
         t++;
         switch (t) {
             case 60 -> mc.player.connection.sendCommand("gamemode build");
-            case 80 -> McBuildIt.LOG.info("SELFTEST buildMode={}", ClientState.buildMode());
+            case 80 -> {
+                McBuildIt.LOG.info("SELFTEST buildMode={}", ClientState.buildMode());
+                var k = com.mcbuildit.client.McBuildItClient.OPEN;
+                McBuildIt.LOG.info("SELFTEST open key={} modifier={} moved={} {}", k.getTranslatedKeyMessage().getString(), k.getKeyModifier(),
+                        com.mcbuildit.ClientConfig.OPEN_KEY_MOVED.get(),
+                        k.getKeyModifier() == net.neoforged.neoforge.client.settings.KeyModifier.CONTROL
+                                && k.getKey().getValue() == org.lwjgl.glfw.GLFW.GLFW_KEY_B && com.mcbuildit.ClientConfig.OPEN_KEY_MOVED.get() ? "OK" : "WRONG");
+            }
             case 85 -> checkCornerMath();
             case 90 -> {
                 var hit = new BlockHitResult(Vec3.atCenterOf(mc.player.blockPosition().below(2)), Direction.UP,
@@ -68,8 +75,8 @@ public final class ClientSelfTest {
             case 170 -> { shot(mc, "3-after-copy"); McBuildIt.LOG.info("SELFTEST status={} clip={}", ClientBuild.status, ClientBuild.clipSize != null); }
             case 180 -> { ClientBuild.section = ClientBuild.Section.TRANSFORM; ClientBuild.moveX = 12; ((BuildScreen) mc.screen).rebuildForTest(); }
             case 200 -> shot(mc, "4-panel-transform");
-            case 210 -> { ClientBuild.section = ClientBuild.Section.FILL; ClientBuild.fillKind = ClientBuild.FillKind.CLIPBOARD; ((BuildScreen) mc.screen).rebuildForTest(); }
-            case 230 -> shot(mc, "5-panel-fill-clipboard");
+            case 210 -> { ClientBuild.section = ClientBuild.Section.SELECT; ((BuildScreen) mc.screen).rebuildForTest(); }
+            case 230 -> shot(mc, "5-select-paste");
             case 240 -> { ClientBuild.fillKind = ClientBuild.FillKind.BLOCK; ((BuildScreen) mc.screen).rebuildForTest(); }
             case 260 -> shot(mc, "6-panel-fill-block");
             case 270 -> { CompoundTag a = new CompoundTag(); a.putString("block", "glass"); a.putInt("mode", 1); ClientBuild.send("fill_block", a); }
@@ -83,7 +90,12 @@ public final class ClientSelfTest {
             }
             case 380 -> { mc.setScreen(new BuildScreen()); }
             case 385 -> ((BuildScreen) mc.screen).showLibraryForTest();
-            case 390 -> { CompoundTag n = new CompoundTag(); n.putString("name", "Selftest hut"); ClientBuild.send("lib_save", n); }
+            case 386 -> {
+                boolean asked = com.mcbuildit.client.TestHooks.librarySave("", false);
+                McBuildIt.LOG.info("SELFTEST library save with no name asks for one={} {}", asked, asked ? "OK" : "WRONG");
+            }
+            case 388 -> shot(mc, "9a-library-needs-name");
+            case 390 -> com.mcbuildit.client.TestHooks.librarySave("Selftest hut", false);
             case 430 -> {
                 shot(mc, "9-library-saved");
                 McBuildIt.LOG.info("SELFTEST library status={} items={} selected={} {}", ClientBuild.status,
@@ -101,7 +113,10 @@ public final class ClientSelfTest {
             case 480 -> {
                 shot(mc, "10-library-placed");
                 McBuildIt.LOG.info("SELFTEST place status={} {}", ClientBuild.status, ClientBuild.statusOk ? "OK" : "WRONG");
+                com.mcbuildit.client.TestHooks.librarySave("Selftest clip", true);
             }
+            case 488 -> McBuildIt.LOG.info("SELFTEST save clipboard status={} {}", ClientBuild.status,
+                    ClientBuild.statusOk && ClientBuild.status.startsWith("Saved \"Selftest clip\"") ? "OK" : "WRONG");
             // ---- Fill → AI, with a stand-in for Opus (no API call): a 4,000-operation design ----
             case 490 -> {
                 mc.setScreen(null);
@@ -252,17 +267,21 @@ public final class ClientSelfTest {
                         mc.screen == null ? "none" : mc.screen.getClass().getSimpleName(),
                         mc.level.dimension() == net.minecraft.world.level.Level.NETHER && com.mcbuildit.ClientState.buildMode()
                                 && !(mc.player.input instanceof PanelInput) ? "OK" : "WRONG");
-                var s = com.mcbuildit.client.Spots.list().get(0);
-                CompoundTag t = new CompoundTag();
-                t.putString("dim", s.dim());
-                t.putInt("x", s.x());
-                t.putInt("y", s.y());
-                t.putInt("z", s.z());
-                t.putString("title", s.name());
-                ClientBuild.send("teleport", t);
+                // Fly back to the selection (made in the Overworld) from the Nether.
+                McBuildIt.LOG.info("SELFTEST fly to selection sent={} dim={}", com.mcbuildit.client.TestHooks.flyToSelection(), ClientBuild.selectionDim);
             }
-            case 1070 -> McBuildIt.LOG.info("SELFTEST back home dim={} at {} {}", mc.level.dimension().location(), mc.player.blockPosition(),
-                    mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? "OK" : "WRONG");
+            case 1070 -> {
+                var b = ClientBuild.selection;
+                Vec3 c = new Vec3(b.x() + b.sx() / 2.0, b.y() + b.sy() / 2.0, b.z() + b.sz() / 2.0);
+                Vec3 eye = mc.player.getEyePosition();
+                double angle = Math.toDegrees(Math.acos(mc.player.getLookAngle().dot(c.subtract(eye).normalize())));
+                boolean outside = !b.aabb().contains(eye);
+                McBuildIt.LOG.info("SELFTEST back at the selection dim={} at {} distance={} look-off={}° outside={} status={} {}",
+                        mc.level.dimension().location(), mc.player.blockPosition(), String.format("%.1f", eye.distanceTo(c)),
+                        String.format("%.1f", angle), outside, ClientBuild.status,
+                        mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD && angle < 5 && outside && eye.distanceTo(c) < 40 ? "OK" : "WRONG");
+            }
+            case 1075 -> shot(mc, "19b-back-at-selection");
             // ---- Blocks: counts, outlines through walls ----
             case 1080 -> {
                 mc.player.setXRot(60);
@@ -270,6 +289,19 @@ public final class ClientSelfTest {
                 ((BuildScreen) mc.screen).showTabForTest(1);
             }
             case 1100 -> shot(mc, "20-blocks");
+            case 1101 -> McBuildIt.LOG.info("SELFTEST typeahead 'diamond o' -> {}", com.mcbuildit.client.TestHooks.blockSuggestions("diamond o"));
+            case 1102 -> {
+                var sug = com.mcbuildit.client.TestHooks.blockSuggestions("end stone br");
+                McBuildIt.LOG.info("SELFTEST typeahead 'end stone br' -> {} {}", sug,
+                        !sug.isEmpty() && sug.get(0).equals("minecraft:end_stone_bricks") ? "OK" : "WRONG");
+            }
+            case 1103 -> shot(mc, "20b-typeahead");
+            case 1104 -> {
+                var shown = com.mcbuildit.client.TestHooks.pickSuggestion();
+                McBuildIt.LOG.info("SELFTEST picked {} list={} {}", com.mcbuildit.client.TestHooks.selectedBlock(), shown,
+                        "minecraft:end_stone_bricks".equals(com.mcbuildit.client.TestHooks.selectedBlock())
+                                && shown.contains("minecraft:end_stone_bricks") ? "OK" : "WRONG");
+            }
             case 1105 -> {
                 for (var b : new net.minecraft.world.level.block.Block[] {net.minecraft.world.level.block.Blocks.COAL_ORE,
                         net.minecraft.world.level.block.Blocks.IRON_ORE, net.minecraft.world.level.block.Blocks.COPPER_ORE,

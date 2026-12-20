@@ -1,6 +1,7 @@
 package com.mcbuildit.client;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,13 +25,23 @@ import net.minecraft.world.level.block.Block;
 
 /**
  * The Blocks tab: the block types in the chunks around you with counts. Tick one to outline it
- * through walls (Ores / Chests presets), or send it to Fill → Block.
+ * through walls (Ores / Chests presets), or send it to Fill → Block. Typing in the search box
+ * suggests any block in the game, so you can also pick one that isn't near you.
  */
 final class BlocksTab implements Tab {
     private static final int GAP = 4, ROW = 20, ITEM_H = 20, CHECK_W = 14;
 
     static String search = "";
     static Block selectedBlock;
+    /** Blocks picked from the type-ahead that aren't near you: listed with a count of 0. */
+    static final java.util.Set<Block> picked = new java.util.LinkedHashSet<>();
+
+    /** Type-ahead: the best matches for the search, shown under the box while you type. */
+    private static final int SUGGEST_MAX = 6, SUGGEST_H = 18;
+    private List<Block> suggestions = List.of();
+    private int suggestIndex;
+    private boolean suggestClosed, picking;
+    private static List<Block> allBlocks;
 
     private final BuildScreen screen;
     private final Font font;
@@ -55,6 +66,9 @@ final class BlocksTab implements Tab {
         searchBox.setResponder(v -> {
             search = v;
             rebuildList();
+            if (picking) return;
+            suggestClosed = false;
+            suggest();
         });
         ores = Button.builder(Component.literal("Ores"), b -> preset(BlocksTab::isOre)).width(third)
                 .tooltip(Tooltip.create(Component.literal("Outline every ore (and ancient debris) around you."))).build();
@@ -139,10 +153,12 @@ final class BlocksTab implements Tab {
     private void rebuildList() {
         String q = search.trim().toLowerCase(Locale.ROOT);
         List<Map.Entry<Block, Long>> shown = new ArrayList<>();
+        java.util.Set<Block> near = new java.util.HashSet<>();
         for (Map.Entry<Block, Long> e : counts) {
-            Block b = e.getKey();
-            if (q.isEmpty() || b.getName().getString().toLowerCase(Locale.ROOT).contains(q) || id(b).contains(q.replace(' ', '_'))) shown.add(e);
+            near.add(e.getKey());
+            if (matches(e.getKey(), q)) shown.add(e);
         }
+        for (Block b : picked) if (!near.contains(b) && matches(b, q)) shown.add(Map.entry(b, 0L));
         double scroll = list.getScrollAmount();
         list.set(shown);
         BlockList.Entry sel = null;
@@ -151,6 +167,159 @@ final class BlocksTab implements Tab {
         list.setScrollAmount(scroll);
         empty.visible = shown.isEmpty();
         refresh();
+    }
+
+    static boolean matches(Block b, String q) {
+        return q.isEmpty() || b.getName().getString().toLowerCase(Locale.ROOT).contains(q) || id(b).contains(q.replace(' ', '_'));
+    }
+
+    // ---- type-ahead ----
+
+    /** Every block in the game, including other mods' (built once). */
+    private static List<Block> allBlocks() {
+        if (allBlocks == null) {
+            List<Block> all = new ArrayList<>();
+            for (Block b : BuiltInRegistries.BLOCK) if (!b.defaultBlockState().isAir()) all.add(b);
+            allBlocks = all;
+        }
+        return allBlocks;
+    }
+
+    /** The mod a block comes from, for blocks that aren't vanilla; null for Minecraft's own. */
+    static String modName(Block b) {
+        String ns = BuiltInRegistries.BLOCK.getKey(b).getNamespace();
+        if (ns.equals("minecraft")) return null;
+        return net.neoforged.fml.ModList.get().getModContainerById(ns).map(c -> c.getModInfo().getDisplayName()).orElse(ns);
+    }
+
+    /**
+     * Ranks matches for the search: blocks near you first, then names that start with it, then
+     * names (or ids) that contain it, alphabetically within each.
+     */
+    static List<Block> rank(String query, java.util.Set<Block> near, List<Block> pool, int max) {
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        if (q.isEmpty()) return List.of();
+        String qid = q.replace(' ', '_');
+        record Hit(Block b, int score, String name) {}
+        List<Hit> hits = new ArrayList<>();
+        for (Block b : pool) {
+            String name = b.getName().getString(), lower = name.toLowerCase(Locale.ROOT);
+            String path = BuiltInRegistries.BLOCK.getKey(b).getPath();
+            int score;
+            if (lower.startsWith(q) || path.startsWith(qid)) score = 1;
+            else if (lower.contains(" " + q) || path.contains("_" + qid)) score = 2;
+            else if (lower.contains(q) || path.contains(qid)) score = 3;
+            else continue;
+            if (near.contains(b)) score -= 10;
+            hits.add(new Hit(b, score, name));
+        }
+        hits.sort(Comparator.<Hit>comparingInt(Hit::score).thenComparingInt(h -> h.name().length()).thenComparing(Hit::name));
+        List<Block> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(max, hits.size()); i++) out.add(hits.get(i).b());
+        return out;
+    }
+
+    private void suggest() {
+        java.util.Set<Block> near = new java.util.HashSet<>();
+        for (Map.Entry<Block, Long> e : counts) near.add(e.getKey());
+        List<Block> r = rank(search, near, allBlocks(), SUGGEST_MAX);
+        // Nothing to suggest once the box holds exactly the one match.
+        if (r.size() == 1 && r.get(0).getName().getString().equalsIgnoreCase(search.trim())) r = List.of();
+        suggestions = r;
+        suggestIndex = 0;
+    }
+
+    private boolean suggestShowing() {
+        return searchBox.isFocused() && !suggestClosed && !suggestions.isEmpty();
+    }
+
+    /** Picks a suggestion: lists it (count 0 if it isn't near you), selects it and shows just it. */
+    void pick(Block b) {
+        if (countOf(b) == 0) picked.add(b);
+        selectedBlock = b;
+        picking = true;
+        searchBox.setValue(b.getName().getString());
+        picking = false;
+        suggestClosed = true;
+        suggestions = List.of();
+        rebuildList();
+        for (BlockList.Entry e : list.children()) if (e.block == b) list.setSelectedQuietly(e);
+        refresh();
+    }
+
+    /** Up / Down move through the suggestions; Enter or Tab picks; Esc closes them. */
+    boolean suggestKey(int key) {
+        if (!suggestShowing()) return false;
+        switch (key) {
+            case org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN -> suggestIndex = (suggestIndex + 1) % suggestions.size();
+            case org.lwjgl.glfw.GLFW.GLFW_KEY_UP -> suggestIndex = Math.floorMod(suggestIndex - 1, suggestions.size());
+            case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER, org.lwjgl.glfw.GLFW.GLFW_KEY_TAB ->
+                    pick(suggestions.get(suggestIndex));
+            case org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE -> suggestClosed = true;
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    boolean suggestClick(double mx, double my) {
+        if (!suggestShowing()) return false;
+        int x = searchBox.getX(), y = searchBox.getY() + ROW;
+        if (mx < x || mx >= x + w || my < y || my >= y + suggestions.size() * SUGGEST_H) return false;
+        pick(suggestions.get((int) (my - y) / SUGGEST_H));
+        return true;
+    }
+
+    /** Drawn by the screen after everything else, so it sits over the list. */
+    void renderSuggestions(GuiGraphics g, int mx, int my) {
+        if (!suggestShowing()) return;
+        int x = searchBox.getX(), y = searchBox.getY() + ROW, h = suggestions.size() * SUGGEST_H;
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
+        g.fill(x, y, x + w, y + h + 2, 0xFFA0A0A0);
+        g.fill(x + 1, y, x + w - 1, y + h + 1, 0xFF101010);
+        for (int i = 0; i < suggestions.size(); i++) {
+            Block b = suggestions.get(i);
+            int ry = y + i * SUGGEST_H;
+            boolean hover = mx >= x && mx < x + w && my >= ry && my < ry + SUGGEST_H;
+            if (i == suggestIndex || hover) g.fill(x + 1, ry, x + w - 1, ry + SUGGEST_H, i == suggestIndex ? 0xFF3A3A5A : 0xFF2A2A2A);
+            ItemStack icon = new ItemStack(b.asItem());
+            if (!icon.is(Items.AIR)) g.renderItem(icon, x + 2, ry + 1);
+            else {
+                g.fill(x + 4, ry + 3, x + 16, ry + 15, 0xFF000000);
+                g.fill(x + 5, ry + 4, x + 15, ry + 14, BlockOutlines.swatch(b));
+            }
+            long n = countOf(b);
+            String right = n > 0 ? String.format("%,d", n) : "";
+            int rw = font.width(right);
+            if (n > 0) g.drawString(font, right, x + w - rw - 4, ry + 5, 0xFF909090);
+            String mod = modName(b);
+            String name = b.getName().getString();
+            int tx = x + 22, room = x + w - rw - 8 - tx;
+            String shownName = font.plainSubstrByWidth(name, room);
+            g.drawString(font, shownName, tx, ry + 5, 0xFFFFFFFF);
+            if (mod != null && shownName.length() == name.length()) {
+                String m = font.plainSubstrByWidth(" · " + mod, room - font.width(name));
+                g.drawString(font, m, tx + font.width(name), ry + 5, 0xFF808080);
+            }
+        }
+        g.pose().popPose();
+    }
+
+    /** For the dev self-test: types into the search box (focused, as if typing). */
+    void typeForTest(String text) {
+        screen.setFocused(searchBox);
+        searchBox.setFocused(true);
+        searchBox.setValue(text);
+    }
+
+    List<Block> suggestionsForTest() {
+        return suggestShowing() ? suggestions : List.of();
+    }
+
+    List<Block> shownForTest() {
+        List<Block> out = new ArrayList<>();
+        for (BlockList.Entry e : list.children()) out.add(e.block);
+        return out;
     }
 
     private void preset(java.util.function.Predicate<Block> which) {

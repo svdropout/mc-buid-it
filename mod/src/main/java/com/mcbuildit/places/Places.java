@@ -141,10 +141,15 @@ public final class Places {
 
     /** Flies a player to a place (any dimension). */
     public static String teleport(ServerPlayer p, String dim, double x, double y, double z) {
+        return teleport(p, dim, x, y, z, p.getYRot(), p.getXRot());
+    }
+
+    /** Teleports to the middle of block (x, z), looking the way `yaw` / `pitch` say. */
+    public static String teleport(ServerPlayer p, String dim, double x, double y, double z, float yaw, float pitch) {
         ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dim));
         ServerLevel level = p.server.getLevel(key);
         if (level == null) return null;
-        p.teleportTo(level, x + 0.5, y, z + 0.5, p.getYRot(), p.getXRot());
+        p.teleportTo(level, x + 0.5, y, z + 0.5, yaw, pitch);
         return level.dimension().location().toString();
     }
 

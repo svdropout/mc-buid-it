@@ -17,14 +17,41 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 
-/** Client-only setup: the B key, the HUD panels and the settings screen. */
+/** Client-only setup: the Build panel key (Ctrl/Cmd+B), the HUD panels and the settings screen. */
 @Mod(value = McBuildIt.MOD_ID, dist = Dist.CLIENT)
 public final class McBuildItClient {
-    public static final KeyMapping OPEN = new KeyMapping("key.mcbuildit.open",
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, "key.categories.mcbuildit");
+    /**
+     * Opens and closes the Build panel: Ctrl+B, which Minecraft shows and reads as Cmd+B on a Mac.
+     * Plain B clashed with other mods' keys in big packs.
+     */
+    public static final KeyMapping OPEN = new KeyMapping("key.mcbuildit.open", KeyConflictContext.UNIVERSAL,
+            KeyModifier.CONTROL, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, "key.categories.mcbuildit");
+
+    /** True for a key press (with the modifiers held now) that is the Build panel key. */
+    static boolean isOpenKey(int key, int scan) {
+        return OPEN.isActiveAndMatches(InputConstants.getKey(key, scan));
+    }
+
+    /**
+     * Version 0.1 used plain B. Once, move a saved plain B to the new Ctrl/Cmd+B, so existing
+     * players get it too; after that, whatever key the player picks is left alone.
+     */
+    static void moveOldOpenKey(Minecraft mc) {
+        if (com.mcbuildit.ClientConfig.OPEN_KEY_MOVED.get()) return;
+        InputConstants.Key k = OPEN.getKey();
+        if (OPEN.getKeyModifier() == KeyModifier.NONE && k.getType() == InputConstants.Type.KEYSYM && k.getValue() == GLFW.GLFW_KEY_B) {
+            OPEN.setKeyModifierAndCode(KeyModifier.CONTROL, k);
+            KeyMapping.resetMapping();
+            mc.options.save();
+        }
+        com.mcbuildit.ClientConfig.OPEN_KEY_MOVED.set(true);
+        com.mcbuildit.ClientConfig.SPEC.save();
+    }
 
     /** Selection sizing: width, height, depth, each +/−. Numpad by default; rebindable. */
     public static final KeyMapping[] RESIZE = {
@@ -38,6 +65,16 @@ public final class McBuildItClient {
 
     /** Switches the sizing keys between changing the size and moving the corner. */
     public static final KeyMapping NUMPAD_MODE = key("numpad_mode", GLFW.GLFW_KEY_KP_1);
+
+    /** Flies back to the selection (same as Places → Your selection → Fly there). */
+    public static final KeyMapping FLY_TO_SELECTION = key("fly_to_selection", GLFW.GLFW_KEY_KP_0);
+
+    static void flyToSelection() {
+        Minecraft mc = Minecraft.getInstance();
+        if (!ClientBuild.flyToSelection() && mc.player != null) {
+            mc.player.displayClientMessage(Component.literal("Nothing selected to fly back to."), true);
+        }
+    }
 
     private static KeyMapping key(String name, int glfw) {
         return new KeyMapping("key.mcbuildit." + name, InputConstants.Type.KEYSYM, glfw, "key.categories.mcbuildit");
@@ -84,6 +121,10 @@ public final class McBuildItClient {
             toggleNumpad();
             return true;
         }
+        if (FLY_TO_SELECTION.matches(key, scan)) {
+            flyToSelection();
+            return true;
+        }
         for (int i = 0; i < RESIZE.length; i++) {
             if (RESIZE[i].matches(key, scan)) {
                 resize(i);
@@ -99,6 +140,7 @@ public final class McBuildItClient {
             e.register(OPEN);
             for (KeyMapping k : RESIZE) e.register(k);
             e.register(NUMPAD_MODE);
+            e.register(FLY_TO_SELECTION);
         });
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(McBuildIt.id("info"), InfoHud::render));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> BuildInput.preTick(Minecraft.getInstance()));
@@ -112,8 +154,14 @@ public final class McBuildItClient {
         ClientState.editResults = ClientBuild::onResult;
     }
 
+    private static boolean keyChecked;
+
     private static void onTick() {
         Minecraft mc = Minecraft.getInstance();
+        if (!keyChecked && mc.options != null) {
+            keyChecked = true;
+            moveOldOpenKey(mc);
+        }
         if (ClientState.buildMode() && mc.player != null && mc.player.getAbilities().getFlyingSpeed() < MIN_FLY_SPEED) {
             mc.player.getAbilities().setFlyingSpeed(MIN_FLY_SPEED);
         }
@@ -126,6 +174,9 @@ public final class McBuildItClient {
         }
         while (NUMPAD_MODE.consumeClick()) {
             if (ClientState.buildMode()) toggleNumpad();
+        }
+        while (FLY_TO_SELECTION.consumeClick()) {
+            if (ClientState.buildMode()) flyToSelection();
         }
         while (OPEN.consumeClick()) {
             if (mc.player == null) continue;

@@ -40,7 +40,7 @@ final class BuildTab implements Tab {
     private StringWidget summary, sizeLine;
     private MultiLineTextWidget numpadLine;
     private MultiLineTextWidget statusText, clipText;
-    private Button undo, redo, deselect;
+    private Button undo, redo, deselect, paste;
     private Button aiBuild, aiRetry, aiCancel;
     private MultiLineTextWidget aiStatus;
     private boolean aiWasBusy = AiFill.busy();
@@ -148,6 +148,23 @@ final class BuildTab implements Tab {
         row(action("Copy", b -> ClientBuild.send("copy")),
                 action("Cut", b -> ClientBuild.send("cut")),
                 action("Clear", b -> ClientBuild.send("clear")));
+        y += 6;
+        // Paste: what you copied or cut, placed at the selection's corner (the gold box).
+        clipText = text("", 0xE0E0E0);
+        row(rotate(ClientBuild.pasteTurns, v -> ClientBuild.pasteTurns = v / 90));
+        row(toggle("Flip E–W", ClientBuild.pasteFlipX, v -> ClientBuild.pasteFlipX = v),
+                toggle("Flip N–S", ClientBuild.pasteFlipZ, v -> ClientBuild.pasteFlipZ = v));
+        row(toggle("Don't change empty space", ClientBuild.pasteSkipAir, v -> ClientBuild.pasteSkipAir = v));
+        paste = Button.builder(Component.literal("Paste"), b -> {
+            CompoundTag t = new CompoundTag();
+            t.putInt("turns", ClientBuild.pasteTurns);
+            t.putBoolean("flipX", ClientBuild.pasteFlipX);
+            t.putBoolean("flipZ", ClientBuild.pasteFlipZ);
+            t.putBoolean("skipAir", ClientBuild.pasteSkipAir);
+            ClientBuild.send("paste", t);
+        }).tooltip(Tooltip.create(Component.literal(
+                "Goes with its corner at the selection's corner: the gold box. Move the selection to change where."))).build();
+        row(paste);
     }
 
     private void buildTransform() {
@@ -241,26 +258,14 @@ final class BuildTab implements Tab {
                 }));
             }
             case AI -> buildAi();
-            case CLIPBOARD -> {
-                clipText = text("", 0xE0E0E0);
-                row(rotate(ClientBuild.pasteTurns, v -> ClientBuild.pasteTurns = v / 90));
-                row(toggle("Flip E–W", ClientBuild.pasteFlipX, v -> ClientBuild.pasteFlipX = v),
-                        toggle("Flip N–S", ClientBuild.pasteFlipZ, v -> ClientBuild.pasteFlipZ = v));
-                row(toggle("Don't change empty space", ClientBuild.pasteSkipAir, v -> ClientBuild.pasteSkipAir = v));
-                text("Goes with its corner at the selection's corner: the gold box. Move the selection to change where.", 0xA0A0A0);
-                row(action("Place", b -> {
-                    CompoundTag t = new CompoundTag();
-                    t.putInt("turns", ClientBuild.pasteTurns);
-                    t.putBoolean("flipX", ClientBuild.pasteFlipX);
-                    t.putBoolean("flipZ", ClientBuild.pasteFlipZ);
-                    t.putBoolean("skipAir", ClientBuild.pasteSkipAir);
-                    ClientBuild.send("paste", t);
-                }));
-            }
         }
     }
 
     private void buildAi() {
+        row(Button.builder(Component.literal("Settings…"), b -> Minecraft.getInstance().setScreen(new SettingsScreen(screen))).build());
+        if (ApiKeyStore.get() == null) {
+            text("No API key yet: add yours in Settings.", 0xFF7070);
+        }
         EditBox ask = new EditBox(font, 0, 0, w, ROW, Component.literal("What to build"));
         ask.setMaxLength(com.mcbuildit.ai.DesignRequest.MAX_PROMPT);
         ask.setValue(AiFill.prompt);
@@ -283,10 +288,6 @@ final class BuildTab implements Tab {
                 .tooltip(Tooltip.create(Component.literal("Undo the last design and ask for a different one"))).build();
         aiCancel = Button.builder(Component.literal("Cancel"), b -> AiFill.cancel()).build();
         row(aiBuild, aiRetry, aiCancel);
-        if (ApiKeyStore.get() == null) {
-            text("No API key yet: add yours in Settings.", 0xFF7070);
-        }
-        row(Button.builder(Component.literal("Settings…"), b -> Minecraft.getInstance().setScreen(new SettingsScreen(screen))).build());
         aiStatus = text("", 0xE0E0E0);
         // Room for a two-line result below the status.
         y += 18;
@@ -502,14 +503,14 @@ final class BuildTab implements Tab {
         if (numpadLine != null) numpadLine.setMessage(Component.literal(McBuildItClient.numpadModeText()));
         if (clipText != null) {
             clipText.setMessage(ClientBuild.clipSize == null
-                    ? Component.literal("The clipboard is empty: Copy or Cut in Select first.").withStyle(ChatFormatting.GRAY)
+                    ? Component.literal("The clipboard is empty: Copy or Cut first.").withStyle(ChatFormatting.GRAY)
                     : Component.literal("Clipboard: " + ClientBuild.clipSize[0] + " × " + ClientBuild.clipSize[1] + " × "
                             + ClientBuild.clipSize[2] + " · " + ClientBuild.clipCount + " blocks"));
         }
-        boolean needClip = ClientBuild.section == ClientBuild.Section.FILL && ClientBuild.fillKind == ClientBuild.FillKind.CLIPBOARD;
         for (AbstractWidget a : actions) {
-            a.active = !ClientBuild.busy && s != null && (!needClip || ClientBuild.clipSize != null);
+            a.active = !ClientBuild.busy && s != null;
         }
+        if (paste != null) paste.active = !ClientBuild.busy && s != null && ClientBuild.clipSize != null;
         refreshAi();
         undo.active = !ClientBuild.busy && ClientBuild.undoLabel != null;
         redo.active = !ClientBuild.busy && ClientBuild.redoLabel != null;

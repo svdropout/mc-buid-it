@@ -88,6 +88,14 @@ public final class PlacesTests {
         if (!EditService.lastResult.ok()) h.fail("teleport: " + EditService.lastResult.message());
         if (!p.blockPosition().equals(target)) h.fail("at " + p.blockPosition() + ", wanted " + target);
         if (!EditService.lastResult.message().equals("Flew to Test spot.")) h.fail("message " + EditService.lastResult.message());
+        // With yaw / pitch (fly back to the selection): you land facing that way.
+        t.putFloat("yaw", 90f);
+        t.putFloat("pitch", 20f);
+        EditService.handle(p, "teleport", t);
+        if (!EditService.lastResult.ok()) h.fail("teleport with yaw: " + EditService.lastResult.message());
+        if (Math.abs(net.minecraft.util.Mth.wrapDegrees(p.getYRot() - 90f)) > 0.01f || Math.abs(p.getXRot() - 20f) > 0.01f) {
+            h.fail("facing yaw " + p.getYRot() + " pitch " + p.getXRot() + ", wanted 90 / 20");
+        }
         t.putString("dim", "minecraft:nowhere");
         EditService.handle(p, "teleport", t);
         if (EditService.lastResult.ok()) h.fail("an unknown dimension should be refused");
