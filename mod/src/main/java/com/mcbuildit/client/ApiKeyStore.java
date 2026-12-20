@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 
 /**
@@ -47,17 +48,38 @@ public final class ApiKeyStore {
     }
 
     public static synchronized void save(String key) throws IOException {
-        String k = key.trim();
-        Files.createDirectories(FILE.getParent());
-        Files.writeString(FILE, k, StandardCharsets.UTF_8);
-        try {
-            Files.setPosixFilePermissions(FILE.getParent(), PosixFilePermissions.fromString("rwx------"));
-            Files.setPosixFilePermissions(FILE, PosixFilePermissions.fromString("rw-------"));
-        } catch (UnsupportedOperationException ignored) {
-            // Windows: the file is in the user's own profile folder.
-        }
-        cached = k;
+        save(FILE, key);
+        cached = key.trim();
         loaded = true;
+    }
+
+    /**
+     * Writes the key so it is never readable by anyone else, not even for a moment: the folder
+     * and a temporary file are created private (owner only) before the key goes in, and the
+     * finished file then replaces the old one in one step.
+     */
+    public static void save(Path file, String key) throws IOException {
+        Path dir = file.getParent();
+        boolean posix = dir.getFileSystem().supportedFileAttributeViews().contains("posix");
+        if (posix) {
+            if (!Files.isDirectory(dir)) {
+                Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+            }
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        } else {
+            // Windows: the folder is in the user's own profile, which only they can open.
+            Files.createDirectories(dir);
+        }
+        Path tmp = posix
+                ? Files.createTempFile(dir, ".anthropic-key", ".tmp",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+                : Files.createTempFile(dir, ".anthropic-key", ".tmp");
+        try {
+            Files.writeString(tmp, key.trim(), StandardCharsets.UTF_8);
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     public static synchronized void remove() throws IOException {
