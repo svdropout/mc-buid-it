@@ -452,6 +452,8 @@ final class BuildTab implements Tab {
         return new Box(Mth.floor(p.getX()), Mth.floor(p.getY()), Mth.floor(p.getZ()), d[0], d[1], d[2]);
     }
 
+    // The Corner row is the anchor (the corner you clicked); the Size row grows the box away from it.
+
     private void nudgeCorner(int axis, int d) {
         Box s = selectionOrNew();
         ClientBuild.setSelection(s.moved(axis == 0 ? d : 0, axis == 1 ? d : 0, axis == 2 ? d : 0));
@@ -460,22 +462,31 @@ final class BuildTab implements Tab {
     private void nudgeSize(int axis, int d) {
         Box s = selectionOrNew();
         int[] z = {s.sx(), s.sy(), s.sz()};
-        z[axis] = Math.max(1, Math.min(Box.MAX_SIDE, z[axis] + d));
-        ClientBuild.setSelection(new Box(s.x(), s.y(), s.z(), z[0], z[1], z[2]));
+        ClientBuild.setWorldSize(s, axis, z[axis] + d);
     }
 
     private void setCorner(int axis, String v) {
         Integer n = parse(v);
         if (refreshing || n == null) return;
         Box s = selectionOrNew();
-        ClientBuild.setSelection(new Box(axis == 0 ? n : s.x(), axis == 1 ? n : s.y(), axis == 2 ? n : s.z(), s.sx(), s.sy(), s.sz()));
+        int[] a = ClientBuild.anchorXyz(s);
+        int d = n - a[axis];
+        ClientBuild.setSelection(s.moved(axis == 0 ? d : 0, axis == 1 ? d : 0, axis == 2 ? d : 0));
     }
 
     private void setSize(int axis, String v) {
         Integer n = parse(v);
         if (refreshing || n == null || n < 1) return;
-        Box s = selectionOrNew();
-        ClientBuild.setSelection(new Box(s.x(), s.y(), s.z(), axis == 0 ? n : s.sx(), axis == 1 ? n : s.sy(), axis == 2 ? n : s.sz()));
+        ClientBuild.setWorldSize(selectionOrNew(), axis, n);
+    }
+
+    /** Test only: presses a Size ▲ (+) or ▼ (−) button and returns the Corner fields' text. */
+    String[] nudgeSizeForTest(int axis, int d) {
+        nudgeSize(axis, d);
+        refresh();
+        String[] out = new String[3];
+        for (int i = 0; i < 3; i++) out[i] = corner[i] == null ? "" : corner[i].getValue();
+        return out;
     }
 
     // ---- refresh from state ----
@@ -487,7 +498,7 @@ final class BuildTab implements Tab {
         }
         refreshing = true;
         Box s = ClientBuild.selection;
-        int[] c = s == null ? null : new int[] {s.x(), s.y(), s.z()};
+        int[] c = s == null ? null : ClientBuild.anchorXyz(s);
         int[] z = s == null ? null : new int[] {s.sx(), s.sy(), s.sz()};
         for (int i = 0; i < 3; i++) {
             if (corner[i] != null) setIfIdle(corner[i], c == null ? "" : String.valueOf(c[i]));

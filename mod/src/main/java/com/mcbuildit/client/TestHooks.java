@@ -39,6 +39,12 @@ public final class TestHooks {
         return t.needsNameForTest();
     }
 
+    /** Presses Size ▲/▼ in the open Build panel; returns the Corner fields' text afterwards. */
+    public static String[] panelNudgeSize(int axis, int d) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        return mc.screen instanceof BuildScreen s ? s.buildTab().nudgeSizeForTest(axis, d) : null;
+    }
+
     public static boolean flyToSelection() {
         return ClientBuild.flyToSelection();
     }

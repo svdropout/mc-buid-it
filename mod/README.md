@@ -30,7 +30,7 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   Tick a block (or press **Ores** / **Chests**) to outline it through walls, the nearest 2,000
   in 9×9 chunks; the outlines stay while the panel is closed and work with Sodium/Embeddium.
   **Use for Fill** makes it the block for Fill → Block.
-- **Build tab:** Select (Corner and Size with ▲ ▼ buttons, Deselect, Copy, Cut, Clear, and
+- **Build tab:** Select (Corner = the clicked corner, Size grows away from it, with ▲ ▼ buttons, Deselect, Copy, Cut, Clear, and
   Paste with Rotate / Flip / Don't change empty space: it places what you copied at the
   selection's corner, gold outline), Transform (move, rotate around the center, flip, duplicate;
   blue outline shows where it goes) and Fill (Block, Land, AI). Land generates rolling hills

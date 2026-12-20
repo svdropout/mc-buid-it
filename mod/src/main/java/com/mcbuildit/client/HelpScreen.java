@@ -43,7 +43,8 @@ public final class HelpScreen extends Screen {
         section(t, "With the panel open", false);
         line(t, key(McBuildItClient.OPEN) + " opens and closes the panel. You can still fly. Click the world beside the panel "
                 + "to put the corner on a block, Alt+click to put it in the air there, and drag with the right mouse button to look around.");
-        line(t, "The ▲ ▼ buttons next to Corner and Size change them by 1 (Shift: 5). Enter leaves a text field.");
+        line(t, "Corner is the block you clicked; Size grows or shrinks the box away from it, so the corner stays put. "
+                + "The ▲ ▼ buttons change them by 1 (Shift: 5). Enter leaves a text field.");
         line(t, "Ctrl+Z undoes, Ctrl+Shift+Z redoes.");
         section(t, "Places", false);
         line(t, "The world spawn, players, your bed, where you last died, and the structures and dungeons found so far "

@@ -203,6 +203,10 @@ public final class BuildScreen extends Screen {
         bar.selectTab(tabList.indexOf(buildTab), false);
     }
 
+    BuildTab buildTab() {
+        return buildTab;
+    }
+
     BlocksTab blocksTab() {
         return blocksTab;
     }

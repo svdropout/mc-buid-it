@@ -103,6 +103,22 @@ public final class ClientBuild {
         onChange.run();
     }
 
+    /** The anchor (the clicked corner, lower front right seen from `facing`) as x, y, z. */
+    public static int[] anchorXyz(Box b) {
+        BlockPos a = anchorOf(b, facing);
+        return new int[] {a.getX(), a.getY(), a.getZ()};
+    }
+
+    /**
+     * Sets one world-axis size (0 X, 1 Y, 2 Z) of `b` and makes it the selection. The anchor stays
+     * where it is and the box grows or shrinks on the side away from it.
+     */
+    public static void setWorldSize(Box b, int axis, int size) {
+        int[] z = {b.sx(), b.sy(), b.sz()};
+        z[axis] = Math.max(1, Math.min(Box.MAX_SIDE, size));
+        setSelection(b.placeAtCorner(facing, z[0], z[1], z[2]));
+    }
+
     /**
      * Numpad corner mode: axis 0 moves the box to your left (+) or right (−), 1 up or down, 2
      * away from you or back. The size stays.

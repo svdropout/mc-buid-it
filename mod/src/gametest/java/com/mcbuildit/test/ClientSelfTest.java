@@ -70,6 +70,18 @@ public final class ClientSelfTest {
                         String.format("%.2f", mc.player.position().distanceTo(start)), mc.player.input.getClass().getSimpleName(),
                         mc.player.position().distanceTo(start) > 1 ? "OK" : "WRONG");
             }
+            case 128 -> {
+                // #16: Size X ▲ in the panel keeps the anchor, and Corner shows the anchor.
+                BlockPos before = ClientBuild.anchorOf(ClientBuild.selection, ClientBuild.facing);
+                int sx = ClientBuild.selection.sx();
+                String[] shown = com.mcbuildit.client.TestHooks.panelNudgeSize(0, 2);
+                BlockPos after = ClientBuild.anchorOf(ClientBuild.selection, ClientBuild.facing);
+                boolean ok = after.equals(before) && ClientBuild.selection.sx() == sx + 2 && shown != null
+                        && shown[0].equals(String.valueOf(after.getX())) && shown[1].equals(String.valueOf(after.getY()))
+                        && shown[2].equals(String.valueOf(after.getZ()));
+                McBuildIt.LOG.info("SELFTEST panel Size X +2 facing={} anchor {} -> {} sx {} -> {} corner fields={} {}", ClientBuild.facing,
+                        before, after, sx, ClientBuild.selection.sx(), shown == null ? "none" : String.join(" ", shown), ok ? "OK" : "WRONG");
+            }
             case 130 -> shot(mc, "2-panel-select");
             case 140 -> ClientBuild.send("copy");
             case 170 -> { shot(mc, "3-after-copy"); McBuildIt.LOG.info("SELFTEST status={} clip={}", ClientBuild.status, ClientBuild.clipSize != null); }
@@ -353,6 +365,30 @@ public final class ClientSelfTest {
             boolean inside = box.aabb().contains(Vec3.atCenterOf(farLeft));
             McBuildIt.LOG.info("SELFTEST corner math facing={} box={} {}", f, box, back.equals(a) && inside ? "OK" : "WRONG");
         }
+        // Size fields (#16): changing X, Y or Z keeps the anchor and grows the box away from it.
+        Direction was = ClientBuild.facing;
+        for (Direction f : Direction.Plane.HORIZONTAL) {
+            ClientBuild.facing = f;
+            ClientBuild.setSelection(ClientBuild.boxFromForTest(a, f, 4, 3, 6));
+            boolean ok = true;
+            StringBuilder seen = new StringBuilder();
+            for (int axis = 0; axis < 3; axis++) {
+                for (int d : new int[] {+3, -2}) {
+                    var before = ClientBuild.selection;
+                    int[] want = {before.sx(), before.sy(), before.sz()};
+                    want[axis] += d;
+                    ClientBuild.setWorldSize(before, axis, want[axis]);
+                    var after = ClientBuild.selection;
+                    int[] anchor = ClientBuild.anchorXyz(after);
+                    boolean same = anchor[0] == a.getX() && anchor[1] == a.getY() && anchor[2] == a.getZ();
+                    boolean sized = after.sx() == want[0] && after.sy() == want[1] && after.sz() == want[2];
+                    if (!same || !sized) { ok = false; seen.append(" axis").append(axis).append(d > 0 ? "+" : "").append(d).append("->").append(after); }
+                }
+            }
+            McBuildIt.LOG.info("SELFTEST size keeps anchor facing={} final={}{} {}", f, ClientBuild.selection, seen, ok ? "OK" : "WRONG");
+        }
+        ClientBuild.facing = was;
+        ClientBuild.setSelection(null);
     }
 
     private static void shot(Minecraft mc, String name) {
