@@ -89,7 +89,20 @@ public final class ClientSelfTest {
             case 200 -> shot(mc, "4-panel-transform");
             case 210 -> { ClientBuild.section = ClientBuild.Section.SELECT; ((BuildScreen) mc.screen).rebuildForTest(); }
             case 230 -> shot(mc, "5-select-paste");
-            case 240 -> { ClientBuild.fillKind = ClientBuild.FillKind.BLOCK; ((BuildScreen) mc.screen).rebuildForTest(); }
+            case 240 -> { ClientBuild.section = ClientBuild.Section.FILL; ClientBuild.fillKind = ClientBuild.FillKind.BLOCK; ((BuildScreen) mc.screen).rebuildForTest(); }
+            case 248 -> McBuildIt.LOG.info("SELFTEST fill typeahead 'polished and' -> {}",
+                    com.mcbuildit.client.TestHooks.fillSuggestions("polished and"));
+            case 252 -> shot(mc, "6a-fill-typeahead");
+            case 254 -> {
+                String got = com.mcbuildit.client.TestHooks.pickFillSuggestion();
+                McBuildIt.LOG.info("SELFTEST fill typeahead picked '{}' {}", got, "polished_andesite".equals(got) ? "OK" : "WRONG");
+                var again = com.mcbuildit.client.TestHooks.fillSuggestions("stone_br");
+                McBuildIt.LOG.info("SELFTEST fill typeahead 'stone_br' -> {} {}", again,
+                        again != null && !again.isEmpty() && again.get(0).equals("minecraft:stone_bricks") ? "OK" : "WRONG");
+                com.mcbuildit.client.TestHooks.pickFillSuggestion();
+                var none = com.mcbuildit.client.TestHooks.fillSuggestions("oak_stairs[facing=east]");
+                McBuildIt.LOG.info("SELFTEST fill typeahead hides for block states -> {} {}", none, none != null && none.isEmpty() ? "OK" : "WRONG");
+            }
             case 260 -> shot(mc, "6-panel-fill-block");
             case 270 -> { CompoundTag a = new CompoundTag(); a.putString("block", "glass"); a.putInt("mode", 1); ClientBuild.send("fill_block", a); }
             case 310 -> { shot(mc, "7-after-fill"); McBuildIt.LOG.info("SELFTEST status={} undo={}", ClientBuild.status, ClientBuild.undoLabel); }

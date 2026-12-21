@@ -112,7 +112,11 @@ final class BuildTab implements Tab {
 
     // ---- building ----
 
+    /** Fill → Block's type-ahead, while that field is showing; null otherwise. */
+    BlockTypeahead fillTypeahead;
+
     private void build() {
+        fillTypeahead = null;
         Button[] secs = new Button[3];
         for (ClientBuild.Section s : ClientBuild.Section.values()) {
             Button b = Button.builder(Component.translatable("mcbuildit.build." + s.name().toLowerCase()), x -> {
@@ -223,7 +227,15 @@ final class BuildTab implements Tab {
                 block.setMaxLength(200);
                 block.setValue(ClientBuild.fillBlock);
                 block.setHint(Component.literal("stone, oak_planks, glass…").withStyle(ChatFormatting.DARK_GRAY));
-                block.setResponder(v -> ClientBuild.fillBlock = v);
+                // The same type-ahead as the Blocks search; picking puts the block's id in the box.
+                fillTypeahead = new BlockTypeahead(block, font, w, java.util.Set::of, b -> 0, b -> {
+                    fillTypeahead.setQuietly(BlockTypeahead.shortId(b));
+                    ClientBuild.fillBlock = block.getValue();
+                });
+                block.setResponder(v -> {
+                    ClientBuild.fillBlock = v;
+                    fillTypeahead.update();
+                });
                 row(block);
                 row(CycleButton.<Integer>builder(v -> Component.literal(v == 0 ? "Everything" : v == 1 ? "Empty space" : "Solid blocks"))
                         .withValues(0, 1, 2).withInitialValue(ClientBuild.fillMode)
@@ -478,6 +490,17 @@ final class BuildTab implements Tab {
         Integer n = parse(v);
         if (refreshing || n == null || n < 1) return;
         ClientBuild.setWorldSize(selectionOrNew(), axis, n);
+    }
+
+    /** Test only: focuses Fill → Block and types into it. */
+    void typeFillForTest(String text) {
+        for (var wdg : widgets) {
+            if (wdg instanceof EditBox e && e.getMessage().getString().equals("Block")) {
+                screen.setFocused(e);
+                e.setFocused(true);
+                e.setValue(text);
+            }
+        }
     }
 
     /** Test only: presses a Size ▲ (+) or ▼ (−) button and returns the Corner fields' text. */

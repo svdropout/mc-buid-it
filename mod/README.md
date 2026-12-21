@@ -33,7 +33,7 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
 - **Build tab:** Select (Corner = the clicked corner, Size grows away from it, with ▲ ▼ buttons, Deselect, Copy, Cut, Clear, and
   Paste with Rotate / Flip / Don't change empty space: it places what you copied at the
   selection's corner, gold outline), Transform (move, rotate around the center, flip, duplicate;
-  blue outline shows where it goes) and Fill (Block, Land, AI). Land generates rolling hills
+  blue outline shows where it goes) and Fill (Block, with the same type-ahead as the Blocks search; Land; AI). Land generates rolling hills
   that join the ground around the selection, or
   fills it flat; Ground picks grass, sand, snow… or matches the surroundings. Undo / Redo / ? at
   the bottom.

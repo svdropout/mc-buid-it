@@ -77,7 +77,7 @@ The panel
   - **Select**: set the corner and size exactly, deselect, copy, cut, clear, and **Paste** what
     you copied (rotated or flipped if you like) at the selection's corner.
   - **Transform**: move, rotate, flip, duplicate.
-  - **Fill**: a block, land (hills or flat ground that blends into the area around it), or AI.
+  - **Fill**: a block (type its name and pick it from the suggestions), land (hills or flat ground that blends into the area around it), or AI.
     Everything can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z).
 - **Library**: type a name, then **Save Selection** (the blocks in the selection) or **Save
   Clipboard** (what you last copied or cut), and place it again anywhere, rotated or flipped.

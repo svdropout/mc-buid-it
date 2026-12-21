@@ -60,7 +60,7 @@ public final class HelpScreen extends Screen {
         line(t, "Copy, Cut and Clear work on the selection. Paste places what you copied or cut with its corner at the "
                 + "selection's corner (the gold box), turned or flipped as set above it; move the selection to change where.");
         section(t, "Fill", false);
-        line(t, "Block fills with one block. Land makes natural ground: Hills generates rolling terrain that joins the "
+        line(t, "Block fills with one block: type its name and pick it from the suggestions, as in the Blocks search. Land makes natural ground: Hills generates rolling terrain that joins the "
                 + "ground around it; Flat fills the whole selection. AI designs something from your description; drop up "
                 + "to 3 images on the window to show it what you mean. Settings… (at the top) is where your API key goes.");
         section(t, "Library", false);

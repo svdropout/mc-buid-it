@@ -24,7 +24,7 @@ public final class TestHooks {
     /** Picks the highlighted suggestion (as Enter does); returns the ids the list shows after. */
     public static java.util.List<String> pickSuggestion() {
         BlocksTab t = screen().blocksTab();
-        t.suggestKey(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER);
+        t.typeahead().key(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER);
         return t.shownForTest().stream().map(BlocksTab::id).toList();
     }
 
@@ -43,6 +43,21 @@ public final class TestHooks {
     public static String[] panelNudgeSize(int axis, int d) {
         var mc = net.minecraft.client.Minecraft.getInstance();
         return mc.screen instanceof BuildScreen s ? s.buildTab().nudgeSizeForTest(axis, d) : null;
+    }
+
+    /** Types into Build → Fill → Block (focused) and returns the suggested block ids. */
+    public static java.util.List<String> fillSuggestions(String text) {
+        BuildTab t = screen().buildTab();
+        if (t.fillTypeahead == null) return null;
+        t.typeFillForTest(text);
+        return t.fillTypeahead.suggestions().stream().map(BlocksTab::id).toList();
+    }
+
+    /** Presses Enter in Fill → Block's type-ahead; returns the Fill block text afterwards. */
+    public static String pickFillSuggestion() {
+        BuildTab t = screen().buildTab();
+        if (t.fillTypeahead != null) t.fillTypeahead.key(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER);
+        return ClientBuild.fillBlock;
     }
 
     public static boolean flyToSelection() {

@@ -87,8 +87,9 @@ public final class BuildScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        // The Blocks tab's type-ahead takes Up / Down / Enter / Tab / Esc while it's showing.
-        if (tabs.getCurrentTab() == blocksTab && blocksTab.suggestKey(key)) return true;
+        // A block type-ahead takes Up / Down / Enter / Tab / Esc while it's showing.
+        BlockTypeahead ta = typeahead();
+        if (ta != null && ta.key(key)) return true;
         // Enter or Esc in a field gives the keys back to flying (Esc doesn't close the panel then).
         if (typing() && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_ESCAPE)) {
             setFocused(null);
@@ -158,7 +159,8 @@ public final class BuildScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
         super.render(g, mx, my, pt);
-        if (tabs.getCurrentTab() == blocksTab) blocksTab.renderSuggestions(g, mx, my);
+        BlockTypeahead ta = typeahead();
+        if (ta != null) ta.render(g, mx, my);
         // A thin scroll bar when the Build tab's content doesn't fit.
         if (tabs.getCurrentTab() == buildTab && buildTab.maxScroll > 0) {
             int top = buildTab.contentTop, bottom = buildTab.contentBottom, h = bottom - top;
@@ -201,6 +203,13 @@ public final class BuildScreen extends Screen {
     /** For the dev self-test. */
     public void showBuildForTest() {
         bar.selectTab(tabList.indexOf(buildTab), false);
+    }
+
+    /** The block type-ahead on the current tab (Blocks search, or Build → Fill → Block), if any. */
+    private BlockTypeahead typeahead() {
+        if (tabs.getCurrentTab() == blocksTab) return blocksTab.typeahead();
+        if (tabs.getCurrentTab() == buildTab) return buildTab.fillTypeahead;
+        return null;
     }
 
     BuildTab buildTab() {
@@ -278,7 +287,8 @@ public final class BuildScreen extends Screen {
     /** Clicking the world beside the panel puts the selection on the block under the mouse. */
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (tabs.getCurrentTab() == blocksTab && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && blocksTab.suggestClick(mx, my)) return true;
+        BlockTypeahead ta = typeahead();
+        if (ta != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && ta.click(mx, my)) return true;
         if (overWorld(mx) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             setFocused(null);
             if (hasAltDown()) {
