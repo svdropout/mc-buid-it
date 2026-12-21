@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MC Build It status</title>
+<meta name="claude:search" content="A project README and status page for MC Build It, a browser Minecraft world explorer and a NeoForge 1.21.1 mod that adds a Build game mode. It maps the git branches, GitHub releases and issues, where files live, how to build and release, and what comes next. Styled like a grass and dirt block with a branch map at the top.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141612);--ink:light-dark(#1b1d1a,#ecefe8);--mute:light-dark(#5b6157,#a9b0a3);--line:light-dark(#dfe3da,#2c3129);--grass:#4f8a2f;--grass2:#3d6e23;--dirt:#7a5230;--dirt2:#5e3f25;--gold:#f2c94c;--stone:light-dark(#eef0ec,#1d211b);--red:#d9543f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Pixelify Sans",Inter,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px)}
+h2{font-size:clamp(26px,3.6vw,34px);margin-bottom:14px}
+h3{font-size:20px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:inherit;text-underline-offset:3px}
+code{font:14px/1.4 ui-monospace,Menlo,monospace;background:var(--stone);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--stone);padding:12px 14px;border-radius:4px;margin:0 0 12px}
+pre code{background:none;padding:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.top{background:var(--grass);color:#fff;padding-bottom:28px}
+.top p{color:#e9f3df}
+.dirt{height:22px;background:repeating-linear-gradient(90deg,var(--dirt) 0 22px,var(--dirt2) 22px 44px)}
+.lead{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:18px}
+@media(max-width:820px){.lead{grid-template-columns:minmax(0,1fr)}}
+.now{background:var(--grass2);padding:16px 18px;border-radius:4px}
+.now strong{color:var(--gold)}
+.ver{font:600 clamp(48px,9vw,84px)/1 "Pixelify Sans",Inter,sans-serif;color:var(--gold)}
+.steps{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
+.steps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;align-items:start}
+.steps b{display:inline-grid;place-items:center;width:28px;height:28px;background:var(--gold);color:#2a2410;border-radius:3px;font-family:"Pixelify Sans",sans-serif}
+.nav{display:flex;gap:18px;flex-wrap:nowrap;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);font-size:15px}
+.nav a{flex:none;text-decoration:none;color:var(--mute)}
+.nav a:hover{color:var(--ink)}
+@media(min-width:900px){.nav{position:sticky;top:0;background:var(--bg);z-index:2}}
+/* branch map */
+.map{background:#1d2a14;border-radius:4px;padding:18px 16px 10px;margin-top:22px}
+.lane{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:16px}
+.lane .nm{font:600 15px/1.2 "Pixelify Sans",sans-serif;color:#fff}
+.track{position:relative;height:48px}
+.bar{position:absolute;top:13px;height:8px;border-radius:2px}
+.pin{position:absolute;top:0;transform:translateX(-50%);text-align:center;font-size:13px;line-height:1.1;color:#fff;white-space:nowrap}
+.pin i{display:block;width:12px;height:12px;margin:11px auto 2px;border-radius:2px;background:#fff}
+.pin.g i{background:var(--gold)}
+.pin span{position:absolute;top:-2px;left:50%;transform:translateX(-50%)}
+.pin.b span{top:28px}
+.legend{color:#c8d6bb;font-size:13px;margin:4px 0 0}
+/* sections */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{border:1px solid var(--line);border-radius:4px;padding:16px}
+.card p:last-child{margin:0}
+.tag{display:inline-block;font-size:13px;padding:1px 7px;border-radius:3px;background:var(--stone);margin-right:4px}
+.tag.live{background:var(--grass);color:#fff}
+.tag.warn{background:var(--red);color:#fff}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+.alt{background:var(--stone)}
+.rel{display:grid;gap:10px}
+.rel div{display:grid;grid-template-columns:90px minmax(0,1fr);gap:12px;align-items:baseline}
+.rel b{font:600 20px/1 "Pixelify Sans",sans-serif;color:var(--grass)}
+ul{margin:0 0 12px;padding-left:20px}
+li{margin-bottom:4px}
+.rules li::marker{color:var(--red)}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.lane{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+<div class="in">
+<h1>MC Build It: where we left off</h1>
+<p style="margin-top:10px">Status as of 20 December 2026. A browser Minecraft world explorer (the website) and a NeoForge 1.21.1 mod that adds <code>/gamemode build</code>, both in one private GitHub repo.</p>
+
+<div class="lead">
+<div class="now">
+<div class="ver">0.2.2</div>
+<p style="margin:6px 0 0"><strong>The mod is frozen at 0.2.2 for testing.</strong> It's a GitHub pre-release, installed in the CurseForge instance <em>Better MC Mod Test</em>. Everything is committed and pushed; no local changes are waiting.</p>
+</div>
+<div>
+<h3 style="color:#fff">Next steps</h3>
+<ol class="steps">
+<li><b>1</b><span>Make tutorials for 0.2.2 (selecting, Fill, Library, AI, Places, Blocks).</span></li>
+<li><b>2</b><span>Share the 0.2.2 zip with testers and collect feedback.</span></li>
+<li><b>3</b><span>Turn feedback into GitHub Issues (labels <code>mod</code> + <code>needs review</code>), then prioritize in planning before changing code.</span></li>
+</ol>
+</div>
+</div>
+
+<div class="map" aria-label="Branch map">
+<div class="lane"><div class="nm">main</div><div class="track">
+<div class="bar" style="left:0;width:38%;background:#9bd37a"></div>
+<div class="pin" style="left:36%"><span>v1-pre-refactor</span><i></i></div>
+</div></div>
+<div class="lane"><div class="nm">refactor</div><div class="track">
+<div class="bar" style="left:36%;width:22%;background:#8fc3ff"></div>
+<div class="pin" style="left:57%"><span>+4 commits</span><i></i></div>
+</div></div>
+<div class="lane"><div class="nm">mod</div><div class="track">
+<div class="bar" style="left:57%;width:43%;background:var(--gold)"></div>
+<div class="pin g" style="left:68%"><span>0.1.0</span><i></i></div>
+<div class="pin g" style="left:82%"><span>0.2.0</span><i></i></div>
+<div class="pin g b" style="left:90%"><span>0.2.1</span><i></i></div>
+<div class="pin g" style="left:97%"><span>0.2.2</span><i></i></div>
+</div></div>
+<p class="legend">Each branch starts at the tip of the one above it. <code>main</code> = live website, <code>refactor</code> = new website UI (not merged), <code>mod</code> = refactor + the Minecraft mod.</p>
+</div>
+</div>
+</header>
+<div class="dirt"></div>
+
+<nav class="nav scroll">
+<a href="#branches">Branches</a><a href="#github">GitHub</a><a href="#releases">Releases</a><a href="#issues">Issues</a><a href="#where">Where things live</a><a href="#build">Build &amp; release</a><a href="#rules">Ground rules</a><a href="#notes">Notes</a>
+</nav>
+
+<section class="band" id="branches"><div class="in">
+<h2>Three branches, each built on the last</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Branch</th><th>Tip</th><th>What it is</th><th>Deploys to</th></tr></thead>
+<tbody>
+<tr><td><code>main</code></td><td><code>fe6d459</code> · 17 Dec</td><td>The live website (Vite + TypeScript + three.js, Node server, Railway Postgres, email + password sign-in). Unchanged since tag <code>v1-pre-refactor</code>.</td><td><span class="tag live">production</span> <a href="https://web-production-96dc3c79.up.railway.app">web-production-96dc3c79.up.railway.app</a>. Pushing <code>main</code> deploys it.</td></tr>
+<tr><td><code>refactor</code></td><td><code>8291195</code> · 19 Dec</td><td>The website UI refactor: panels on every tab, simpler Select, Edit and Place folded into Select and Fill. 4 commits ahead of <code>main</code>, not merged.</td><td><span class="tag">preview</span> <a href="https://web-refactor.up.railway.app">web-refactor.up.railway.app</a> (Railway env <code>refactor</code>, its own empty Postgres)</td></tr>
+<tr><td><code>mod</code></td><td><code>bba66c4</code> · 20 Dec</td><td>Everything in <code>refactor</code> plus the mod in <code>mod/</code> (15 commits). Version 0.2.2.</td><td>Not deployed. Released as zips on GitHub.</td></tr>
+</tbody></table></div>
+<p style="margin-top:12px">Tag <code>v1-pre-refactor</code> (<code>fe6d459</code>) marks the last <code>main</code> before the UI refactor. Neither <code>refactor</code> nor <code>mod</code> has been merged into <code>main</code>.</p>
+</div></section>
+
+<section class="band alt" id="github"><div class="in">
+<h2>GitHub</h2>
+<div class="grid">
+<div class="card"><h3>Repository</h3><p><a href="https://github.com/svdropout/mc-buildit">github.com/svdropout/mc-buildit</a> <span class="tag warn">private</span></p><p>Code isn't public. The mod's MIT license is inside the release zip.</p></div>
+<div class="card"><h3>Releases</h3><p><a href="https://github.com/svdropout/mc-buildit/releases">All releases</a>. Every mod release is a pre-release named <code>mcbuildit-vX.Y.Z</code> with one zip: jar, player README, LICENSE.</p></div>
+<div class="card"><h3>Issues = backlog</h3><p><a href="https://github.com/svdropout/mc-buildit/issues">Issues</a>. Labels: <code>mod</code> / <code>website</code>, <code>bug</code> / <code>enhancement</code>, <code>P1 - next</code>, <code>P2 - soon</code>, <code>P3 - later</code>, <code>needs review</code>. Each issue ends with a <em>Decisions</em> section, and <em>Open questions</em> while it's in review.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="releases"><div class="in">
+<h2>Four releases in two days</h2>
+<div class="rel">
+<div><b>0.2.2</b><span>Fill → Block suggests blocks as you type, like the Blocks search. <a href="https://github.com/svdropout/mc-buildit/releases/tag/mcbuildit-v0.2.2">Release</a></span></div>
+<div><b>0.2.1</b><span>Size X/Y/Z keeps the clicked corner fixed; Corner fields show that corner (#16). <a href="https://github.com/svdropout/mc-buildit/releases/tag/mcbuildit-v0.2.1">Release</a></span></div>
+<div><b>0.2.0</b><span>Ctrl/Cmd+B opens the panel (B moved once), heavier white outlines, block type-ahead, "Your selection" in Places + Numpad 0, Paste moved to Select, AI Settings above the prompt, Save Selection / Save Clipboard, Mini Map setting removed. <a href="https://github.com/svdropout/mc-buildit/releases/tag/mcbuildit-v0.2.0">Release</a></span></div>
+<div><b>0.1.0</b><span>First build: Build mode, panel (Places, Blocks, Build, Library), Select / Transform / Fill, undo, Library zips shared with the website, AI Fill with each player's own key. <a href="https://github.com/svdropout/mc-buildit/releases/tag/mcbuildit-v0.1.0">Release</a></span></div>
+</div>
+</div></section>
+
+<section class="band alt" id="issues"><div class="in">
+<h2>Backlog: nothing in P1, one bug waiting for review</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Issue</th><th>Title</th><th>Status</th></tr></thead>
+<tbody id="open"></tbody></table></div>
+<p style="margin-top:14px">Closed: #3, #6, #7, #8, #11, #12, #13, #14 (0.2.0), #16 (0.2.1). #17 closed as <em>not a bug</em>: the "Jungle Parrot Aviary House" item has empty space in its box, so it looks centred when placed; we decided not to trim Library items.</p>
+</div></section>
+
+<section class="band" id="where"><div class="in">
+<h2>Where things live</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Thing</th><th>Location</th></tr></thead>
+<tbody id="places"></tbody></table></div>
+</div></section>
+
+<section class="band alt" id="build"><div class="in">
+<h2>Build, test and release the mod</h2>
+<p>From <code>~/mc-buildit/mod</code>, with Java 21 from Homebrew:</p>
+<pre><code>export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+./gradlew build                 # jar in build/libs/
+./gradlew runGameTestServer     # 24 server game tests
+./gradlew runSelftest           # scripted in-game run (opens a window ~2 min)
+sh release/make-release.sh      # zip in build/dist/ (refuses if it sees an API key)</code></pre>
+<div class="grid" style="margin-top:6px">
+<div class="card"><h3>Self-test world</h3><p>Before <code>runSelftest</code>, copy <em>MC Build It Test 1</em> from the BMC5 - TEST MOD instance into <code>run/saves/selftest</code> (delete <code>session.lock</code>). Results are <code>SELFTEST … OK/WRONG</code> lines in the log; screenshots land in <code>run/screenshots/</code>. Keep the mouse off the window while it runs.</p></div>
+<div class="card"><h3>Releasing</h3><p>Bump <code>mod_version</code> in <code>gradle.properties</code>, add a "What's new" section to <code>release/README.md</code>, run the release script, commit and push to <code>mod</code>, then <code>gh release create mcbuildit-vX.Y.Z … --target mod --prerelease</code>. Swap the jar in Better MC Mod Test.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="rules"><div class="in">
+<h2>Ground rules we agreed on</h2>
+<ul class="rules">
+<li>Never ship, print or commit an Anthropic key. The website key lives in <code>.env.local</code> (git-ignored) and Railway env vars. Mod players add their own key, saved at <code>~/.mcbuildit/anthropic-key</code> and sent only to api.anthropic.com.</li>
+<li>Before each commit: check the diff and the jar for anything shaped like a key.</li>
+<li>Commit and push only when asked ("Push to mod"). Never merge unless asked. Pushing <code>main</code> deploys production.</li>
+<li>The saves in Better MC Mod Test are real worlds: never modify them.</li>
+<li>New ideas become GitHub Issues first and are reviewed in planning before code changes.</li>
+</ul>
+</div></section>
+
+<section class="band alt" id="notes"><div class="in">
+<h2>Notes to remember</h2>
+<ul>
+<li><strong>#18 (needs review):</strong> after Transform → Apply, Move resets to 0 but the field still shows the old value, so a second Apply says "Nothing to do". Question for planning: keep Move set so Apply repeats, or clear the fields?</li>
+<li>The jar isn't in git (<code>mod/build/</code> is ignored). Keep the zips from GitHub releases.</li>
+<li>Not yet checked: outline width with Sodium/Iris, and multiplayer (0.2.2 is tested single-player only).</li>
+<li>Website + mod share the Library format: a website backup zip can be dropped on the game window.</li>
+<li>Figma file "MC Build It" holds the website screens and the panel mock-ups used for #12–#14.</li>
+</ul>
+<footer style="margin-top:20px">Page source: <code>~/mc-buildit/docs/project-status.html</code> (not committed).</footer>
+</div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gh='https://github.com/svdropout/mc-buildit/issues/';
+const open=[
+[18,'Transform Move resets after Apply but the field still shows the value','bug · needs review'],
+[9,'Preview Library items (ghost blocks first, ~20,000-block cap)','P2 - soon'],
+[10,'Import button in the Library (zips, import everything)','P2 - soon'],
+[15,'Import other build formats (start with vanilla .nbt, import and export)','P2 - soon'],
+[4,'Publish on CurseForge (beta, NeoForge 1.21.1 only)','P3 - later'],
+[5,'Multiplayer support (ops only, per-player undo, local Library)','P3 - later']
+];
+document.getElementById('open').innerHTML=open.map(([n,t,s])=>`<tr><td><a href="${gh}${n}">#${n}</a></td><td>${esc(t)}</td><td>${esc(s)}</td></tr>`).join('');
+const places=[
+['Repo (local)','~/mc-buildit — website at the root, mod in mod/'],
+['Test instance','~/Documents/curseforge/minecraft/Instances/Better MC Mod Test (346 mods, NeoForge 21.1.234); jar goes in its mods folder'],
+['Self-test world source','Instances/Better MC [NEOFORGE] BMC5 - TEST MOD/saves/MC Build It Test 1'],
+['Mod Library (all instances)','~/.mcbuildit/library (same layout as a website backup zip)'],
+['Player API key (mod)','~/.mcbuildit/anthropic-key, private to the user'],
+['Mod settings','instance config/mcbuildit-client.toml'],
+['Website hosting','Railway project "mc-buildit": services web + Postgres; env refactor for the preview'],
+['Java','Homebrew openjdk@21 (not system-linked)'],
+['Mod research notes','~/mc-buildit/docs/minecraft-mod-research.md']
+];
+document.getElementById('places').innerHTML=places.map(([a,b])=>`<tr><td>${esc(a)}</td><td><code>${esc(b)}</code></td></tr>`).join('');
+}
+</script>
+</body>
+</html>
