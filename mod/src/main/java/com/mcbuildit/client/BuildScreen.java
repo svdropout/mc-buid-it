@@ -177,10 +177,10 @@ public final class BuildScreen extends Screen {
     @Override
     public void onFilesDrop(java.util.List<java.nio.file.Path> paths) {
         // Pictures dropped while Fill → AI is showing are reference images for Opus; anything
-        // else (library .zip backups) goes to the Library.
+        // else (library .zip backups, .nbt structures) goes to the Library.
         boolean aiOpen = !ClientBuild.libraryOpen && ClientBuild.section == ClientBuild.Section.FILL
                 && ClientBuild.fillKind == ClientBuild.FillKind.AI;
-        if (aiOpen && paths.stream().noneMatch(p -> p.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip"))) {
+        if (aiOpen && paths.stream().noneMatch(LibraryTab::canImport)) {
             AiFill.addImages(paths);
             rebuild();
             return;

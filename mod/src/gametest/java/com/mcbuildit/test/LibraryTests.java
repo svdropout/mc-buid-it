@@ -13,17 +13,27 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -189,6 +199,112 @@ public final class LibraryTests {
         } catch (Exception e) {
             h.fail("cleanup: " + e.getMessage());
         }
+        h.succeed();
+    }
+
+    // ---- .nbt structure files ----
+
+    private static LibraryStore tempStore() throws Exception {
+        return new LibraryStore(Files.createTempDirectory("mcbuildit-lib").resolve("library"));
+    }
+
+    private static HolderLookup<Block> blocks(GameTestHelper h) {
+        return h.getLevel().registryAccess().lookupOrThrow(Registries.BLOCK);
+    }
+
+    private static CompoundTag nbt(String snbt) throws Exception {
+        return TagParser.parseTag(snbt);
+    }
+
+    private static Path file(String name, CompoundTag t) throws Exception {
+        Path f = Files.createTempDirectory("mcbuildit-nbt").resolve(name);
+        NbtIo.writeCompressed(t, f);
+        return f;
+    }
+
+    /** Minecraft itself loads and places a file we exported: states, chest contents, and gaps left alone. */
+    @GameTest(template = "empty_large")
+    public static void minecraftLoadsExportedNbt(GameTestHelper h) throws Exception {
+        buildHut(h);
+        Clip hut = Clip.read(h.getLevel(), box(h, 1, 1, 1, 2, 2, 1));
+        BlockState[] states = new BlockState[4];
+        for (int i = 0; i < 4; i++) states[i] = i == 1 ? null : hut.state(i); // a gap at (1,0,0)
+        LibraryStore store = tempStore();
+        String id = store.save("My Hut #1!", new Clip(2, 2, 1, states, hut.blockEntities()), null).id();
+        Path f = store.exportNbt(id, blocks(h)).file();
+        if (!f.getFileName().toString().equals("my_hut_1.nbt")) h.fail("file name " + f.getFileName());
+        if (store.exportNbt(id, blocks(h)).file().equals(f)) h.fail("a second export replaced the first");
+        CompoundTag root = NbtIo.readCompressed(f, NbtAccounter.unlimitedHeap());
+        if (!root.contains("DataVersion")) h.fail("no DataVersion");
+        StructureTemplate t = h.getLevel().getServer().getStructureManager().readStructure(root);
+        if (t.getSize().getX() != 2 || t.getSize().getY() != 2 || t.getSize().getZ() != 1) h.fail("size " + t.getSize());
+        h.setBlock(new BlockPos(7, 1, 6), Blocks.GOLD_BLOCK); // where the gap goes
+        BlockPos at = h.absolutePos(new BlockPos(6, 1, 6));
+        t.placeInWorld(h.getLevel(), at, at, new StructurePlaceSettings(), h.getLevel().getRandom(), 2);
+        expect(h, 6, 1, 6, Blocks.STONE.defaultBlockState(), "stone");
+        expect(h, 7, 1, 6, Blocks.GOLD_BLOCK.defaultBlockState(), "gap");
+        expect(h, 6, 2, 6, stairs(Direction.NORTH), "stair");
+        ItemStack in = ((ChestBlockEntity) h.getBlockEntity(new BlockPos(7, 2, 6))).getItem(0);
+        if (!in.is(Items.DIAMOND) || in.getCount() != 3) h.fail("chest contents lost: " + in);
+        h.succeed();
+    }
+
+    /** A file saved by Minecraft's own structure code comes in whole, and only once. */
+    @GameTest(template = "empty_large")
+    public static void importsMinecraftNbt(GameTestHelper h) throws Exception {
+        buildHut(h);
+        StructureTemplate t = new StructureTemplate();
+        t.fillFromWorld(h.getLevel(), h.absolutePos(new BlockPos(1, 1, 1)), new Vec3i(4, 3, 3), false, Blocks.STRUCTURE_VOID);
+        Path f = file("oak_hut.nbt", NbtUtils.addCurrentDataVersion(t.save(new CompoundTag())));
+        LibraryStore store = tempStore();
+        LibraryStore.NbtImport r = store.importNbt(f, DataFixers.getDataFixer());
+        if (r.item() == null || !r.item().name().equals("oak hut") || !r.unknown().isEmpty()) h.fail("import " + r);
+        if (r.item().sx() != 4 || r.item().sy() != 3 || r.item().sz() != 3 || r.item().count() != 4) h.fail("size/count " + r.item());
+        Clip c = store.load(r.item().id(), blocks(h), null);
+        Clip want = Clip.read(h.getLevel(), box(h, 1, 1, 1, 4, 3, 3));
+        for (int i = 0; i < want.volume(); i++) if (c.state(i) != want.state(i)) h.fail("block " + i + " " + c.state(i));
+        if (!c.blockEntities().equals(want.blockEntities())) h.fail("chest data " + c.blockEntities());
+        if (store.importNbt(f, DataFixers.getDataFixer()).item() != null || store.list().size() != 1) h.fail("imported twice");
+        h.succeed();
+    }
+
+    /** Older files are updated, structure voids are gaps, and unknown blocks and entities are reported. */
+    @GameTest(template = "empty_large")
+    public static void importsOldAndModdedNbt(GameTestHelper h) throws Exception {
+        CompoundTag old = nbt("{DataVersion:2586,size:[3,1,1],entities:[{pos:[0.5d,0d,0.5d],blockPos:[0,0,0],nbt:{id:\"minecraft:pig\"}}],"
+                + "palette:[{Name:\"minecraft:grass_path\"},{Name:\"minecraft:structure_void\"},{Name:\"nosuchmod:gizmo\"}],"
+                + "blocks:[{pos:[0,0,0],state:0},{pos:[1,0,0],state:1},{pos:[2,0,0],state:2}]}");
+        LibraryStore store = tempStore();
+        LibraryStore.NbtImport r = store.importNbt(file("old.nbt", old), DataFixers.getDataFixer());
+        Clip c = store.load(r.item().id(), blocks(h), null);
+        if (c.state(0) != Blocks.DIRT_PATH.defaultBlockState()) h.fail("grass_path should become dirt_path: " + c.state(0));
+        if (c.state(1) != null) h.fail("structure void should be a gap: " + c.state(1));
+        if (!c.state(2).isAir() || !r.unknown().equals(List.of("nosuchmod:gizmo"))) h.fail("unknown " + r.unknown());
+        if (r.entities() != 1) h.fail("entities " + r.entities());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty_large")
+    public static void refusesBadNbt(GameTestHelper h) throws Exception {
+        Path text = Files.createTempFile("bad", ".nbt");
+        Files.writeString(text, "hello");
+        String stone = "palette:[{Name:\"minecraft:stone\"}],";
+        var bad = new java.util.LinkedHashMap<String, Path>();
+        bad.put("readable", text);
+        bad.put("isn't a Minecraft structure", file("player.nbt", nbt("{Health:20.0f}")));
+        bad.put("too big", file("big.nbt", nbt("{DataVersion:3955,size:[500,500,500]," + stone + "blocks:[{pos:[0,0,0],state:0}]}")));
+        bad.put("damaged", file("outside.nbt", nbt("{DataVersion:3955,size:[1,1,1]," + stone + "blocks:[{pos:[5,0,0],state:0}]}")));
+        bad.put("no blocks", file("air.nbt", nbt("{DataVersion:3955,size:[1,1,1],palette:[{Name:\"minecraft:air\"}],blocks:[{pos:[0,0,0],state:0}]}")));
+        LibraryStore store = tempStore();
+        for (var e : bad.entrySet()) {
+            try {
+                store.importNbt(e.getValue(), DataFixers.getDataFixer());
+                h.fail("accepted: " + e.getKey());
+            } catch (java.io.IOException ex) {
+                if (!ex.getMessage().contains(e.getKey())) h.fail("expected '" + e.getKey() + "', got: " + ex.getMessage());
+            }
+        }
+        if (!store.list().isEmpty()) h.fail("a bad file left an item behind");
         h.succeed();
     }
 }

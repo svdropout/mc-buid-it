@@ -196,13 +196,26 @@ public final class EditService {
                 }
                 return msg;
             }
+            case "ai_look": {
+                // Before a design: the blocks there now, for "Modify existing blocks". Read here
+                // because the player's own copy can be behind (after an undo) or not loaded (far away).
+                checkAiSize(sel);
+                if (!a.getBoolean("modify")) return "";
+                String existing;
+                try {
+                    existing = com.mcbuildit.ai.ExistingBlocks.describe(Clip.read(level, sel));
+                } catch (IllegalArgumentException e) {
+                    throw new Problem(e.getMessage());
+                }
+                if (existing == null) {
+                    throw new Problem("There's nothing in the selection to modify. Turn off \"Modify existing blocks\" to build something new.");
+                }
+                info.putByteArray("existing", existing.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                return "";
+            }
             case "ai_build": {
                 // An Opus design, already made on the player's computer: build it in the selection.
-                if (sel.sx() < Design.MIN_SIDE || sel.sz() < Design.MIN_SIDE || sel.sy() < Design.MIN_SIDE
-                        || sel.sx() > Design.MAX_SIDE || sel.sz() > Design.MAX_SIDE || sel.sy() > Design.MAX_HEIGHT) {
-                    throw new Problem("For AI, keep the selection within " + Design.MAX_SIDE + "×" + Design.MAX_SIDE
-                            + " and " + Design.MAX_HEIGHT + " tall, and at least 3×3×3.");
-                }
+                checkAiSize(sel);
                 Design design;
                 try {
                     design = Design.fromTag(a.getCompound("design")).sanitize(sel.sx(), sel.sy(), sel.sz()).design();
@@ -215,10 +228,22 @@ public final class EditService {
                 } catch (IllegalArgumentException e) {
                     throw new Problem(e.getMessage());
                 }
+                int changed = r.changed();
+                if (a.getBoolean("modify")) {
+                    // Blocks the design repeats as they are stay untouched, so a chest it lists keeps its contents.
+                    BlockState[] now = Clip.read(level, sel).states, to = r.clip().states;
+                    for (int i = 0; i < to.length; i++) {
+                        if (to[i] != null && to[i] == now[i]) {
+                            to[i] = null;
+                            changed--;
+                        }
+                    }
+                    if (changed == 0) throw new Problem("AI didn't change anything. Try rewording the request.");
+                }
                 String label = "AI: " + design.title();
                 edit(p, label, sel, () -> r.clip().write(level, sel.x(), sel.y(), sel.z(), false));
-                info.putInt("ai_changed", r.changed());
-                String msg = "Built \"" + design.title() + "\": " + r.changed() + " blocks changed.";
+                info.putInt("ai_changed", changed);
+                String msg = "Built \"" + design.title() + "\": " + changed + " blocks changed.";
                 if (!r.unknown().isEmpty()) {
                     msg += " Skipped " + r.unknown().size() + " block type" + (r.unknown().size() == 1 ? "" : "s")
                             + " this game doesn't have (e.g. " + r.unknown().get(0) + ").";
@@ -273,6 +298,14 @@ public final class EditService {
                 : new Box(sel.x(), sel.y(), sel.z(), c.sx, c.sy, c.sz);
         checkSize(dest);
         return dest;
+    }
+
+    private static void checkAiSize(Box sel) {
+        if (sel.sx() < Design.MIN_SIDE || sel.sz() < Design.MIN_SIDE || sel.sy() < Design.MIN_SIDE
+                || sel.sx() > Design.MAX_SIDE || sel.sz() > Design.MAX_SIDE || sel.sy() > Design.MAX_HEIGHT) {
+            throw new Problem("For AI, keep the selection within " + Design.MAX_SIDE + "×" + Design.MAX_SIDE
+                    + " and " + Design.MAX_HEIGHT + " tall, and at least 3×3×3.");
+        }
     }
 
     static void checkSize(Box b) {

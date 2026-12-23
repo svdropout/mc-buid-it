@@ -107,6 +107,21 @@ public final class ClientSelfTest {
             case 270 -> { CompoundTag a = new CompoundTag(); a.putString("block", "glass"); a.putInt("mode", 1); ClientBuild.send("fill_block", a); }
             case 310 -> { shot(mc, "7-after-fill"); McBuildIt.LOG.info("SELFTEST status={} undo={}", ClientBuild.status, ClientBuild.undoLabel); }
             case 320 -> ClientBuild.send("undo");
+            case 328 -> {
+                // Transform: Move X = 1 and Apply twice moves the blocks twice (#18).
+                ClientBuild.section = ClientBuild.Section.TRANSFORM;
+                ClientBuild.moveX = 1;
+                ((BuildScreen) mc.screen).rebuildForTest();
+                moveFrom = ClientBuild.selection.x();
+                com.mcbuildit.client.TestHooks.press("Apply");
+            }
+            case 336 -> com.mcbuildit.client.TestHooks.press("Apply");
+            case 345 -> {
+                int d = ClientBuild.selection.x() - moveFrom;
+                McBuildIt.LOG.info("SELFTEST Move X=1 applied twice moved {} status={} {}", d, ClientBuild.status,
+                        d == 2 && ClientBuild.statusOk && ClientBuild.moveX == 1 ? "OK" : "WRONG");
+                ClientBuild.moveX = 0;
+            }
             case 350 -> { McBuildIt.LOG.info("SELFTEST status={}", ClientBuild.status); mc.setScreen(null); }
             case 370 -> {
                 shot(mc, "8-panel-closed");
@@ -127,6 +142,20 @@ public final class ClientSelfTest {
                         com.mcbuildit.library.LibraryStore.get().list().size(), ClientBuild.libSelected,
                         ClientBuild.statusOk && ClientBuild.libSelected != null ? "OK" : "WRONG");
             }
+            case 434 -> {
+                // Export .nbt, then import that file: a second item with the same size and blocks.
+                var store = com.mcbuildit.library.LibraryStore.get();
+                var hut = store.find(ClientBuild.libSelected);
+                com.mcbuildit.client.TestHooks.libraryExportNbt();
+                McBuildIt.LOG.info("SELFTEST export nbt status={} {}", ClientBuild.status, ClientBuild.statusOk ? "OK" : "WRONG");
+                java.nio.file.Path out = store.exportsDir().resolve(ClientBuild.status.replaceAll("^.* to (\\S+\\.nbt)\\..*$", "$1"));
+                com.mcbuildit.client.TestHooks.libraryImport(java.util.List.of(out));
+                var in = store.find(ClientBuild.libSelected);
+                McBuildIt.LOG.info("SELFTEST import nbt status={} {}", ClientBuild.status, ClientBuild.statusOk && !in.id().equals(hut.id())
+                        && in.sx() == hut.sx() && in.sy() == hut.sy() && in.sz() == hut.sz() && in.count() == hut.count() ? "OK" : "WRONG");
+                McBuildIt.LOG.info("SELFTEST file window library loads {}", com.mcbuildit.client.TestHooks.filePickerLoads() ? "OK" : "WRONG");
+            }
+            case 438 -> shot(mc, "9b-library-nbt");
             case 440 -> {
                 CompoundTag a = new CompoundTag();
                 a.putString("id", ClientBuild.libSelected);
@@ -341,13 +370,48 @@ public final class ClientSelfTest {
                 McBuildIt.LOG.info("SELFTEST outlines found={} {}", com.mcbuildit.client.TestHooks.outlinesFound(),
                         com.mcbuildit.client.TestHooks.outlinesFound() > 0 ? "OK" : "WRONG");
             }
-            case 1140 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
+            // ---- Fill → AI, Modify existing blocks: a stone box gets one glass block ----
+            case 1132 -> {
+                ClientBuild.outlined.clear();
+                BlockPos p = mc.player.blockPosition();
+                ClientBuild.setSelection(new com.mcbuildit.edit.Box(p.getX() + 5, p.getY() - 2, p.getZ() - 3, 6, 5, 6));
+                CompoundTag a = new CompoundTag();
+                a.putString("block", "stone_bricks");
+                ClientBuild.send("fill_block", a);
+            }
+            case 1145 -> {
+                ClientBuild.section = ClientBuild.Section.FILL;
+                ClientBuild.fillKind = ClientBuild.FillKind.AI;
+                mc.setScreen(new BuildScreen());
+                ((BuildScreen) mc.screen).showBuildForTest();
+                boolean ticked = com.mcbuildit.client.TestHooks.press("Modify existing blocks");
+                McBuildIt.LOG.info("SELFTEST modify checkbox {}", ticked && com.mcbuildit.client.AiFill.modify ? "OK" : "WRONG");
+                com.mcbuildit.client.AiFill.prompt = "add a window";
+                com.mcbuildit.client.AiFill.fake = req -> {
+                    lastRequest = req.describe();
+                    return new com.mcbuildit.ai.OpusDesigner.Result(new com.mcbuildit.ai.Design("Selftest window", "One glass block.",
+                            java.util.List.of(new com.mcbuildit.ai.Design.Op(com.mcbuildit.ai.Design.Kind.FILL, 0, 2, 2, 0, 2, 2, "minecraft:glass"))),
+                            0, 100, 200, "selftest");
+                };
+            }
+            case 1148 -> shot(mc, "22-ai-modify");
+            case 1150 -> com.mcbuildit.client.AiFill.start(false);
+            case 1190 -> {
+                shot(mc, "23-ai-modified");
+                checkModified(mc, "modify");
+                lastRequest = "";
+            }
+            case 1195 -> com.mcbuildit.client.AiFill.start(true);
+            // Retry must see the box as it was: whole, without the last run's glass.
+            case 1240 -> checkModified(mc, "modify retry");
+            case 1250 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
             default -> {}
         }
     }
 
     private static Vec3 start;
     private static int aiRuns, floorY;
+    private static int moveFrom;
     private static String lastRequest = "";
 
     /** Stands in for Opus: 4,000 one-block fills in 16 wool colours, plus a flight of stairs. */
@@ -365,6 +429,18 @@ public final class ClientSelfTest {
                 "minecraft:oak_stairs[facing=south,half=bottom,shape=straight]"));
         var d = new com.mcbuildit.ai.Design(title, "A stand-in design for the self-test.", ops).sanitize(req.w(), req.h(), req.d()).design();
         return new com.mcbuildit.ai.OpusDesigner.Result(d, 0, 100, 200, "selftest");
+    }
+
+    private static void checkModified(Minecraft mc, String what) {
+        var s = ClientBuild.selection;
+        var glass = mc.level.getBlockState(new BlockPos(s.x(), s.y() + 2, s.z() + 2)).getBlock();
+        var kept = mc.level.getBlockState(new BlockPos(s.x(), s.y(), s.z())).getBlock();
+        var item = com.mcbuildit.library.LibraryStore.get().list().get(0);
+        boolean ok = lastRequest.contains("\nminecraft:stone_bricks: 0,0,0..5,4,5\n") && !lastRequest.contains("minecraft:glass")
+                && glass == net.minecraft.world.level.block.Blocks.GLASS && kept == net.minecraft.world.level.block.Blocks.STONE_BRICKS
+                && item.name().equals("Selftest window") && item.count() == 180;
+        McBuildIt.LOG.info("SELFTEST {} glass={} kept={} library={} ({} blocks) undo={} {}", what, glass, kept, item.name(), item.count(),
+                ClientBuild.undoLabel, ok ? "OK" : "WRONG");
     }
 
     /** For each facing, the clicked corner must come back as the box's lower front right corner. */

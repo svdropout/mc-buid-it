@@ -43,15 +43,21 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   window to show it what you mean. It takes a minute or two; **Cancel** stops it. The result is
   one Undo step, **Retry** undoes it and asks for a different design, and every design is saved
   to the Library with its plan (the website can import it). Uses your own key, so each design
-  costs a little on your Anthropic account. The design instructions are the same file the website
+  costs a little on your Anthropic account. Tick **Modify existing blocks** to have AI change what's in
+  the selection instead: it gets every block there with its position (up to about 300,000 characters
+  of text; more detail costs more), returns only the changes, and the rest stays as it is. The
+  whole modified build is then saved to the Library. The design instructions are the same file the website
   uses (`server/prompts/designer-system.md`).
 - **Library tab:** **Save Selection** stores the blocks in the selection; **Save Clipboard**
   stores what you last copied or cut (as copied). Both take the name from the box below them
   (it asks in red if it's empty), and the empty space around the blocks is trimmed. Pick an item, set Rotate / Flip / Skip air, and **Place at the selection** puts it at
   the selection's corner (gold outline), growing the way the selection does; the selection then
   covers it, so Undo, Transform and Copy work on it. Items live in `~/.mcbuildit/library`, shared
-  by every Minecraft instance. **Export all** writes a .zip the website can import; drop a
-  website library .zip on the game window to import it. Chest contents and sign text are kept
+  by every Minecraft instance. **Export all** writes a .zip the website can import;
+  **Export .nbt** saves the chosen item as a Minecraft structure file (structure blocks,
+  `/place template`, other tools). **Import…**, or dropping files on the game window, adds library
+  .zip backups and .nbt structures. Entities in a structure (item frames, mobs) are left out, and
+  blocks the game doesn't have become air. Chest contents and sign text are kept
   (the website ignores that part).
 - **Settings** (Mods → MC Build It → Config, or **Settings…** at the top of Fill → AI): Info
   panel on/off, and your Anthropic

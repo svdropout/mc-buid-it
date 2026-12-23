@@ -44,6 +44,9 @@ public final class AiFill {
     /** The undo label of the last design built here, for Retry. */
     private static String lastLabel;
     private static String lastPrompt;
+    private static boolean lastModify;
+    /** "Modify existing blocks": Opus sees what's in the selection and changes it, instead of building new. */
+    public static boolean modify;
 
     /** Something to run with a design instead of calling Opus (the dev self-test). */
     public static java.util.function.Function<DesignRequest, OpusDesigner.Result> fake;
@@ -59,7 +62,7 @@ public final class AiFill {
     /** The progress line, updated every second while Opus works. */
     static String progress() {
         OpusDesigner d = running;
-        if (d == null) return building ? "Placing blocks…" : status;
+        if (d == null) return status;
         long s = (System.currentTimeMillis() - started) / 1000;
         return d.writing ? "Writing the build plan… " + String.format("%,d", d.chars) + " characters, " + s + "s"
                 : "AI is designing… " + s + "s";
@@ -69,8 +72,9 @@ public final class AiFill {
         if (busy()) return;
         Box sel = ClientBuild.selection;
         String text = retry && lastPrompt != null ? lastPrompt : prompt.trim();
+        boolean change = retry && lastPrompt != null ? lastModify : modify;
         if (sel == null) { fail("Select a region first. AI designs inside it."); return; }
-        if (text.isEmpty()) { fail("Describe what to build."); return; }
+        if (text.isEmpty()) { fail(change ? "Describe what to change." : "Describe what to build."); return; }
         if (fake == null && ApiKeyStore.get() == null) { fail("Add your Anthropic API key first, in Settings (below)."); return; }
         if (retry && lastLabel != null && lastLabel.equals(ClientBuild.undoLabel)) {
             // Take the last design away first, so Opus sees the area as it was.
@@ -78,20 +82,40 @@ public final class AiFill {
             status = "Undoing the last design…";
             ClientBuild.afterResult = r -> {
                 building = false;
-                if (r.ok()) begin(sel, text, true);
+                if (r.ok()) look(sel, text, true, change);
                 else fail(r.message());
             };
             ClientBuild.send("undo");
             return;
         }
-        begin(sel, text, retry);
+        if (change) look(sel, text, retry, true);
+        else begin(sel, text, retry, null);
     }
 
-    private static void begin(Box sel, String text, boolean retry) {
+    /**
+     * Asks the server what's in the selection (when modifying). After an undo this also makes
+     * sure the blocks it put back have arrived here before begin() looks at the terrain.
+     */
+    private static void look(Box sel, String text, boolean retry, boolean change) {
+        building = true;
+        status = "Looking at the selection…";
+        ClientBuild.afterResult = r -> {
+            building = false;
+            if (!r.ok()) { fail(r.message()); return; }
+            begin(sel, text, retry, change ? new String(r.info().getByteArray("existing"), java.nio.charset.StandardCharsets.UTF_8) : null);
+        };
+        CompoundTag a = new CompoundTag();
+        a.put("sel", sel.save());
+        a.putBoolean("modify", change);
+        ClientBuild.send("ai_look", a);
+    }
+
+    /** `existing`: the blocks to modify, or null to build something new. */
+    private static void begin(Box sel, String text, boolean retry, String existing) {
         Minecraft mc = Minecraft.getInstance();
         DesignRequest req;
         try {
-            req = request(mc, sel, retry ? text + "\n\n(Make a different design from last time.)" : text);
+            req = request(mc, sel, retry ? text + "\n\n(Make a different design from last time.)" : text, existing);
         } catch (RuntimeException e) {
             fail("Couldn't look at the selection: " + e.getMessage());
             return;
@@ -115,7 +139,7 @@ public final class AiFill {
         Thread t = new Thread(() -> {
             try {
                 OpusDesigner.Result r = fake != null ? fake.apply(req) : d.design(key, system, req);
-                mc.execute(() -> { if (running == d) { running = null; build(sel, text, refs, r); } });
+                mc.execute(() -> { if (running == d) { running = null; build(sel, text, refs, r, existing != null); } });
             } catch (OpusDesigner.Failure e) {
                 mc.execute(() -> { if (running == d) { running = null; fail(e.getMessage()); } });
             } catch (CancellationException e) {
@@ -140,24 +164,40 @@ public final class AiFill {
         }
     }
 
-    private static void build(Box sel, String text, List<RefImages.Ref> refs, OpusDesigner.Result r) {
+    private static void build(Box sel, String text, List<RefImages.Ref> refs, OpusDesigner.Result r, boolean change) {
         Design design = r.design();
         if (design.operations().isEmpty()) { fail("AI returned an empty design. Try again or reword the request."); return; }
         CompoundTag args = new CompoundTag();
         args.put("sel", sel.save());
         args.put("design", design.toTag());
+        args.putBoolean("modify", change);
         building = true;
+        status = "Placing blocks…";
         ClientBuild.afterResult = res -> {
             building = false;
             if (!res.ok()) { fail(res.message()); return; }
             lastLabel = "AI: " + design.title();
             lastPrompt = text;
-            int changed = res.info().getInt("ai_changed");
-            String saved = save(sel, text, refs, r);
-            status = design.title() + " — " + design.description() + "\n" + design.operations().size() + " operations, "
-                    + String.format("%,d", changed) + " blocks · " + String.format("%,d", r.inputTokens()) + " in / "
-                    + String.format("%,d", r.outputTokens()) + " out tokens" + saved;
+            lastModify = change;
+            String done = design.title() + " — " + design.description() + "\n" + design.operations().size() + " operations, "
+                    + String.format("%,d", res.info().getInt("ai_changed")) + " blocks · " + String.format("%,d", r.inputTokens()) + " in / "
+                    + String.format("%,d", r.outputTokens()) + " out tokens";
             statusOk = true;
+            if (!change) {
+                status = done + save(sel, text, refs, r);
+                return;
+            }
+            // The design holds only the changes, so the Library gets the whole modified build,
+            // read by the server (chest contents and signs included).
+            status = done;
+            ClientBuild.afterResult = kept -> {
+                status = done + (kept.ok() ? " · saved to the Library as \"" + design.title() + "\""
+                        : " · couldn't save it to the Library: " + kept.message());
+            };
+            CompoundTag lib = new CompoundTag();
+            lib.put("sel", sel.save());
+            lib.putString("name", design.title());
+            ClientBuild.send("lib_save", lib);
         };
         ClientBuild.send("ai_build", args);
     }
@@ -235,7 +275,7 @@ public final class AiFill {
     private static final Pattern NOT_GROUND = Pattern.compile("(leaves|_log$|_wood$|vine|mushroom_block|bamboo)");
 
     /** What Opus is told about the selection (the website reads the same things from its world files). */
-    static DesignRequest request(Minecraft mc, Box sel, String text) {
+    static DesignRequest request(Minecraft mc, Box sel, String text, String existing) {
         ClientLevel level = mc.level;
         int w = sel.sx(), d = sel.sz(), h = sel.sy();
         int[] terrain = new int[w * d];
@@ -276,7 +316,7 @@ public final class AiFill {
         String facing = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? "east" : "west") : (dz > 0 ? "south" : "north");
         List<DesignRequest.Image> send = new ArrayList<>();
         for (RefImages.Ref r : images) send.add(r.send());
-        return new DesignRequest(text, send, w, d, h, terrain, ground, inside, facing, level.dimension().location().toString());
+        return new DesignRequest(text, send, w, d, h, terrain, ground, inside, facing, level.dimension().location().toString(), existing);
     }
 
     private static List<Map.Entry<String, Integer>> top(Map<String, Integer> counts, int n) {

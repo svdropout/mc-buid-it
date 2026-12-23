@@ -246,7 +246,7 @@ public final class AiTests {
     private static DesignRequest request(int images) {
         List<DesignRequest.Image> imgs = new ArrayList<>();
         for (int i = 0; i < images; i++) imgs.add(new DesignRequest.Image("image/png", "iVBORw0KGgo="));
-        return new DesignRequest("a small hut", imgs, 12, 10, 8, new int[12 * 10], List.of("grass block"), List.of("air 100%"), "south", "minecraft:overworld");
+        return new DesignRequest("a small hut", imgs, 12, 10, 8, new int[12 * 10], List.of("grass block"), List.of("air 100%"), "south", "minecraft:overworld", null);
     }
 
     private static final String FAKE_KEY = "sk-ant-test-not-a-real-key-0000";
@@ -356,6 +356,100 @@ public final class AiTests {
         } finally {
             server.stop(0);
         }
+        h.succeed();
+    }
+
+    // ---- Modify existing blocks ----
+
+    /** Reads the text Opus gets back into blocks (properties left out have their default value). */
+    private static BlockState[] parseExisting(GameTestHelper h, String text, int w, int ht, int d) {
+        BlockState[] out = new BlockState[w * ht * d];
+        java.util.Arrays.fill(out, Blocks.AIR.defaultBlockState());
+        for (String line : text.split("\n")) {
+            int at = line.indexOf(": ");
+            BlockState s = EditService.lookupBlock(h.getLevel(), line.substring(0, at));
+            for (String box : line.substring(at + 2).split(" ")) {
+                String[] ends = box.split("\\.\\.");
+                int[] a = java.util.Arrays.stream(ends[0].split(",")).mapToInt(Integer::parseInt).toArray();
+                int[] b = ends.length == 1 ? a : java.util.Arrays.stream(ends[1].split(",")).mapToInt(Integer::parseInt).toArray();
+                for (int y = a[1]; y <= b[1]; y++) for (int z = a[2]; z <= b[2]; z++) for (int x = a[0]; x <= b[0]; x++) {
+                    int i = (y * d + z) * w + x;
+                    if (!out[i].isAir()) h.fail("listed twice: " + x + "," + y + "," + z);
+                    out[i] = s;
+                }
+            }
+        }
+        return out;
+    }
+
+    @GameTest(template = "empty")
+    public static void existingBlocksAreExact(GameTestHelper h) {
+        var stairs = Blocks.OAK_STAIRS.defaultBlockState().setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.EAST);
+        BlockState[] kinds = {Blocks.AIR.defaultBlockState(), Blocks.STONE.defaultBlockState(), stairs, Blocks.OAK_PLANKS.defaultBlockState()};
+        int w = 9, ht = 7, d = 8;
+        BlockState[] states = new BlockState[w * ht * d];
+        java.util.Random rnd = new java.util.Random(5);
+        for (int y = 0, i = 0; y < ht; y++) for (int z = 0; z < d; z++) for (int x = 0; x < w; x++, i++) {
+            states[i] = y == 0 ? kinds[1] : x == 0 || z == 0 ? kinds[3] : kinds[rnd.nextInt(3)];
+        }
+        String text = com.mcbuildit.ai.ExistingBlocks.describe(new Clip(w, ht, d, states, Map.of()));
+        if (!text.contains("minecraft:oak_stairs[facing=east]: ")) h.fail("stairs should keep their direction:\n" + text);
+        if (!text.startsWith("minecraft:stone: 0,0,0..8,0,7")) h.fail("the floor should be one box:\n" + text);
+        BlockState[] back = parseExisting(h, text, w, ht, d);
+        for (int i = 0; i < states.length; i++) if (back[i] != states[i]) h.fail("block " + i + ": " + back[i] + " not " + states[i]);
+        // Too much detail is refused, not cut off.
+        BlockState[] noisy = new BlockState[64 * 64 * 64];
+        for (int i = 0; i < noisy.length; i++) noisy[i] = kinds[1 + rnd.nextInt(3)];
+        try {
+            com.mcbuildit.ai.ExistingBlocks.describe(new Clip(64, 64, 64, noisy, Map.of()));
+            h.fail("a selection with too much detail was accepted");
+        } catch (IllegalArgumentException e) {
+            if (!e.getMessage().contains("smaller part")) h.fail("message: " + e.getMessage());
+        }
+        h.succeed();
+    }
+
+    /** The whole path on the server: read, build only the changes, keep the chest's contents, undo. */
+    @GameTest(template = "empty_large")
+    public static void modifiesWhatIsThere(GameTestHelper h) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        BuildMode.enter(p);
+        BlockPos a = h.absolutePos(new BlockPos(1, 1, 1));
+        Box sel = new Box(a.getX(), a.getY(), a.getZ(), 5, 4, 5);
+        CompoundTag look = new CompoundTag();
+        look.put("sel", sel.save());
+        look.putBoolean("modify", true);
+        EditService.handle(p, "ai_look", look.copy());
+        if (EditService.lastResult.ok()) h.fail("an empty selection has nothing to modify");
+        for (int x = 1; x <= 5; x++) h.setBlock(new BlockPos(x, 1, 1), Blocks.OAK_PLANKS);
+        BlockPos chest = new BlockPos(3, 1, 3);
+        h.setBlock(chest, Blocks.CHEST);
+        var diamonds = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND, 3);
+        ((net.minecraft.world.level.block.entity.ChestBlockEntity) h.getBlockEntity(chest)).setItem(0, diamonds);
+        EditService.handle(p, "ai_look", look.copy());
+        String text = new String(EditService.lastResult.info().getByteArray("existing"), StandardCharsets.UTF_8);
+        if (!text.equals("minecraft:oak_planks: 0,0,0..4,0,0\nminecraft:chest: 2,0,2")) h.fail("existing:\n" + text);
+        String message = new DesignRequest("add glass", List.of(), 5, 5, 4, new int[25], List.of(), List.of(), "south",
+                "minecraft:overworld", text).describe();
+        if (!message.contains("MODIFY WHAT IS ALREADY HERE") || !message.contains(text)) h.fail("message:\n" + message);
+        if (request(0).describe().contains("MODIFY")) h.fail("a new build shouldn't get the modify instructions");
+        // The design repeats the wall and the chest, and changes one block of the wall.
+        CompoundTag t = look.copy();
+        t.put("design", new Design("Glass", "Glass.", List.of(
+                new Design.Op(Design.Kind.FILL, 0, 0, 0, 4, 0, 0, "minecraft:oak_planks"),
+                new Design.Op(Design.Kind.FILL, 2, 0, 2, 2, 0, 2, "minecraft:chest"),
+                new Design.Op(Design.Kind.FILL, 2, 0, 0, 2, 0, 0, "minecraft:glass"))).toTag());
+        EditService.handle(p, "ai_build", t.copy());
+        var res = EditService.lastResult;
+        if (!res.ok() || res.info().getInt("ai_changed") != 1) h.fail("changed " + res.info().getInt("ai_changed") + " " + res.message());
+        h.assertBlockPresent(Blocks.GLASS, new BlockPos(3, 1, 1));
+        h.assertBlockPresent(Blocks.OAK_PLANKS, new BlockPos(1, 1, 1));
+        var in = ((net.minecraft.world.level.block.entity.ChestBlockEntity) h.getBlockEntity(chest)).getItem(0);
+        if (in.getCount() != 3) h.fail("the chest lost its contents: " + in);
+        EditService.handle(p, "ai_build", t.copy());
+        if (EditService.lastResult.ok()) h.fail("a design that changes nothing should say so");
+        EditService.handle(p, "undo", new CompoundTag());
+        h.assertBlockPresent(Blocks.OAK_PLANKS, new BlockPos(3, 1, 1));
         h.succeed();
     }
 }

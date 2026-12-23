@@ -240,7 +240,6 @@ public final class ClientBuild {
             // Keep the corner where it was when the box grows from it (a placement).
             selection = moved;
             noteDim();
-            moveX = moveY = moveZ = 0;
         }
         if (!r.message().isEmpty()) {
             status = r.message();

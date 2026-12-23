@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
@@ -281,9 +282,22 @@ final class BuildTab implements Tab {
         EditBox ask = new EditBox(font, 0, 0, w, ROW, Component.literal("What to build"));
         ask.setMaxLength(com.mcbuildit.ai.DesignRequest.MAX_PROMPT);
         ask.setValue(AiFill.prompt);
-        ask.setHint(Component.literal("a cozy stone cottage with a garden…").withStyle(ChatFormatting.DARK_GRAY));
+        askHint(ask);
         ask.setResponder(v -> AiFill.prompt = v);
         row(ask);
+        Checkbox modify = Checkbox.builder(Component.literal("Modify existing blocks"), font).maxWidth(w).selected(AiFill.modify)
+                .onValueChange((b, v) -> {
+                    AiFill.modify = v;
+                    askHint(ask);
+                })
+                .tooltip(Tooltip.create(Component.literal("On: AI sees the blocks in the selection and changes only what you ask for. "
+                        + "Off: AI designs something new there. A detailed build costs more to send."))).build();
+        row(modify);
+        aiBuild = Button.builder(Component.literal("Build"), b -> AiFill.start(false)).build();
+        aiRetry = Button.builder(Component.literal("Retry"), b -> AiFill.start(true))
+                .tooltip(Tooltip.create(Component.literal("Undo the last design and ask for a different one"))).build();
+        aiCancel = Button.builder(Component.literal("Cancel"), b -> AiFill.cancel()).build();
+        row(aiBuild, aiRetry, aiCancel);
         if (AiFill.images.isEmpty()) {
             text("Drop up to 3 images", 0xA0A0A0);
         } else {
@@ -295,14 +309,14 @@ final class BuildTab implements Tab {
                 screen.rebuild();
             }).build());
         }
-        aiBuild = Button.builder(Component.literal("Build"), b -> AiFill.start(false)).build();
-        aiRetry = Button.builder(Component.literal("Retry"), b -> AiFill.start(true))
-                .tooltip(Tooltip.create(Component.literal("Undo the last design and ask for a different one"))).build();
-        aiCancel = Button.builder(Component.literal("Cancel"), b -> AiFill.cancel()).build();
-        row(aiBuild, aiRetry, aiCancel);
         aiStatus = text("", 0xE0E0E0);
         // Room for a two-line result below the status.
         y += 18;
+    }
+
+    private static void askHint(EditBox ask) {
+        ask.setHint(Component.literal(AiFill.modify ? "add a second floor with a balcony…" : "a cozy stone cottage with a garden…")
+                .withStyle(ChatFormatting.DARK_GRAY));
     }
 
     /** Updates the progress line every tick while Opus works; rebuilds when a design finishes. */

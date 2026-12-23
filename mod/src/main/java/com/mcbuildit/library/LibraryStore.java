@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mcbuildit.McBuildIt;
 import com.mcbuildit.edit.Clip;
+import com.mojang.datafixers.DataFixer;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -25,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -130,7 +132,10 @@ public final class LibraryStore {
      * request, the design and the area it was made for) when `plan` isn't null.
      */
     public synchronized Item save(String name, Clip clip, JsonObject source, JsonObject plan) throws IOException {
-        String id = UUID.randomUUID().toString();
+        return save(UUID.randomUUID().toString(), name, clip, source, plan);
+    }
+
+    private Item save(String id, String name, Clip clip, JsonObject source, JsonObject plan) throws IOException {
         long now = System.currentTimeMillis();
         JsonObject m = new JsonObject();
         m.addProperty("id", id);
@@ -269,9 +274,7 @@ public final class LibraryStore {
         for (JsonObject m : index.values()) if (ids == null || ids.contains(m.get("id").getAsString())) items.add(m);
         if (items.isEmpty()) throw new IOException("There's nothing in the library to export.");
         Files.createDirectories(exportsDir());
-        String safe = label.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
-        if (safe.length() > 40) safe = safe.substring(0, 40);
-        if (safe.isEmpty()) safe = "item";
+        String safe = safeName(label, "-");
         Path out = exportsDir().resolve("mc-buildit-" + safe + "-" + LocalDate.now() + ".zip");
         for (int n = 2; Files.exists(out); n++) {
             out = exportsDir().resolve("mc-buildit-" + safe + "-" + LocalDate.now() + "-" + n + ".zip");
@@ -304,6 +307,49 @@ public final class LibraryStore {
         }
         Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
         return out;
+    }
+
+    // ---- Minecraft structure files (.nbt) ----
+
+    public record NbtExport(Path file, List<String> unknown) {}
+
+    /**
+     * Writes one item as a structure file to the exports folder. Its name works as a structure
+     * name in the game (lowercase letters, digits and _). `unknown` lists blocks this game
+     * doesn't have, which are air in the file.
+     */
+    public synchronized NbtExport exportNbt(String id, HolderLookup<Block> blocks) throws IOException {
+        Item it = find(id);
+        if (it == null) throw new IOException("That item isn't in the library any more.");
+        List<String> unknown = new ArrayList<>();
+        Clip clip = load(id, blocks, unknown);
+        Files.createDirectories(exportsDir());
+        String safe = safeName(it.name(), "_");
+        Path out = exportsDir().resolve(safe + ".nbt");
+        for (int n = 2; Files.exists(out); n++) out = exportsDir().resolve(safe + "_" + n + ".nbt");
+        Path tmp = out.resolveSibling(out.getFileName() + ".part");
+        StructureFile.write(clip, tmp);
+        Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+        return new NbtExport(out, unknown);
+    }
+
+    /** `item` is null when this same file is already in the library. */
+    public record NbtImport(Item item, List<String> unknown, int entities) {}
+
+    /** Adds a structure file as an item named after the file. The same file twice is added once. */
+    public synchronized NbtImport importNbt(Path file, DataFixer fixer) throws IOException {
+        StructureFile.Loaded l = StructureFile.read(file, fixer);
+        String id = "nbt-" + UUID.nameUUIDFromBytes(Files.readAllBytes(file));
+        if (find(id) != null) return new NbtImport(null, l.unknown(), l.entities());
+        String name = file.getFileName().toString().replaceAll("(?i)\\.nbt$", "").replace('_', ' ').trim();
+        return new NbtImport(save(id, name.isEmpty() ? "Imported build" : name, l.clip(), null, null), l.unknown(), l.entities());
+    }
+
+    private static String safeName(String label, String sep) {
+        String safe = label.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", sep);
+        if (safe.length() > 40) safe = safe.substring(0, 40);
+        safe = safe.replaceAll("^" + sep + "|" + sep + "$", "");
+        return safe.isEmpty() ? "item" : safe;
     }
 
     public record ImportResult(int added, int skipped, List<String> damaged) {}

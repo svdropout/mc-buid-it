@@ -4,6 +4,7 @@ import com.mcbuildit.library.LibraryStore;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,7 @@ import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.tabs.Tab;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
@@ -35,7 +37,7 @@ final class LibraryTab implements Tab {
     private final List<AbstractWidget> widgets = new ArrayList<>();
     private Button help;
     private final EditBox name;
-    private final Button saveSel, saveClip, rename, place, delete, exportAll;
+    private final Button saveSel, saveClip, rename, place, delete, exportNbt, importBtn, exportAll;
     /** Set when a save was tried with no name: the field's hint turns red until you type. */
     private boolean needName;
     private final CycleButton<Integer> rotate, flip;
@@ -64,7 +66,7 @@ final class LibraryTab implements Tab {
         rename.setTooltip(Tooltip.create(Component.literal("Gives the chosen item the name in the box.")));
         list = new ItemList(Minecraft.getInstance(), w, 60, 0);
         empty = new MultiLineTextWidget(Component.literal(
-                "Nothing saved yet. Type a name and press Save Selection or Save Clipboard, or drop a library .zip from the website on this window.")
+                "Nothing saved yet. Type a name and press Save Selection or Save Clipboard, or Import a library .zip or a .nbt structure.")
                 .withStyle(ChatFormatting.GRAY), font).setMaxWidth(w - 8);
         rotate = CycleButton.<Integer>builder(v -> Component.literal(v + "°")).withValues(0, 90, 180, 270)
                 .withInitialValue(Math.floorMod(ClientBuild.libTurns, 4) * 90)
@@ -87,8 +89,13 @@ final class LibraryTab implements Tab {
         exportAll = Button.builder(Component.literal("Export all"), b -> export()).width(half).build();
         exportAll.setTooltip(Tooltip.create(Component.literal(
                 "Saves the whole library as a .zip the website can import, and opens its folder.")));
+        exportNbt = Button.builder(Component.literal("Export .nbt"), b -> exportSelected()).width(half).build();
+        importBtn = Button.builder(Component.literal("Import…"), b -> pickFiles()).width(half).build();
+        importBtn.setTooltip(Tooltip.create(Component.literal(
+                "Adds library backups (.zip, from the website or this mod) and Minecraft structures (.nbt). "
+                + "You can also drop the files on this window.")));
         status = new MultiLineTextWidget(Component.empty(), font).setMaxWidth(w);
-        widgets.addAll(List.of(saveSel, saveClip, name, rename, delete, list, empty, rotate, flip, skipAir, exportAll, place, help, status));
+        widgets.addAll(List.of(saveSel, saveClip, name, rename, delete, list, empty, rotate, flip, skipAir, exportNbt, importBtn, exportAll, place, help, status));
         reload();
     }
 
@@ -104,15 +111,14 @@ final class LibraryTab implements Tab {
 
     @Override
     public void doLayout(ScreenRectangle area) {
-        int x = area.left() + 6, half = (w - GAP) / 2, x2 = x + half + GAP;
+        int x = area.left() + 6, half = (w - GAP) / 2, x2 = x + half + GAP, third = (w - 2 * GAP) / 3;
         int top = area.top() + 4;
         saveSel.setPosition(x, top);
         saveClip.setPosition(x2, top);
         name.setPosition(x, top + ROW + GAP);
-        rename.setPosition(x, top + 2 * (ROW + GAP));
-        delete.setPosition(x2, top + 2 * (ROW + GAP));
+        thirds(x, top + 2 * (ROW + GAP), third, third, rename, delete, exportNbt);
         int listTop = top + 3 * (ROW + GAP) + 2;
-        // From the bottom up: status, Place, Skip air / Export, Rotate / Flip.
+        // From the bottom up: status, Place, Skip air / Import / Export all, Rotate / Flip.
         int bottom = area.bottom() - screen.hintHeight();
         int y = bottom - 22;
         status.setPosition(x, y);
@@ -120,8 +126,7 @@ final class LibraryTab implements Tab {
         place.setPosition(x, y);
         help.setPosition(x + w - ROW, y);
         y -= ROW + GAP;
-        skipAir.setPosition(x, y);
-        exportAll.setPosition(x2, y);
+        thirds(x, y, (w - 2 * GAP) * 2 / 5, (w - 2 * GAP) * 27 / 100, skipAir, importBtn, exportAll);
         y -= ROW + GAP;
         rotate.setPosition(x, y);
         flip.setPosition(x2, y);
@@ -129,6 +134,16 @@ final class LibraryTab implements Tab {
         list.setRectangle(w, Math.max(ITEM_H, listBottom - listTop), x, listTop);
         list.setScrollAmount(list.getScrollAmount()); // re-clamp
         empty.setPosition(x + 4, listTop + 6);
+    }
+
+    /** Three widgets in a row: the first two this wide, the last fills up. */
+    private void thirds(int x, int y, int w1, int w2, AbstractWidget a, AbstractWidget b, AbstractWidget c) {
+        a.setWidth(w1);
+        b.setWidth(w2);
+        c.setWidth(w - 2 * GAP - w1 - w2);
+        a.setPosition(x, y);
+        b.setPosition(x + w1 + GAP, y);
+        c.setPosition(x + w1 + w2 + 2 * GAP, y);
     }
 
     // ---- actions ----
@@ -217,16 +232,59 @@ final class LibraryTab implements Tab {
         }
     }
 
-    /** Imports dropped backup zips (from the website or the mod). */
+    /** Saves the chosen item as a Minecraft structure file, and opens its folder. */
+    void exportSelected() {
+        LibraryStore.Item it = selected();
+        if (it == null) return;
+        try {
+            LibraryStore.NbtExport r = LibraryStore.get().exportNbt(it.id(), BuiltInRegistries.BLOCK.asLookup());
+            say("Exported \"" + it.name() + "\" to " + r.file().getFileName() + "." + becameAir(r.unknown()), true);
+            if (!Boolean.getBoolean("mcbuildit.selftest")) Util.getPlatform().openPath(r.file().getParent());
+        } catch (Exception e) {
+            say("Couldn't export: " + e.getMessage(), false);
+        }
+    }
+
+    private static String becameAir(List<String> unknown) {
+        return unknown.isEmpty() ? "" : " " + unknown.size() + " block type" + (unknown.size() == 1 ? "" : "s")
+                + " this game doesn't have became air (e.g. " + unknown.get(0) + ").";
+    }
+
+    private void pickFiles() {
+        FilePicker.pick("Import into the MC Build It Library", "Library backups and structures (.zip, .nbt)",
+                new String[] {"*.zip", "*.nbt"}, files -> {
+                    if (files == null) say("Couldn't open a file window. Drop the files on the game window instead.", false);
+                    else if (!files.isEmpty()) importFiles(files);
+                });
+    }
+
+    static boolean canImport(Path p) {
+        String n = p.toString().toLowerCase(Locale.ROOT);
+        return n.endsWith(".zip") || n.endsWith(".nbt");
+    }
+
+    /** Imports backup zips (from the website or the mod) and .nbt structures, picked or dropped. */
     void importFiles(List<Path> paths) {
-        int added = 0, skipped = 0;
-        List<String> damaged = new ArrayList<>(), problems = new ArrayList<>();
+        int added = 0, skipped = 0, entities = 0;
+        List<String> damaged = new ArrayList<>(), problems = new ArrayList<>(), unknown = new ArrayList<>();
         for (Path p : paths) {
-            if (!p.getFileName().toString().toLowerCase().endsWith(".zip")) {
-                problems.add(p.getFileName() + " isn't a .zip");
+            if (!canImport(p)) {
+                problems.add(p.getFileName() + " isn't a .zip or .nbt.");
                 continue;
             }
             try {
+                if (p.toString().toLowerCase(Locale.ROOT).endsWith(".nbt")) {
+                    LibraryStore.NbtImport r = LibraryStore.get().importNbt(p, Minecraft.getInstance().getFixerUpper());
+                    if (r.item() == null) {
+                        skipped++;
+                        continue;
+                    }
+                    added++;
+                    entities += r.entities();
+                    for (String u : r.unknown()) if (!unknown.contains(u)) unknown.add(u);
+                    ClientBuild.libSelected = r.item().id(); // ready to place
+                    continue;
+                }
                 LibraryStore.ImportResult r = LibraryStore.get().importZip(p);
                 added += r.added();
                 skipped += r.skipped();
@@ -237,6 +295,8 @@ final class LibraryTab implements Tab {
         }
         StringBuilder m = new StringBuilder("Imported " + added + " item" + (added == 1 ? "" : "s") + ".");
         if (skipped > 0) m.append(" ").append(skipped).append(" already in the library.");
+        m.append(becameAir(unknown));
+        if (entities > 0) m.append(" Left out ").append(entities).append(entities == 1 ? " entity" : " entities").append(" (item frames, mobs…).");
         if (!damaged.isEmpty()) m.append(" Skipped damaged: ").append(String.join(", ", damaged)).append(".");
         if (!problems.isEmpty()) m.append(" ").append(String.join(" ", problems));
         say(m.toString(), problems.isEmpty() && damaged.isEmpty());
@@ -288,6 +348,10 @@ final class LibraryTab implements Tab {
         delete.active = it != null;
         delete.setMessage(Component.literal(confirmDelete ? "Really?" : "Delete")
                 .withStyle(confirmDelete ? ChatFormatting.RED : ChatFormatting.RESET));
+        exportNbt.active = it != null;
+        exportNbt.setTooltip(Tooltip.create(Component.literal(it != null
+                ? "Saves the chosen item as a Minecraft structure file, for structure blocks, /place template and other tools. Opens its folder."
+                : "Pick an item first.")));
         exportAll.active = !list.children().isEmpty();
         status.setMessage(Component.literal(ClientBuild.busy ? "Working…" : ClientBuild.status)
                 .withStyle(ClientBuild.busy ? ChatFormatting.GRAY : ClientBuild.statusOk ? ChatFormatting.GREEN : ChatFormatting.RED));

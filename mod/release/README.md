@@ -1,9 +1,18 @@
-MC Build It 0.2.2
+MC Build It 0.3.0
 =================
 
 A Build mode for Minecraft Java Edition. Type `/gamemode build` and fly through your world like
 in Spectator, select areas, copy and move them, fill them with blocks or rolling hills, keep a
 library of your builds, find places and blocks around you, and have AI design a build for you.
+
+What's new in 0.3.0
+-------------------
+
+- **Minecraft structure files (.nbt)**: the Library can import them, and export any item as one.
+- **Import…** button in the Library, for .nbt structures and library .zip backups.
+- Fill → AI: **Modify existing blocks** has AI change what's already in the selection instead of
+  building something new.
+- Fixed: in Transform, **Move** stays set after Apply, so pressing Apply again moves the blocks again.
 
 What's new in 0.2.2
 -------------------
@@ -44,7 +53,7 @@ Install
 
 1. Make sure you have a Minecraft 1.21.1 profile with NeoForge installed. In the CurseForge app,
    any NeoForge 1.21.1 modpack or a new NeoForge 1.21.1 profile works.
-2. Copy `mcbuildit-neoforge-1.21.1-0.2.2.jar` into that profile's `mods` folder.
+2. Copy `mcbuildit-neoforge-1.21.1-0.3.0.jar` into that profile's `mods` folder.
    In CurseForge: right-click the profile, choose **Open Folder**, then open `mods`.
 3. Start the game. **MC Build It** should appear in the Mods list.
 
@@ -87,8 +96,10 @@ The panel
     Everything can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z).
 - **Library**: type a name, then **Save Selection** (the blocks in the selection) or **Save
   Clipboard** (what you last copied or cut), and place it again anywhere, rotated or flipped.
-  The library is shared by all your Minecraft profiles. **Export all** makes a .zip, and you can
-  drop a library .zip on the game window to import it.
+  The library is shared by all your Minecraft profiles. **Export all** makes a .zip backup.
+- **Import and export .nbt**: **Export .nbt** saves the chosen item as a Minecraft structure file,
+  and **Import…** brings in .nbt structures and library .zip backups. You can also drop the files
+  on the game window. Item frames, mobs and other entities in a structure are left out.
 
 AI designs and your API key
 ---------------------------
@@ -97,6 +108,10 @@ Build → Fill → **AI**: describe what you want ("a small stone watchtower wit
 and press **Build**. Claude designs it to fit the selection, looking at the ground and what's
 already there. You can drop up to 3 pictures on the game window to show what you mean. A design
 takes a minute or two and becomes one Undo step.
+
+Tick **Modify existing blocks** to improve something that's already there ("add a second floor",
+"swap the roof for dark oak"). AI then sees the blocks in the selection and changes only what you
+ask for. Sending a big, detailed build costs more than starting fresh.
 
 AI designs use **your own Anthropic API key**, and each design costs a little on your Anthropic
 account (usually a few cents). MC Build It never comes with a key.

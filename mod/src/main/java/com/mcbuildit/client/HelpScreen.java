@@ -61,12 +61,14 @@ public final class HelpScreen extends Screen {
                 + "selection's corner (the gold box), turned or flipped as set above it; move the selection to change where.");
         section(t, "Fill", false);
         line(t, "Block fills with one block: type its name and pick it from the suggestions, as in the Blocks search. Land makes natural ground: Hills generates rolling terrain that joins the "
-                + "ground around it; Flat fills the whole selection. AI designs something from your description; drop up "
+                + "ground around it; Flat fills the whole selection. AI designs something from your description; tick "
+                + "Modify existing blocks to have it change what's in the selection instead of building something new. Drop up "
                 + "to 3 images on the window to show it what you mean. Settings… (at the top) is where your API key goes.");
         section(t, "Library", false);
         line(t, "Type a name, then Save Selection (the blocks in the selection) or Save Clipboard (what you last copied "
-                + "or cut, as copied). Place it again anywhere. Export all writes a .zip the website can import; drop a "
-                + "library .zip on the game window to import it.");
+                + "or cut, as copied). Place it again anywhere. Export .nbt saves the chosen item as a "
+                + "Minecraft structure file; Export all writes a .zip the website can import. Import… (or dropping files on "
+                + "the game window) adds library .zip backups and .nbt structures.");
         return t;
     }
 
