@@ -8,7 +8,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 
 /**
- * The blocks already in the selection, written out for Opus ("Modify existing blocks"): one line
+ * The blocks already in the selection, written out for Opus ("Update existing blocks"): one line
  * per block state with the boxes it fills, in the same coordinates a design uses, so a wall is
  * one box instead of dozens of positions. Air isn't listed. Only block states are written, never
  * chest contents or sign text.

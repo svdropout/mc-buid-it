@@ -88,7 +88,7 @@ final class LibraryTab implements Tab {
         delete = Button.builder(Component.literal("Delete"), b -> deleteSelected()).width(half).build();
         exportAll = Button.builder(Component.literal("Export all"), b -> export()).width(half).build();
         exportAll.setTooltip(Tooltip.create(Component.literal(
-                "Saves the whole library as a .zip the website can import, and opens its folder.")));
+                "Saves the whole library as a .zip the website can import, in your Documents folder, and opens the folder.")));
         exportNbt = Button.builder(Component.literal("Export .nbt"), b -> exportSelected()).width(half).build();
         importBtn = Button.builder(Component.literal("Import…"), b -> pickFiles()).width(half).build();
         importBtn.setTooltip(Tooltip.create(Component.literal(
@@ -225,7 +225,7 @@ final class LibraryTab implements Tab {
         try {
             Path out = LibraryStore.get().export(null, "library");
             say("Exported " + LibraryStore.get().list().size() + " items to " + out.getFileName()
-                    + ". Import it on the website under Library.", true);
+                    + where(out) + " Import it on the website under Library.", true);
             if (!Boolean.getBoolean("mcbuildit.selftest")) Util.getPlatform().openPath(out.getParent());
         } catch (Exception e) {
             say("Couldn't export: " + e.getMessage(), false);
@@ -238,11 +238,18 @@ final class LibraryTab implements Tab {
         if (it == null) return;
         try {
             LibraryStore.NbtExport r = LibraryStore.get().exportNbt(it.id(), BuiltInRegistries.BLOCK.asLookup());
-            say("Exported \"" + it.name() + "\" to " + r.file().getFileName() + "." + becameAir(r.unknown()), true);
+            say("Exported \"" + it.name() + "\" to " + r.file().getFileName() + where(r.file()) + becameAir(r.unknown()), true);
             if (!Boolean.getBoolean("mcbuildit.selftest")) Util.getPlatform().openPath(r.file().getParent());
         } catch (Exception e) {
             say("Couldn't export: " + e.getMessage(), false);
         }
+    }
+
+    /** " in your Documents folder." */
+    private static String where(Path file) {
+        Path folder = file.getParent();
+        boolean home = folder.equals(Path.of(System.getProperty("user.home")));
+        return " in your " + (home ? "home" : folder.getFileName()) + " folder.";
     }
 
     private static String becameAir(List<String> unknown) {
@@ -350,7 +357,7 @@ final class LibraryTab implements Tab {
                 .withStyle(confirmDelete ? ChatFormatting.RED : ChatFormatting.RESET));
         exportNbt.active = it != null;
         exportNbt.setTooltip(Tooltip.create(Component.literal(it != null
-                ? "Saves the chosen item as a Minecraft structure file, for structure blocks, /place template and other tools. Opens its folder."
+                ? "Saves the chosen item as a Minecraft structure file, for structure blocks, /place template and other tools. It goes in your Documents folder, which then opens."
                 : "Pick an item first.")));
         exportAll.active = !list.children().isEmpty();
         status.setMessage(Component.literal(ClientBuild.busy ? "Working…" : ClientBuild.status)

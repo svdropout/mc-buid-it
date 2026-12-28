@@ -359,7 +359,7 @@ public final class AiTests {
         h.succeed();
     }
 
-    // ---- Modify existing blocks ----
+    // ---- Update existing blocks ----
 
     /** Reads the text Opus gets back into blocks (properties left out have their default value). */
     private static BlockState[] parseExisting(GameTestHelper h, String text, int w, int ht, int d) {

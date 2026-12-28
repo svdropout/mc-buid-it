@@ -148,7 +148,7 @@ public final class ClientSelfTest {
                 var hut = store.find(ClientBuild.libSelected);
                 com.mcbuildit.client.TestHooks.libraryExportNbt();
                 McBuildIt.LOG.info("SELFTEST export nbt status={} {}", ClientBuild.status, ClientBuild.statusOk ? "OK" : "WRONG");
-                java.nio.file.Path out = store.exportsDir().resolve(ClientBuild.status.replaceAll("^.* to (\\S+\\.nbt)\\..*$", "$1"));
+                java.nio.file.Path out = store.exportsDir().resolve(ClientBuild.status.replaceAll("^.* to (\\S+\\.nbt) in .*$", "$1"));
                 com.mcbuildit.client.TestHooks.libraryImport(java.util.List.of(out));
                 var in = store.find(ClientBuild.libSelected);
                 McBuildIt.LOG.info("SELFTEST import nbt status={} {}", ClientBuild.status, ClientBuild.statusOk && !in.id().equals(hut.id())
@@ -370,7 +370,7 @@ public final class ClientSelfTest {
                 McBuildIt.LOG.info("SELFTEST outlines found={} {}", com.mcbuildit.client.TestHooks.outlinesFound(),
                         com.mcbuildit.client.TestHooks.outlinesFound() > 0 ? "OK" : "WRONG");
             }
-            // ---- Fill → AI, Modify existing blocks: a stone box gets one glass block ----
+            // ---- Fill → AI, Update existing blocks: a stone box gets one glass block ----
             case 1132 -> {
                 ClientBuild.outlined.clear();
                 BlockPos p = mc.player.blockPosition();
@@ -384,7 +384,7 @@ public final class ClientSelfTest {
                 ClientBuild.fillKind = ClientBuild.FillKind.AI;
                 mc.setScreen(new BuildScreen());
                 ((BuildScreen) mc.screen).showBuildForTest();
-                boolean ticked = com.mcbuildit.client.TestHooks.press("Modify existing blocks");
+                boolean ticked = com.mcbuildit.client.TestHooks.press("Update existing blocks");
                 McBuildIt.LOG.info("SELFTEST modify checkbox {}", ticked && com.mcbuildit.client.AiFill.modify ? "OK" : "WRONG");
                 com.mcbuildit.client.AiFill.prompt = "add a window";
                 com.mcbuildit.client.AiFill.fake = req -> {

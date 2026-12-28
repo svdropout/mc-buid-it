@@ -285,7 +285,7 @@ final class BuildTab implements Tab {
         askHint(ask);
         ask.setResponder(v -> AiFill.prompt = v);
         row(ask);
-        Checkbox modify = Checkbox.builder(Component.literal("Modify existing blocks"), font).maxWidth(w).selected(AiFill.modify)
+        Checkbox modify = Checkbox.builder(Component.literal("Update existing blocks"), font).maxWidth(w).selected(AiFill.modify)
                 .onValueChange((b, v) -> {
                     AiFill.modify = v;
                     askHint(ask);

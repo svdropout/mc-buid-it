@@ -39,7 +39,7 @@ public record DesignRequest(String prompt, List<Image> images, int w, int d, int
         return null;
     }
 
-    /** "Modify existing blocks" (mod only): what's there, and how to change it instead of starting over. */
+    /** "Update existing blocks" (mod only): what's there, and how to change it instead of starting over. */
     private void modifyLines(List<String> lines) {
         lines.add("");
         lines.add("MODIFY WHAT IS ALREADY HERE. The player wants the existing build changed or added to, not replaced. "

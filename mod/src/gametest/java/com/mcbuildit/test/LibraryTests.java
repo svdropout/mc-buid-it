@@ -222,6 +222,36 @@ public final class LibraryTests {
         return f;
     }
 
+    /** Exports go to Documents, where people can see them, or to the home folder if there's no Documents. */
+    @GameTest(template = "empty_large")
+    public static void exportsGoToDocuments(GameTestHelper h) throws Exception {
+        Path home = Files.createTempDirectory("mcbuildit-home");
+        if (!LibraryStore.defaultExportsDir(home).equals(home)) h.fail("no Documents: should be the home folder");
+        Path docs = Files.createDirectory(home.resolve("Documents"));
+        if (!LibraryStore.defaultExportsDir(home).equals(docs)) h.fail("should be Documents");
+        buildHut(h);
+        LibraryStore store = new LibraryStore(home.resolve("lib"), LibraryStore.defaultExportsDir(home));
+        String id = store.save("Hut", Clip.read(h.getLevel(), box(h, 1, 1, 1, 2, 2, 1)), null).id();
+        if (!store.exportNbt(id, blocks(h)).file().getParent().equals(docs)) h.fail(".nbt isn't in Documents");
+        if (!store.export(null, "library").getParent().equals(docs)) h.fail("backup isn't in Documents");
+        h.succeed();
+    }
+
+    /** The selection's corner blocks: each once, however thin the box is. */
+    @GameTest(template = "empty_large")
+    public static void cornerBlocks(GameTestHelper h) {
+        int[][] sizes = {{1, 1, 1, 1}, {1, 1, 5, 2}, {1, 4, 5, 4}, {2, 2, 2, 8}, {9, 4, 5, 8}};
+        for (int[] s : sizes) {
+            Box b = new Box(-3, 70, 8, s[0], s[1], s[2]);
+            var c = b.corners();
+            if (c.size() != s[3]) h.fail(b.describe() + " has " + c.size() + " corners, not " + s[3]);
+            for (Direction f : Direction.Plane.HORIZONTAL) {
+                if (!c.contains(b.corner(f))) h.fail(b.describe() + ": the anchor isn't one of the corners facing " + f);
+            }
+        }
+        h.succeed();
+    }
+
     /** Minecraft itself loads and places a file we exported: states, chest contents, and gaps left alone. */
     @GameTest(template = "empty_large")
     public static void minecraftLoadsExportedNbt(GameTestHelper h) throws Exception {

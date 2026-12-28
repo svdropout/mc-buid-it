@@ -197,7 +197,7 @@ public final class EditService {
                 return msg;
             }
             case "ai_look": {
-                // Before a design: the blocks there now, for "Modify existing blocks". Read here
+                // Before a design: the blocks there now, for "Update existing blocks". Read here
                 // because the player's own copy can be behind (after an undo) or not loaded (far away).
                 checkAiSize(sel);
                 if (!a.getBoolean("modify")) return "";
@@ -208,7 +208,7 @@ public final class EditService {
                     throw new Problem(e.getMessage());
                 }
                 if (existing == null) {
-                    throw new Problem("There's nothing in the selection to modify. Turn off \"Modify existing blocks\" to build something new.");
+                    throw new Problem("There's nothing in the selection to update. Turn off \"Update existing blocks\" to build something new.");
                 }
                 info.putByteArray("existing", existing.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 return "";

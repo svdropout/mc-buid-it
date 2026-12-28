@@ -6,7 +6,9 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   tools. Any other `/gamemode` (or F3+N / F3+F4) leaves Build mode. Needs cheats / operator, like
   vanilla `/gamemode`.
 - **Selecting:** with the panel closed you fly as in Spectator. Outlines are white (the block
-  you're aiming at, the selection) on a faint dark edge, with the clicked corner in yellow. **Left-click** a block: the
+  you're aiming at, the selection) on a faint dark edge; the
+  selection's is heavier, its corners are see-through cyan blocks and the anchor (the corner you
+  clicked) a yellow one, which also show faintly through blocks. **Left-click** a block: the
   block in front of the face you clicked becomes the selection's lower front right corner (seen
   from where you're facing), and the box grows to your left, up and away from you. **Numpad
   7/4, 8/5, 9/6** make it wider/narrower, taller/shorter, deeper/shallower (Shift: 5 at a time);
@@ -43,7 +45,7 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   window to show it what you mean. It takes a minute or two; **Cancel** stops it. The result is
   one Undo step, **Retry** undoes it and asks for a different design, and every design is saved
   to the Library with its plan (the website can import it). Uses your own key, so each design
-  costs a little on your Anthropic account. Tick **Modify existing blocks** to have AI change what's in
+  costs a little on your Anthropic account. Tick **Update existing blocks** to have AI change what's in
   the selection instead: it gets every block there with its position (up to about 300,000 characters
   of text; more detail costs more), returns only the changes, and the rest stays as it is. The
   whole modified build is then saved to the Library. The design instructions are the same file the website
@@ -55,7 +57,8 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   covers it, so Undo, Transform and Copy work on it. Items live in `~/.mcbuildit/library`, shared
   by every Minecraft instance. **Export all** writes a .zip the website can import;
   **Export .nbt** saves the chosen item as a Minecraft structure file (structure blocks,
-  `/place template`, other tools). **Import…**, or dropping files on the game window, adds library
+  `/place template`, other tools). Both go to `~/Documents`, or your home folder if there's no
+  Documents. **Import…**, or dropping files on the game window, adds library
   .zip backups and .nbt structures. Entities in a structure (item frames, mobs) are left out, and
   blocks the game doesn't have become air. Chest contents and sign text are kept
   (the website ignores that part).

@@ -78,16 +78,30 @@ public final class LibraryStore {
     public static synchronized LibraryStore get() {
         if (instance == null) {
             String dir = System.getProperty("mcbuildit.library");
-            instance = new LibraryStore(dir != null ? Path.of(dir)
-                    : Path.of(System.getProperty("user.home"), ".mcbuildit", "library"));
+            Path home = Path.of(System.getProperty("user.home"));
+            instance = dir != null ? new LibraryStore(Path.of(dir))
+                    : new LibraryStore(home.resolve(".mcbuildit").resolve("library"), defaultExportsDir(home));
         }
         return instance;
     }
 
     private final Path dir;
+    private final Path exports;
 
+    /** A library whose exports go in an "exports" folder next to it (tests). */
     public LibraryStore(Path dir) {
+        this(dir, dir.resolveSibling("exports"));
+    }
+
+    public LibraryStore(Path dir, Path exports) {
         this.dir = dir;
+        this.exports = exports;
+    }
+
+    /** The user's Documents folder, where they can see the files; their home folder if there isn't one. */
+    public static Path defaultExportsDir(Path home) {
+        Path documents = home.resolve("Documents");
+        return Files.isDirectory(documents) ? documents : home;
     }
 
     public Path dir() {
@@ -95,7 +109,7 @@ public final class LibraryStore {
     }
 
     public Path exportsDir() {
-        return dir.resolveSibling("exports");
+        return exports;
     }
 
     // ---- items ----

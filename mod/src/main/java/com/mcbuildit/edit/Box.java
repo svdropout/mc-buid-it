@@ -1,5 +1,7 @@
 package com.mcbuildit.edit;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -63,6 +65,15 @@ public record Box(int x, int y, int z, int sx, int sy, int sz) {
         int x0 = a.getX() + Math.min(0, wx) + Math.min(0, dx), x1 = a.getX() + Math.max(0, wx) + Math.max(0, dx);
         int z0 = a.getZ() + Math.min(0, wz) + Math.min(0, dz), z1 = a.getZ() + Math.max(0, wz) + Math.max(0, dz);
         return new Box(x0, a.getY(), z0, x1 - x0 + 1, h, z1 - z0 + 1);
+    }
+
+    /** The blocks at the corners, each once: 8, or fewer when the box is 1 block thick somewhere. */
+    public Set<BlockPos> corners() {
+        Set<BlockPos> out = new LinkedHashSet<>();
+        for (int i = 0; i < 8; i++) {
+            out.add(new BlockPos((i & 1) == 0 ? x : x + sx - 1, (i & 2) == 0 ? y : y + sy - 1, (i & 4) == 0 ? z : z + sz - 1));
+        }
+        return out;
     }
 
     /** The lower front right corner of this box seen facing `f`. */

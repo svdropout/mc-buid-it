@@ -45,7 +45,7 @@ public final class AiFill {
     private static String lastLabel;
     private static String lastPrompt;
     private static boolean lastModify;
-    /** "Modify existing blocks": Opus sees what's in the selection and changes it, instead of building new. */
+    /** "Update existing blocks": Opus sees what's in the selection and changes it, instead of building new. */
     public static boolean modify;
 
     /** Something to run with a design instead of calling Opus (the dev self-test). */

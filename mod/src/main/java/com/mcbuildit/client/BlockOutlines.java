@@ -131,7 +131,7 @@ public final class BlockOutlines {
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
                     .setOutputState(RenderStateShard.ITEM_ENTITY_TARGET)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE)
-                    .setDepthTestState(RenderStateShard.NO_DEPTH_TEST)
+                    .setDepthTestState(SelectionRenderer.THROUGH_BLOCKS)
                     .setCullState(RenderStateShard.NO_CULL)
                     .createCompositeState(false));
 
