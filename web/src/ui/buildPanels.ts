@@ -1,10 +1,11 @@
 // The editing panels in the Build tab: Select, Transform and Fill, plus the Undo / Redo /
 // Save to world buttons in the top bar.
 //
-// Select is one box that sits on the block you click; it also has Copy, Cut and Clear.
-// Transform and Fill need a selection. Fill fills it (Block, Land, AI) or places blocks
-// (Clipboard, Library) with their corner at the selection's corner. Clicks in the 3D view go
-// to Select (moving the box) while it's open.
+// Select is one box, placed and sized the way the mod does it (see build/box.ts): a click puts
+// its corner, the anchor, in front of the block you click, and it grows away from you. It also has
+// Copy, Cut and Clear. Transform and Fill need a selection. Fill fills it (Block, Land, AI) or
+// places blocks (Clipboard, Library) starting at the anchor. While the Build tab is shown, clicks
+// in the 3D view place the box and the mod's shortcuts work.
 
 import { designerStatus, requestDesign } from '../build/ai';
 import { imageUrl, loadReferenceImage, type ReferenceImage } from '../build/refImage';
@@ -13,7 +14,8 @@ import { encodeMask, renderPlan, type SavedPlan } from '../library/plan';
 import { DESIGN_LIMITS, IMAGE_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
 import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, fillBlock, fillLand, guessLand } from '../build/fill';
 import { Clip, Editor, Transform, transformClip, transformShapes } from '../build/editor';
-import { clipGeometry, selectionGeometry } from '../build/ghost';
+import { anchorOf, boxFromAnchor, facingFromYaw, ahead, toLeft, placeAtAnchor, relDims, type Box, type Facing, type Point } from '../build/box';
+import { clipGeometry } from '../build/ghost';
 import { Selection, Shape, selectionFromShapes, selectionPositions } from '../build/shapes';
 import { cropClip, defaultAnchor, type Library, type Vec3 } from '../library/library';
 import type { CameraState, Viewer } from '../render/viewer';
@@ -40,6 +42,8 @@ interface Deps {
   blockNames: () => string[];
   library: Library;
   worldName: () => string;
+  /** Shows a short message over the 3D view, for what the shortcuts do. */
+  toast: (text: string) => void;
 }
 
 /** Largest selection (in blocks) that can be saved to the library. */
@@ -56,9 +60,18 @@ const PRESETS: Record<string, string> = {
 
 const REPLACE_SHORT: Record<Replace, string> = { all: 'Everything', empty: 'Only empty space', solid: 'Only solid blocks' };
 const ROTATIONS = '<option value="0">0°</option><option value="90">90° ↻</option><option value="180">180°</option><option value="270">90° ↺</option>';
-const NEEDS_SELECTION = 'Select a region first (open Select and click a block).';
-/** Size of a new selection box (x, y, z). */
-const DEFAULT_SIZE = { sx: 9, sy: 7, sz: 9 };
+const NEEDS_SELECTION = 'Select a region first (click a block in the world).';
+/** Size of a new selection box (width, height, depth) and the longest side allowed. */
+const DEFAULT_SIZE: [number, number, number] = [9, 7, 9];
+const MAX_SIDE = 256;
+
+const MAC = /Mac|iP(hone|ad|od)/.test(navigator.platform);
+/** A shortcut's name, e.g. Cmd+C or Ctrl+C. */
+const keyName = (key: string) => `${MAC ? 'Cmd' : 'Ctrl'}+${key}`;
+/** Numpad sizing: which size (0 width, 1 height, 2 depth) and which way. */
+const SIZE_KEYS: Record<string, [0 | 1 | 2, 1 | -1]> = {
+  Numpad7: [0, 1], Numpad4: [0, -1], Numpad8: [1, 1], Numpad5: [1, -1], Numpad9: [2, 1], Numpad6: [2, -1],
+};
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const xyzInputs = (prefix: string, label: string, keys = ['x', 'y', 'z'], value = '') => `
@@ -75,6 +88,10 @@ export class BuildPanels {
   private shapes: Shape[] = [];
   private selection: Selection | null = null;
   private selTimer = 0;
+  /** Which way you faced when the box was placed: it says which corner is the anchor. */
+  private facing: Facing = 'north';
+  /** Numpad keys move the box (true) or change its size (false); numpad 1 switches. */
+  private keysMove = false;
 
   // Transform
   private flip = { tx: false, tz: false, px: false, pz: false };
@@ -105,8 +122,8 @@ export class BuildPanels {
     this.changesEl = document.createElement('div');
     this.changesEl.className = 'changes';
     this.changesEl.innerHTML = `
-      <button data-act="undo" title="Undo (Ctrl+Z)">↶</button>
-      <button data-act="redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+      <button data-act="undo" title="Undo (${keyName('Z')})">↶</button>
+      <button data-act="redo" title="Redo (${keyName('Y')})">↷</button>
       <button data-act="save" class="primary">Save to world…</button>`;
 
     for (const [id, p] of Object.entries(this.panels) as [PanelId, Panel][]) {
@@ -120,6 +137,7 @@ export class BuildPanels {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act) void this.act('select', act);
     });
+    deps.viewer.setBuildMode(this.shown);
     deps.editor.onChange = () => this.refresh();
     deps.library.subscribe(() => {
       if (this.paste.libId && !deps.library.get(this.paste.libId)) this.paste.libId = '';
@@ -135,24 +153,26 @@ export class BuildPanels {
 
   /** Where a click in the 3D view goes: the selection box, or nowhere (block info). */
   get clickMode(): 'shape' | null {
-    return this.shown && this.panels.select.open ? 'shape' : null;
+    return this.shown ? 'shape' : null;
   }
 
   /** Handles a click in the 3D view; false if no panel wants it. */
   handleClick(p: BlockPick | null): boolean {
     if (!this.clickMode) return false;
-    if (!p) return true;
-    const s = this.activeShape();
-    if (s) this.placeShape(s, p);
-    else this.addShape(p);
-    this.refresh();
+    if (p) this.placeCorner({ x: p.x + p.face[0], y: p.y + p.face[1], z: p.z + p.face[2] });
     return true;
+  }
+
+  /** Handles a right-click in the 3D view: the corner goes on that block of air. */
+  handleAirClick(p: Point): void {
+    if (this.clickMode) this.placeCorner(p);
   }
 
   /** Called when the Build tab is shown or hidden (or the sidebar collapses). */
   setShown(on: boolean): void {
     if (this.shown === on) return;
     this.shown = on;
+    this.deps.viewer.setBuildMode(on);
     this.updateGhost();
     this.refresh();
   }
@@ -167,7 +187,7 @@ export class BuildPanels {
     this.panels.fill.setOpen(true);
     if (!this.selection) {
       const name = this.deps.library.get(id)?.name ?? 'the item';
-      this.messages.select = `Click a block in the world where "${name}" should go: it's placed at the selection's corner, from Fill → Library.`;
+      this.messages.select = `Click a block in the world where "${name}" should go: it starts at the selection's yellow corner, from Fill → Library.`;
       this.panels.select.setOpen(true);
     }
     (this.selection ? this.panels.fill : this.panels.select).el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -176,11 +196,13 @@ export class BuildPanels {
 
   /** Clears the selection and previews (world or dimension changed). */
   reset(): void {
+    clearTimeout(this.selTimer);
+    this.selTimer = 0;
     this.shapes = [];
     this.selection = null;
     this.ai.abort?.abort();
     this.messages = {};
-    this.deps.viewer.setSelectionGeometry(null);
+    this.deps.viewer.setSelectionBox(null, this.facing);
     this.deps.viewer.setGhostGeometry(null);
     this.deps.viewer.setSelected(null);
     this.refresh();
@@ -189,13 +211,64 @@ export class BuildPanels {
   /** Re-checks whether Opus designs can be used (after signing in or out). */
   refreshDesigner(): void { void this.checkDesigner(); }
 
-  /** Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. */
+  /**
+   * The mod's keys (client/Shortcuts.java). Undo and redo work on every tab, like their buttons;
+   * the rest only while building. True if the key press was one of them.
+   */
   handleKey(e: KeyboardEvent): boolean {
-    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') {
-      void this.act('select', e.shiftKey ? 'redo' : 'undo');
-      return true;
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+    if (this.shown && plain) {
+      if (e.code in SIZE_KEYS) {
+        const [axis, way] = SIZE_KEYS[e.code];
+        this.sizeKey(axis, way * (e.shiftKey ? 5 : 1));
+        return true;
+      }
+      if (e.code === 'Numpad1') {
+        if (e.repeat) return true;
+        this.keysMove = !this.keysMove;
+        this.deps.toast(this.keysMove ? 'Sizing keys now move the corner.' : 'Sizing keys now change the size.');
+        this.refresh();
+        return true;
+      }
+      if (e.code === 'Delete' || e.code === 'Backspace') {
+        if (!e.repeat) this.shortcut('remove');
+        return true;
+      }
     }
-    return false;
+    if (e.altKey || (MAC ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return false;
+    // The letter typed, or the key's position on keyboards that don't type a to z.
+    const typed = e.key.toLowerCase();
+    const key = /^[a-z]$/.test(typed) ? typed : e.code.replace('Key', '').toLowerCase();
+    let act = '';
+    if (key === 'z' && !e.shiftKey) act = 'undo';
+    else if (key === 'y') act = 'redo';
+    else if (this.shown) {
+      if (key === 'x') act = 'cut';
+      // Text you've marked on the page still copies as text.
+      else if (key === 'c' && !getSelection()?.toString()) act = 'copy';
+      else if (key === 'v') act = 'paste';
+      // Off the Mac, Ctrl also flies fast and D flies right, so it needs Shift too.
+      else if (key === 'd' && (MAC || e.shiftKey)) act = 'deselect';
+    }
+    if (!act) return false;
+    if (!e.repeat) this.shortcut(act); // holding a key doesn't repeat the edit
+    return true;
+  }
+
+  private shortcut(act: string): void {
+    const { editor, toast } = this.deps;
+    if (act === 'deselect') {
+      if (!this.activeShape()) return;
+      toast('Deselected.');
+    } else if (editor.busy) return toast('Still working on the last edit.');
+    else if (act === 'undo' && !editor.canUndo) return toast('Nothing to undo.');
+    else if (act === 'redo' && !editor.canRedo) return toast('Nothing to redo.');
+    else if (act === 'paste' && !this.activeShape()) return toast('Select where to paste first.');
+    else if (act === 'paste' && !editor.clipboard) return toast('The clipboard is empty: Copy or Cut first.');
+    else if (['cut', 'copy', 'remove'].includes(act) && !this.activeShape()) return toast('Nothing selected.');
+    const done = act === 'undo' ? `Undid: ${editor.undoLabel}` : act === 'redo' ? `Redid: ${editor.redoLabel}` : act === 'remove' ? 'Cleared the selection.' : '';
+    this.messages.select = '';
+    void this.act('select', act).then(() => { if (act !== 'deselect') toast(this.messages.select || done); });
   }
 
   // ---- selection box --------------------------------------------------------------
@@ -204,41 +277,55 @@ export class BuildPanels {
     return this.shapes[0];
   }
 
-  /** Starts a selection box: on the clicked block, or (typed coordinates) below the camera. */
-  private addShape(p?: BlockPick): Shape {
-    const s: Shape = { id: 1, kind: 'box', op: 'add', x: 0, y: 0, z: 0, ...DEFAULT_SIZE, flip: false };
-    if (p) this.placeShape(s, p, false);
-    else {
-      const c = this.deps.camera();
-      Object.assign(s, { x: Math.floor(c.x) - 4, y: Math.floor(c.y) - 20, z: Math.floor(c.z) - 4 });
-    }
-    this.shapes = [s];
+  /** Makes a box the selection. */
+  private setBox(b: Box): void {
+    this.shapes = [{ id: 1, kind: 'box', op: 'add', flip: false, ...b }];
     this.selectionChanged();
-    return s;
   }
 
-  /** The box always sits on the clicked block (its floor is the block above), centered on it. */
-  private placeShape(s: Shape, p: BlockPick, notify = true): void {
-    s.x = p.x - Math.floor(s.sx / 2);
-    s.z = p.z - Math.floor(s.sz / 2);
-    s.y = p.y + 1;
-    if (notify) this.selectionChanged();
+  /** Puts the anchor on a block, facing the way you look now. Keeps the width, height and depth. */
+  private placeCorner(p: Point): void {
+    const s = this.activeShape();
+    const dims = s ? relDims(s, this.facing) : DEFAULT_SIZE;
+    this.messages.select = '';
+    this.facing = facingFromYaw(this.deps.camera().yaw);
+    this.setBox(boxFromAnchor(p, this.facing, ...dims));
+  }
+
+  /** A numpad key: changes one size, the anchor staying put, or moves the whole box. */
+  private sizeKey(axis: 0 | 1 | 2, delta: number): void {
+    const s = this.activeShape();
+    if (!s) return;
+    if (this.keysMove) {
+      const d = axis === 0 ? toLeft(this.facing) : axis === 1 ? { x: 0, y: 1, z: 0 } : ahead(this.facing);
+      this.setBox({ x: s.x + d.x * delta, y: s.y + d.y * delta, z: s.z + d.z * delta, sx: s.sx, sy: s.sy, sz: s.sz });
+    } else {
+      const dims = relDims(s, this.facing);
+      dims[axis] = Math.max(1, Math.min(MAX_SIDE, dims[axis] + delta));
+      this.setBox(boxFromAnchor(anchorOf(s, this.facing), this.facing, ...dims));
+    }
+    const [w, h, d] = relDims(this.activeShape()!, this.facing), a = anchorOf(this.activeShape()!, this.facing);
+    this.deps.toast(this.keysMove ? `Corner at ${a.x}, ${a.y}, ${a.z}` : `${w} wide × ${h} high × ${d} deep`);
   }
 
   private selectionChanged(): void {
+    // Drawn right away; working out the blocks in it can wait until it stops changing.
+    this.deps.viewer.setSelectionBox(this.activeShape() ?? null, this.facing);
     clearTimeout(this.selTimer);
-    this.selTimer = window.setTimeout(() => {
-      try {
-        this.selection = this.shapes.length ? selectionFromShapes(this.shapes) : null;
-        this.messages.select = '';
-      } catch (err) {
-        this.selection = null;
-        this.messages.select = (err as Error).message;
-      }
-      this.deps.viewer.setSelectionGeometry(this.selection ? selectionGeometry(this.selection) : null);
-      this.updateGhost(); // placements follow the selection's corner
-      this.refresh();
-    }, 60);
+    this.selTimer = window.setTimeout(() => this.updateSelection(), 60);
+    this.refresh();
+  }
+
+  private updateSelection(): void {
+    clearTimeout(this.selTimer);
+    this.selTimer = 0;
+    try {
+      this.selection = this.shapes.length ? selectionFromShapes(this.shapes) : null;
+    } catch (err) {
+      this.selection = null;
+      this.messages.select = (err as Error).message;
+    }
+    this.updateGhost(); // placements follow the selection's corner
     this.refresh();
   }
 
@@ -254,22 +341,23 @@ export class BuildPanels {
   }
 
   /** What would be placed, untransformed, with its anchor (null while a library item loads). */
-  private source(): { clip: Clip; anchor: Vec3; name: string; count: number } | null {
-    if (this.paste.src === 'clipboard') {
+  private source(from = this.paste.src): { clip: Clip; anchor: Vec3; name: string; count: number } | null {
+    if (from === 'clipboard') {
       const clip = this.deps.editor.clipboard;
       return clip ? { clip, anchor: defaultAnchor(clip.sx, clip.sz), name: 'Clipboard', count: clip.blocks.idx.length } : null;
     }
-    const item = this.deps.library.get(this.paste.src);
+    const item = this.deps.library.get(from);
     if (!item || this.libClip?.id !== item.id) return null;
     return { clip: this.libClip.clip, anchor: item.anchor, name: item.name, count: item.count };
   }
 
-  /** The rotated/flipped clip and where it goes: its corner at the selection's corner. */
-  private placement(): { clip: Clip; x: number; y: number; z: number } | null {
-    const src = this.source(), sel = this.selection;
+  /** The rotated/flipped clip and where it goes: from the selection's anchor, growing the same way. */
+  private placement(src = this.source()): { clip: Clip; x: number; y: number; z: number } | null {
+    const sel = this.selection;
     if (!src || !sel) return null;
     const clip = transformClip(src.clip, this.paste.turns, this.flip.px, this.flip.pz);
-    return { clip, x: sel.x, y: sel.y, z: sel.z };
+    const { x, y, z } = placeAtAnchor(sel, this.facing, clip.sx, clip.sy, clip.sz);
+    return { clip, x, y, z };
   }
 
   private setSource(src: string): void {
@@ -334,6 +422,7 @@ export class BuildPanels {
 
   private async act(panel: PanelId, act: string): Promise<void> {
     const { editor } = this.deps;
+    if (this.selTimer) this.updateSelection(); // just moved or resized
     const dim = this.deps.dim();
     const sel = this.selection;
     switch (act) {
@@ -355,24 +444,28 @@ export class BuildPanels {
         break;
       case 'copy':
         if (sel) await this.run(panel, 'Copying', async () => {
-          this.messages.select = `${await this.copySelection(sel, dim)} Use Fill → Clipboard to place them.`;
+          this.messages.select = `${await this.copySelection(sel, dim)} ${keyName('V')} pastes them.`;
         });
         break;
       case 'cut':
         if (sel) await this.run(panel, 'Cutting', async () => {
           const msg = await this.copySelection(sel, dim);
           await editor.remove(dim, sel, `Cut ${sel.count.toLocaleString()} blocks`);
-          this.messages.select = `${msg.replace('Copied', 'Cut')} Use Fill → Clipboard to place them.`;
+          this.messages.select = `${msg.replace('Copied', 'Cut')} ${keyName('V')} pastes them.`;
         });
         break;
       case 'remove':
         if (sel) await this.run(panel, 'Clearing', async () => { await editor.remove(dim, sel); });
         break;
-      case 'paste-place': {
-        const pl = this.placement(), src = this.source();
+      case 'paste': case 'paste-place': {
+        // The shortcut always pastes the clipboard, turned and flipped as set in Fill.
+        const src = this.source(act === 'paste' ? 'clipboard' : undefined), pl = this.placement(src);
         if (pl && src) await this.run(panel, 'Placing', async () => {
           const done = await editor.paste(dim, pl.clip, pl.x, pl.y, pl.z, this.paste.skipAir, src.name === 'Clipboard' ? 'Paste' : `Place ${src.name}`);
           if (!done) throw new Error('Nothing to place: the source is only air.');
+          const { sx, sy, sz } = pl.clip;
+          this.setBox({ x: pl.x, y: pl.y, z: pl.z, sx, sy, sz }); // the selection now covers it
+          if (act === 'paste') this.messages.select = `Pasted ${src.count.toLocaleString()} blocks at the selection's corner.`;
         });
         break;
       }
@@ -581,22 +674,23 @@ export class BuildPanels {
   private selectTemplate(): string {
     return `
       <div class="cap sel-hint"></div>
+      <div class="cap sel-keys"></div>
       ${xyzInputs('s-', 'Corner')}
       ${xyzInputs('s-', 'Size', ['sx', 'sy', 'sz'])}
       <div class="row">
         <span class="cap sel-summary"></span>
         <span class="spacer"></span>
-        <button data-act="deselect" title="Clear the selection box">Deselect</button>
+        <button data-act="deselect" title="Remove the selection box (${MAC ? 'Cmd+D' : 'Ctrl+Shift+D'})">Deselect</button>
       </div>
       <hr class="rule" />
       <div class="row">
-        <button class="primary" data-act="copy">Copy</button>
+        <button class="primary" data-act="copy" title="${keyName('C')}">Copy</button>
         <label class="cbx"><input type="checkbox" name="e-lib" /> Copy to library</label>
       </div>
       <input class="text" name="lib-name" placeholder="Library entry name…" autocomplete="off" disabled />
       <div class="row">
-        <button class="primary" data-act="cut" title="Copy the selected blocks, then clear them">Cut</button>
-        <button class="danger" data-act="remove" title="Remove the selected blocks (set them to air)">Clear</button>
+        <button class="primary" data-act="cut" title="Copy the selected blocks, then clear them (${keyName('X')})">Cut</button>
+        <button class="danger" data-act="remove" title="Remove the selected blocks (Delete)">Clear</button>
       </div>
       <div class="pmsg"></div>`;
   }
@@ -748,9 +842,17 @@ export class BuildPanels {
       // Read the value first: starting a new box refreshes the inputs.
       const k = name.slice(2) as 'x' | 'y' | 'z' | 'sx' | 'sy' | 'sz';
       const v = Math.round(Number(el.value));
-      const s = this.activeShape() ?? this.addShape();
-      s[k] = k.startsWith('s') ? Math.max(1, Math.min(256, v)) : v;
-      this.selectionChanged();
+      if (!this.activeShape()) {
+        const c = this.deps.camera();
+        this.placeCorner({ x: Math.floor(c.x), y: Math.floor(c.y) - 20, z: Math.floor(c.z) });
+      }
+      const s = this.activeShape()!;
+      if (k === 'x' || k === 'y' || k === 'z') this.setBox({ ...s, [k]: s[k] + v - anchorOf(s, this.facing)[k] });
+      else {
+        // The anchor stays where it is; the box grows or shrinks on the side away from it.
+        const size = { sx: s.sx, sy: s.sy, sz: s.sz, [k]: Math.max(1, Math.min(MAX_SIDE, v)) };
+        this.setBox(placeAtAnchor(s, this.facing, size.sx, size.sy, size.sz));
+      }
       return;
     } else if (name === 'e-lib') this.input('select', 'lib-name').disabled = !el.checked;
     else if (name.startsWith('p-')) {
@@ -805,8 +907,8 @@ export class BuildPanels {
     const c = (a: string) => this.changesEl.querySelector<HTMLButtonElement>(`[data-act="${a}"]`)!;
     c('undo').disabled = !editor.canUndo || busy;
     c('redo').disabled = !editor.canRedo || busy;
-    c('undo').title = editor.undoLabel ? `Undo: ${editor.undoLabel} (Ctrl+Z)` : 'Nothing to undo';
-    c('redo').title = editor.redoLabel ? `Redo: ${editor.redoLabel} (Ctrl+Shift+Z)` : 'Nothing to redo';
+    c('undo').title = editor.undoLabel ? `Undo: ${editor.undoLabel} (${keyName('Z')})` : 'Nothing to undo';
+    c('redo').title = editor.redoLabel ? `Redo: ${editor.redoLabel} (${keyName('Y')})` : 'Nothing to redo';
     const regions = editor.changedRegions.length;
     c('save').disabled = !regions || busy;
     c('save').title = regions
@@ -823,12 +925,14 @@ export class BuildPanels {
 
   private refreshSelect(sel: Selection | null): void {
     const s = this.activeShape();
-    for (const k of ['x', 'y', 'z', 'sx', 'sy', 'sz'] as const) this.setValue('select', `s-${k}`, s ? s[k] : '');
-    this.q('select', '.sel-hint').textContent = s
-      ? 'Click a block in the world to move the selection: it sits on top of the block you click.'
-      : 'Click a block in the world to put a selection on top of it, or type a corner and size.';
+    const shown = s && { ...s, ...anchorOf(s, this.facing) };
+    for (const k of ['x', 'y', 'z', 'sx', 'sy', 'sz'] as const) this.setValue('select', `s-${k}`, shown ? shown[k] : '');
+    this.q('select', '.sel-hint').textContent = `Click a block to put the ${s ? 'yellow' : 'selection\'s'} corner on it, or right-click to put it in the air. The box grows away from you.`;
+    this.q('select', '.sel-keys').textContent = this.keysMove
+      ? 'Numpad 7/4, 8/5, 9/6 move the corner (Shift: 5 blocks). Numpad 1 switches to sizing.'
+      : 'Numpad 7/4 width, 8/5 height, 9/6 depth (Shift: 5 blocks). Numpad 1 switches to moving the corner.';
     this.q('select', '.sel-summary').textContent = sel
-      ? `${sel.count.toLocaleString()} blocks at ${sel.x}, ${sel.y}, ${sel.z}`
+      ? `${sel.count.toLocaleString()} blocks`
       : s ? 'Nothing selected.' : 'Nothing selected yet.';
     this.q<HTMLButtonElement>('select', '[data-act="deselect"]').disabled = !s;
   }
@@ -866,8 +970,9 @@ export class BuildPanels {
     if (src && sel) {
       const pl = this.placement()!;
       const fit = pl.clip.sx === sel.sx && pl.clip.sy === sel.sy && pl.clip.sz === sel.sz;
-      where.textContent = `Goes at the selection's corner (${sel.x}, ${sel.y}, ${sel.z}), filling ${pl.clip.sx}×${pl.clip.sy}×${pl.clip.sz}`
-        + (fit ? ', the same size as the selection.' : ` (the selection is ${sel.sx}×${sel.sy}×${sel.sz}). Move the selection in Select to change where.`);
+      const a = anchorOf(sel, this.facing);
+      where.textContent = `Starts at the selection's yellow corner (${a.x}, ${a.y}, ${a.z}), filling ${pl.clip.sx}×${pl.clip.sy}×${pl.clip.sz}`
+        + (fit ? ', the same size as the selection.' : ` (the selection is ${sel.sx}×${sel.sy}×${sel.sz}). Click a block to change where.`);
     } else where.textContent = '';
     where.hidden = !where.textContent;
     this.q('fill', '.place-ctl').hidden = !(sel && src);

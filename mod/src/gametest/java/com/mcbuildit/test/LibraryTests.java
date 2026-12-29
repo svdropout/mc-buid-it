@@ -237,6 +237,33 @@ public final class LibraryTests {
         h.succeed();
     }
 
+    /** The cases in shared/tests/selection-box.json, which the website's tests use too. */
+    @GameTest(template = "empty")
+    public static void sharedSelectionBox(GameTestHelper h) throws Exception {
+        try (var in = LibraryTests.class.getResourceAsStream("/mcbuildit-test/shared/selection-box.json")) {
+            var cases = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
+                    .getAsJsonObject().getAsJsonArray("cases");
+            for (var e : cases) {
+                var c = e.getAsJsonObject();
+                Direction f = Direction.byName(c.get("facing").getAsString());
+                int[] a = ints(c.get("anchor")), size = ints(c.get("size")), box = ints(c.get("box"));
+                Box b = Box.fromCorner(new BlockPos(a[0], a[1], a[2]), f, size[0], size[1], size[2]);
+                if (!b.equals(new Box(box[0], box[1], box[2], box[3], box[4], box[5]))) h.fail(c + " gave " + b);
+                if (!b.corner(f).equals(new BlockPos(a[0], a[1], a[2]))) h.fail(c + " anchor " + b.corner(f));
+                if (!java.util.Arrays.equals(b.relDims(f), size)) h.fail(c + " size");
+                if (b.corners().size() != c.get("corners").getAsInt()) h.fail(c + " corners " + b.corners().size());
+                int[] ps = ints(c.getAsJsonObject("place").get("size")), pb = ints(c.getAsJsonObject("place").get("box"));
+                Box p = b.placeAtCorner(f, ps[0], ps[1], ps[2]);
+                if (!p.equals(new Box(pb[0], pb[1], pb[2], pb[3], pb[4], pb[5]))) h.fail(c + " placed at " + p);
+            }
+        }
+        h.succeed();
+    }
+
+    private static int[] ints(com.google.gson.JsonElement e) {
+        return e.getAsJsonArray().asList().stream().mapToInt(com.google.gson.JsonElement::getAsInt).toArray();
+    }
+
     /** The selection's corner blocks: each once, however thin the box is. */
     @GameTest(template = "empty_large")
     public static void cornerBlocks(GameTestHelper h) {

@@ -1,5 +1,4 @@
-// Library item preview: the item on its own, with its corner block (where it's placed: the
-// selection's corner), the X/Y/Z axes and a ground grid, orbited with the mouse. Shown in the main view in place of the world.
+// Library item preview: the item on its own, with its lowest north-west corner block, the X/Y/Z axes and a ground grid, orbited with the mouse. Shown in the main view in place of the world.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';

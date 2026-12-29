@@ -61,13 +61,25 @@ which are open, except Select, which starts closed each time. The
 arrow at the right of the tabs shrinks the side panel to a thin strip to give the 3D view more
 room; click it again to bring the panel back.
 
-- **Select** is always available. While it's open (green border), clicks in the 3D view move
-  the selection; otherwise a click shows the block's details.
+- **Select** is always available. While the Build tab is shown, clicks in the 3D view place
+  the selection; on the other tabs a click shows the block's details.
 - **Transform** and **Fill** are greyed out until a region is selected.
 
-**Select** is one box that always sits on the floor: click a block in the world and the box
-goes on top of it, centered; click another block to move it. **Corner** and **Size** set it
-exactly (typing a corner also starts a box). **Deselect** clears it. Below that:
+**Select** is one box, placed the way the mod does it. Click a block and the box's corner (the
+yellow anchor) goes on it; the box grows to your left, up and away from you. Right-click puts
+the corner in the air, 4 blocks out or just before a wall. **Corner** and **Size** set it exactly;
+resizing leaves the anchor where it is. **Deselect** removes it.
+
+| Key (Build tab) | What it does |
+| --- | --- |
+| Numpad 7/4, 8/5, 9/6 | Wider/narrower, taller/shorter, deeper/shallower (Shift: 5 blocks) |
+| Numpad 1 | Switches those keys to moving the corner, and back |
+| Cmd/Ctrl+X, C, V | Cut, copy, paste at the anchor |
+| Delete or Backspace | Clear |
+| Cmd+D on a Mac, Ctrl+Shift+D elsewhere | Deselect |
+| Cmd/Ctrl+Z, Cmd/Ctrl+Y | Undo, redo (on every tab) |
+
+Below that:
 - **Copy:** put the selected blocks on the clipboard. Tick **Copy to library** and name it to
   also keep it as a library item (see below).
 - **Cut:** copy, then clear.
@@ -89,14 +101,14 @@ destination. The selection follows the blocks.
   holes.
 - **AI:** describe what to make (house, tower, cave, garden, or anything else). Claude Opus
   5.5 designs it to fit the selected volume, the terrain and what's in there now, and only
-  places blocks inside the selection. To build on the ground, click the ground in Select; for
+  places blocks inside the selection. To build on the ground, click the ground; for
   a cave, set the corner underground. **Try another design** swaps in a new one.
 - **Clipboard** / **Library:** place what you copied, or a library item (choose it under
-  **Item**). It goes with its corner at the selection's corner (the bottom north-west corner),
-  with a colored preview of the result; move the selection in Select to change where. Rotate
+  **Item**). It starts at the selection's anchor and grows the same way,
+  with a colored preview of the result; click a block to change where. Rotate
   or flip it if needed, then press **Place**. **Preview** shows or hides the preview.
 
-Everything can be undone with ↶ / ↷ in the top bar (or Ctrl+Z / Ctrl+Shift+Z).
+Everything can be undone with ↶ / ↷ in the top bar (or Cmd/Ctrl+Z and Cmd/Ctrl+Y).
 
 ## Library
 
@@ -107,11 +119,11 @@ Save builds once and place them in any world.
 2. **Preview:** open the **Library** tab and click an item. Its **Item info** (name, size,
    request and plan for AI builds) and **Anchor** panels open above the list. The 3D view switches to the item on
    its own: drag to orbit, right-drag to pan, scroll to zoom. **← Back to world** returns.
-3. **Corner:** the gold block is the item's corner (its bottom north-west block, with +X east,
-   +Y up, +Z south). When placed, it goes at the selection's corner.
+3. **Corner:** the gold block is the item's lowest corner (its bottom north-west block, with +X east,
+   +Y up, +Z south). When placed, the item starts at the selection's yellow corner.
 4. **Place:** press **Place in world** (or choose the item in **Fill → Library** in the Build
-   tab). Click a block in the world to put the selection there; the item goes at the
-   selection's corner. Rotate/flip if you like, then **Place**.
+   tab). Click a block in the world to put the selection there; the item starts at the
+   selection's yellow corner. Rotate/flip if you like, then **Place**.
 
 **Reference images.** In **Fill → AI**, press **Add reference images…** (or drop pictures on
 the AI pane) to give Opus up to 3 JPGs or PNGs to take inspiration from: photos, sketches or

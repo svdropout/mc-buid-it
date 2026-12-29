@@ -1,5 +1,5 @@
-// Library tab: saved builds, a 3D preview of the chosen one (its gold corner block is where it
-// goes: the selection's corner), and "Place in world", which opens the item in Build → Fill →
+// Library tab: saved builds, a 3D preview of the chosen one (gold marks its lowest north-west
+// corner), and "Place in world", which opens the item in Build → Fill →
 // Library. The open item's details are in the Item info panel; Import / Export is a panel above
 // the list. (Items still carry an `anchor` in storage and backups; it isn't used any more.) Items made by Opus also show the
 // request and open their plan in the plan editor (planEditor.ts).
@@ -10,7 +10,7 @@ import type { PreviewScene } from '../render/preview';
 import { Panel } from './panel';
 import { PlanEditor } from './planEditor';
 
-/** Items are shown from their corner, the point that goes at the selection's corner. */
+/** Items are shown from their lowest north-west corner. */
 const CORNER = { x: 0, y: 0, z: 0 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -237,7 +237,7 @@ export class LibraryPanel {
     info.innerHTML = `
       <input class="text lib-name" name="lib-name" value="${esc(item.name)}" title="Rename" />
       <div class="cap">${item.sx}×${item.sy}×${item.sz} blocks (W×H×D) · ${item.count.toLocaleString()} blocks${src ? `<br />${src}` : ''}<br />
-        The gold block is its corner: it goes at the selection's corner when placed.</div>
+        The gold block is its lowest north-west corner. When placed, it starts at the selection's yellow corner and grows away from you.</div>
       ${this.message ? `<div class="note">${esc(this.message)}</div>` : ''}
       ${item.plan ? `
       <div class="lbl">Made by Opus</div>

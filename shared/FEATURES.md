@@ -10,11 +10,11 @@ with each feature. Step numbers are the GitHub issues.
 | Feature | Mod | Website |
 | --- | :-: | :-: |
 | Click a block to place the box | ✓ | ✓ |
-| Box grows away from you from the clicked corner | ✓ | – (#26) |
-| Yellow anchor, cyan corners | ✓ | – (#26) |
-| Mouse target: inverted block, outline only within 2 blocks | ✓ | – (#26) |
-| Corner in the air (right-click) | ✓ | – (#26) |
-| Sizing and corner keys | ✓ | – (#26) |
+| Box grows away from you from the clicked corner | ✓ | ✓ |
+| White outline, yellow anchor, cyan corners | ✓ | ✓ |
+| Mouse target: inverted block, outline only within 2 blocks | ✓ | ✓ |
+| Corner in the air (right-click) | ✓ | ✓ |
+| Sizing and corner keys | ✓ | ✓ |
 | Corner and Size fields, Deselect | ✓ | ✓ |
 
 ## Editing
@@ -23,8 +23,8 @@ with each feature. Step numbers are the GitHub issues.
 | --- | :-: | :-: |
 | Copy, Cut, Clear, Paste | ✓ | ✓ |
 | Undo and redo | ✓ | ✓ |
-| Shortcuts for cut, copy, paste, clear, deselect | ✓ | – (#26) |
-| Redo with Ctrl/Cmd+Y | ✓ | – (#26) |
+| Shortcuts for cut, copy, paste, clear, deselect | ✓ | ✓ |
+| Redo with Ctrl/Cmd+Y | ✓ | ✓ |
 | Transform: move, rotate, flip, duplicate | ✓ | ✓ |
 | Fill: Block, with Replace | ✓ | ✓ |
 | Fill: Block suggestions for every block in the game | ✓ | – (#27), only blocks seen in the world |

@@ -5,6 +5,9 @@ import { WorkerPool } from '../worker/pool';
 import type { BlockPick, ChunkMesh, Dimension, MeshBuffers } from '../world/types';
 import { CATEGORY, Landmark } from '../world/landmarks';
 import type { PreviewScene } from './preview';
+import { SelectionOverlay } from './selectionOverlay';
+import type { Box, Facing, Point } from '../build/box';
+import { isAirState } from '../world/state';
 
 const SKY: Record<Dimension, number> = { overworld: 0x9cc4ff, nether: 0x3b1210, end: 0x17111f };
 
@@ -13,6 +16,9 @@ interface Loaded {
   counts: Record<string, number>;
   version: number;
 }
+
+/** How far out a right-click puts the selection's corner, as in the mod. */
+const AIR_REACH = 4;
 
 export interface CameraState {
   x: number; y: number; z: number;
@@ -66,6 +72,12 @@ export class Viewer {
   onHover?: (p: BlockPick | null, sx: number, sy: number) => void;
   /** Called when a block is clicked (without dragging). */
   onBlockClick?: (p: BlockPick | null) => void;
+  /** Called on a right-click (without dragging) with the air block it points at. */
+  onAirClick?: (p: Point) => void;
+  /** Sees key presses first (not while typing); true if it was a shortcut, so it doesn't also fly. */
+  onKey?: (e: KeyboardEvent) => boolean;
+  private overlay = new SelectionOverlay();
+  private buildMode = false;
 
   /** When set, the view shows this library item preview instead of the world. */
   private preview: PreviewScene | null = null;
@@ -85,7 +97,7 @@ export class Viewer {
     this.waterMat = new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false,
     });
-    this.scene.add(this.chunkRoot, this.overlays);
+    this.scene.add(this.chunkRoot, this.overlays, this.overlay.group);
     this.camera.rotation.order = 'YXZ';
 
     this.beacon = new THREE.Mesh(
@@ -176,12 +188,15 @@ export class Viewer {
     this.lastChunkUpdate = 0;
   }
 
-  /** Translucent shell showing the current build selection. */
-  setSelectionGeometry(g: THREE.BufferGeometry | null): void {
-    this.replaceOverlay('selection', g, [
-      new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0.32, depthWrite: false }),
-      new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0.1, depthWrite: false, depthTest: false }),
-    ]);
+  /** The build selection: its outline, anchor and corners. */
+  setSelectionBox(b: Box | null, facing: Facing): void {
+    this.overlay.setSelection(b, facing);
+  }
+
+  /** While building, the block under the cursor gets the mod's strong target instead of a thin outline. */
+  setBuildMode(on: boolean): void {
+    this.buildMode = on;
+    this.showHovered();
   }
 
   /** Colored preview of blocks about to be placed (paste). */
@@ -342,7 +357,8 @@ export class Viewer {
       track(e);
       const isClick = e.button === 0 && Math.hypot(e.clientX - downX, e.clientY - downY) < 5;
       if (this.preview) { if (isClick) this.onPreviewClick?.(this.pointer.x, this.pointer.y); return; }
-      if (isClick) this.click();
+      if (isClick) void this.click();
+      else if (e.button === 2 && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) void this.airClick();
     });
     el.addEventListener('pointerleave', () => {
       this.pointer.inside = false;
@@ -359,6 +375,7 @@ export class Viewer {
       this.yaw = (this.yaw + dx * 0.18 + 360) % 360;
       this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - dy * 0.003));
     });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('dblclick', () => { if (!this.preview) el.requestPointerLock(); });
     el.addEventListener('wheel', (e) => {
       if (this.preview) return; // zooms the preview instead
@@ -369,12 +386,23 @@ export class Viewer {
       const a = document.activeElement;
       return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement;
     };
+    /** In a field that takes text, where the shortcuts have their usual meaning. */
+    const editingText = () => {
+      const a = document.activeElement;
+      return a instanceof HTMLTextAreaElement
+        || (a instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'file'].includes(a.type));
+    };
     window.addEventListener('keydown', (e) => {
-      if (typing()) return;
+      if (!editingText() && this.onKey?.(e)) { e.preventDefault(); return; }
+      // Cmd isn't a flying key, and a Mac doesn't say when a key pressed with it comes back up.
+      if (typing() || e.metaKey) return;
       this.keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Meta') this.keys.clear();
+      else this.keys.delete(e.code);
+    });
     window.addEventListener('blur', () => this.keys.clear());
   }
 
@@ -400,6 +428,7 @@ export class Viewer {
       this.onCounts?.(totals);
     }
     this.maybePick(t);
+    this.overlay.update(this.camera.position);
     this.renderer.render(this.scene, this.camera);
     this.updateLabels();
     this.onFrame?.(this.state());
@@ -515,11 +544,16 @@ export class Viewer {
     return this.pointer.inside ? [this.pointer.x, this.pointer.y] : null;
   }
 
-  private async pickAt(sx: number, sy: number): Promise<BlockPick | null> {
+  /** The ray through a screen point. */
+  private rayAt(sx: number, sy: number): THREE.Ray {
     const w = this.container.clientWidth, h = this.container.clientHeight;
     this.raycaster.setFromCamera(new THREE.Vector2((sx / w) * 2 - 1, -(sy / h) * 2 + 1), this.camera);
-    const { origin: o, direction: d } = this.raycaster.ray;
-    return this.pool.pick(this.dim, [o.x, o.y, o.z], [d.x, d.y, d.z], this.renderDistance * 16 + 32);
+    return this.raycaster.ray;
+  }
+
+  private pickAt(sx: number, sy: number, max = this.renderDistance * 16 + 32): Promise<BlockPick | null> {
+    const { origin: o, direction: d } = this.rayAt(sx, sy);
+    return this.pool.pick(this.dim, [o.x, o.y, o.z], [d.x, d.y, d.z], max);
   }
 
   /** Re-pick when the camera or cursor has moved, at most every 50 ms, one at a time. */
@@ -544,9 +578,15 @@ export class Viewer {
 
   private setHovered(r: BlockPick | null, sx = 0, sy = 0): void {
     this.hovered = r;
-    this.hoverBox.visible = !!r;
-    if (r) this.hoverBox.position.set(r.x + 0.5, r.y + 0.5, r.z + 0.5);
+    this.showHovered();
     this.onHover?.(r, sx, sy);
+  }
+
+  private showHovered(): void {
+    const r = this.hovered;
+    this.overlay.setTarget(this.buildMode ? r : null);
+    this.hoverBox.visible = !!r && !this.buildMode;
+    if (r) this.hoverBox.position.set(r.x + 0.5, r.y + 0.5, r.z + 0.5);
   }
 
   private async click(): Promise<void> {
@@ -554,6 +594,25 @@ export class Viewer {
     if (!pt) return;
     const r = await this.pickAt(pt[0], pt[1]);
     this.onBlockClick?.(r);
+  }
+
+  /**
+   * The air block AIR_REACH out from the camera, or just in front of the first block in the way.
+   * Inside rock (flying underground) blocks are ignored.
+   */
+  private async airClick(): Promise<void> {
+    const pt = this.pickPoint();
+    if (!pt) return;
+    const ray = this.rayAt(pt[0], pt[1]);
+    const o = ray.origin.clone(), far = ray.at(AIR_REACH, new THREE.Vector3()).floor();
+    const [hit, eye] = await Promise.all([
+      this.pickAt(pt[0], pt[1], AIR_REACH),
+      this.pool.read(this.dim, new Int32Array([Math.floor(o.x), Math.floor(o.y), Math.floor(o.z)])),
+    ]);
+    const open = isAirState(eye.palette[eye.idx[0]]);
+    this.onAirClick?.(hit && open
+      ? { x: hit.x + hit.face[0], y: hit.y + hit.face[1], z: hit.z + hit.face[2] }
+      : { x: far.x, y: far.y, z: far.z });
   }
 
   private updateLabels(): void {

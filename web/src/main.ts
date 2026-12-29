@@ -44,6 +44,7 @@ const build = new BuildPanels({
   save: () => saveToWorld(),
   blockNames: () => blocks.allNames(),
   worldName: () => world?.name ?? 'Unknown world',
+  toast: (text) => showToast(text),
 });
 tabBody.append(places.el, blocks.el, libraryPanel.el);
 blocks.el.hidden = true;
@@ -317,6 +318,7 @@ function showTab(tab: string): void {
   column.hidden = tab !== 'build';
   libraryPanel.setVisible(tab === 'library');
   build.setShown(tab === 'build' && !collapsed);
+  $('#help-build').hidden = tab !== 'build' || collapsed;
 }
 // The control at the end of the tab bar shrinks the side panel to a thin strip, and back.
 const collapseBtn = $<HTMLButtonElement>('#collapse');
@@ -328,6 +330,7 @@ function setCollapsed(on: boolean): void {
   collapseBtn.title = on ? 'Show the side panel' : 'Hide the side panel';
   collapseBtn.setAttribute('aria-expanded', String(!on));
   build.setShown(currentTab === 'build' && !on);
+  $('#help-build').hidden = currentTab !== 'build' || on;
 }
 collapseBtn.addEventListener('click', () => setCollapsed(!collapsed));
 document.querySelector('.tabs')!.addEventListener('click', (e) => {
@@ -439,11 +442,27 @@ function showCard(p: BlockPick | null): void {
     </div>`;
 }
 
-// A click in the world moves the selection while Select is open; otherwise it shows the block.
+// A short message over the 3D view, for what the shortcuts do.
+const toast = document.createElement('div');
+toast.className = 'toast';
+toast.hidden = true;
+toast.setAttribute('role', 'status');
+view.append(toast);
+let toastTimer = 0;
+function showToast(text: string): void {
+  toast.textContent = text;
+  toast.hidden = !text;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3000);
+}
+
+// On the Build tab a click in the world places the selection; otherwise it shows the block.
 viewer.onBlockClick = (p) => {
   if (build.handleClick(p)) showCard(null);
   else showCard(p);
 };
+viewer.onAirClick = (p) => build.handleAirClick(p);
+viewer.onKey = (e) => build.handleKey(e);
 card.addEventListener('click', async (e) => {
   const act = (e.target as HTMLElement).dataset.act;
   if (!act || !shown) return;
@@ -462,9 +481,6 @@ card.addEventListener('click', async (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') showCard(null);
-  const a = document.activeElement;
-  const typing = a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement;
-  if (!typing && build.handleKey(e)) e.preventDefault();
 });
 window.addEventListener('beforeunload', (e) => {
   if (editor.changedRegions.length) e.preventDefault();

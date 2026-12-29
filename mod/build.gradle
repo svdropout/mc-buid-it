@@ -71,6 +71,11 @@ processResources {
     from(prompt) { into 'mcbuildit/prompts' }
 }
 
+// The test cases the website's tests use too.
+processGametestResources {
+    from('../shared/tests') { into 'mcbuildit-test/shared' }
+}
+
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
 // Each game test run starts with an empty test library.
