@@ -386,14 +386,19 @@ export class Viewer {
       const a = document.activeElement;
       return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement;
     };
-    /** In a field that takes text, where the shortcuts have their usual meaning. */
-    const editingText = () => {
+    /**
+     * In a field that takes text, where the shortcuts have their usual meaning. The build tools'
+     * number fields keep only the plain keys: after nudging the corner with a field's arrows,
+     * Cmd+V must paste the blocks, not text over the number.
+     */
+    const editingText = (e: KeyboardEvent) => {
       const a = document.activeElement;
+      if (a instanceof HTMLInputElement && a.type === 'number' && (e.metaKey || e.ctrlKey)) return false;
       return a instanceof HTMLTextAreaElement
         || (a instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'file'].includes(a.type));
     };
     window.addEventListener('keydown', (e) => {
-      if (!editingText() && this.onKey?.(e)) { e.preventDefault(); return; }
+      if (!editingText(e) && this.onKey?.(e)) { e.preventDefault(); return; }
       // Cmd isn't a flying key, and a Mac doesn't say when a key pressed with it comes back up.
       if (typing() || e.metaKey) return;
       this.keys.add(e.code);

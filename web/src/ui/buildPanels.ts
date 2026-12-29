@@ -98,6 +98,8 @@ export class BuildPanels {
 
   // Fill → Clipboard / Library. They place at the selection's corner. `libId` is the library
   // item chosen in the Library pane.
+  /** The field being typed in, until a shortcut is used. */
+  private typedIn: HTMLInputElement | null = null;
   private paste = { src: 'clipboard', libId: '', turns: 0, skipAir: true, preview: true };
   private libClip: { id: string; clip: Clip } | null = null;
   private srcOptions = '';
@@ -244,8 +246,9 @@ export class BuildPanels {
     else if (key === 'y') act = 'redo';
     else if (this.shown) {
       if (key === 'x') act = 'cut';
-      // Text you've marked on the page still copies as text.
-      else if (key === 'c' && !getSelection()?.toString()) act = 'copy';
+      // Text you've marked on the page still copies as text, but not the number in a field, which
+      // its arrows mark.
+      else if (key === 'c' && (document.activeElement instanceof HTMLInputElement || !getSelection()?.toString())) act = 'copy';
       else if (key === 'v') act = 'paste';
       // Off the Mac, Ctrl also flies fast and D flies right, so it needs Shift too.
       else if (key === 'd' && (MAC || e.shiftKey)) act = 'deselect';
@@ -268,6 +271,7 @@ export class BuildPanels {
     else if (['cut', 'copy', 'remove'].includes(act) && !this.activeShape()) return toast('Nothing selected.');
     const done = act === 'undo' ? `Undid: ${editor.undoLabel}` : act === 'redo' ? `Redid: ${editor.redoLabel}` : act === 'remove' ? 'Cleared the selection.' : '';
     this.messages.select = '';
+    this.typedIn = null; // the field you were in shows the result too
     void this.act('select', act).then(() => { if (act !== 'deselect') toast(this.messages.select || done); });
   }
 
@@ -836,6 +840,7 @@ export class BuildPanels {
   }
 
   private onInput(el: HTMLInputElement): void {
+    this.typedIn = el;
     const name = el.name;
     if (name.startsWith('s-')) {
       if (el.value === '') return;
@@ -866,9 +871,9 @@ export class BuildPanels {
 
   private setValue(panel: PanelId, name: string, v: string | number | boolean): void {
     const el = this.input(panel, name);
-    if (!el || document.activeElement === el) return;
+    if (!el || (this.typedIn === el && document.activeElement === el)) return; // don't change what's being typed
     if (el.type === 'checkbox') el.checked = !!v;
-    else el.value = String(v);
+    else if (el.value !== String(v)) el.value = String(v); // setting it would unmark the text
   }
 
   private refresh(): void {
