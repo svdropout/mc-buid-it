@@ -34,7 +34,10 @@ export async function requestDesign(
     body: JSON.stringify(req),
     signal,
   });
-  if (!res.ok || !res.body) throw new Error(`The designer isn't available right now (HTTP ${res.status}).`);
+  if (!res.ok || !res.body) {
+    const j = await res.json().catch(() => ({})) as { error?: string };
+    throw new Error(j.error ?? `The designer isn't available right now (HTTP ${res.status}).`);
+  }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = '';
   for (;;) {

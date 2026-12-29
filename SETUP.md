@@ -13,6 +13,7 @@ button isn't where this says, the linked Railway page is right.
 | **Web service** | One Node server: the site and its `/api` | Yes |
 | **Postgres** | Accounts, each user's cloud library, daily AI limits | For sign-in and AI |
 | **Anthropic API key** | Fill → AI, where Claude designs builds | For AI only |
+| **Site passcode** | One shared code visitors enter before they see anything | Yes, when hosted |
 
 Without Postgres and a key, exploring worlds, building and the library in the browser all still
 work. A hosted site needs **both** for AI, because designs require a signed-in user.
@@ -30,7 +31,8 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5178 and open a world. No settings are needed for this.
+Open http://localhost:5178 and open a world. No settings are needed for this, and there's no
+passcode with `npm run dev`.
 
 To try AI designs locally, copy the settings template, then add your key to `.env.local`:
 
@@ -71,7 +73,19 @@ Don't set `PORT`. Railway provides it and the server reads it.
 
 This guide calls the service `web`; rename it in its settings if you like.
 
-## 3. Add the database
+## 3. Set the site passcode
+
+A hosted site stays locked for everyone until it has a passcode.
+
+1. Open the **web** service → **Variables** → **New Variable**, and add `SITE_PASSCODE` with a
+   passcode of your choice. Spaces inside it count; spaces around it don't.
+2. Deploy the staged change.
+
+Visitors enter it once each time they open their browser, and again after 24 hours. Signed-in users
+need it too. It keeps passers-by out, but it's one shared code, so don't treat it as strong
+security. To change it, edit the variable and deploy: everyone then has to enter the new one.
+
+## 4. Add the database
 
 1. On the project canvas, click **+ New** and add **PostgreSQL**.
 2. Open the **web** service → **Variables** → **New Variable**:
@@ -89,7 +103,7 @@ The server creates its tables when it starts. There's nothing to run by hand.
 Leave the database private, which is the default. The site reaches it over Railway's private
 network.
 
-## 4. Add the Anthropic API key
+## 5. Add the Anthropic API key
 
 Skip this if you don't want AI designs.
 
@@ -101,17 +115,17 @@ Skip this if you don't want AI designs.
    back. You can still replace it, but sealing can't be undone.
 
 Each signed-in user gets 20 designs a day (`DAILY_DESIGNS` in `web/server/designHandler.ts`).
-**Anyone who can open the site can create an account**, so the spend limit is what caps your bill.
+**Anyone with the site passcode can create an account**, so the spend limit is what caps your bill.
 
-## 5. Get a web address
+## 6. Get a web address
 
 In the **web** service, open **Settings → Networking** and click **Generate Domain**. Railway sets
 up HTTPS. You can add
 [your own domain](https://docs.railway.com/networking/domains/working-with-domains) there too.
 
-## 6. Check it works
+## 7. Check it works
 
-Open `https://<your-domain>/api/status`. With a key set, it shows:
+Open `https://<your-domain>/api/status`, the one address that needs no passcode. With a key set, it shows:
 
 ```json
 {"designer":true,"keyConfigured":true,"model":"claude-opus-5-5","signInRequired":true}
@@ -119,7 +133,7 @@ Open `https://<your-domain>/api/status`. With a key set, it shows:
 
 Then, on the site:
 
-1. Open a world. Chrome and Edge can save changes back into the world folder; other browsers
+1. Enter the passcode, then open a world. Chrome and Edge can save changes back into the world folder; other browsers
    download them as a zip.
 2. Create an account. If that works, the database is connected.
 3. Save something to the Library and reload the page. It should still be there.
@@ -131,6 +145,7 @@ Set these in Railway's **Variables**, or in `.env.local` on your computer.
 
 | Name | What | Secret? |
 | --- | --- | --- |
+| `SITE_PASSCODE` | The code visitors enter. Hosted server only (`npm start`, not `npm run dev`) | Share it only with visitors |
 | `ANTHROPIC_API_KEY` | Pays for AI designs. Only the server uses it | **Yes** |
 | `DATABASE_URL` | Postgres connection | **Yes** |
 | `PG_POOL_MAX` | Most database connections at once. Optional, 10 by default. Hosted server only | No |
@@ -161,8 +176,8 @@ To try changes before they go live, make a second copy with its own database:
    **Duplicate Environment**, and name it, e.g. `preview`.
 2. In the new environment, set the **web** service's branch to your preview branch, e.g. `refactor`.
 3. Check that `DATABASE_URL` is still `${{Postgres.DATABASE_URL}}`, so it uses this environment's
-   own database. Sealed variables aren't copied: add `ANTHROPIC_API_KEY` again, ideally a separate
-   key with a low limit.
+   own database. Check `SITE_PASSCODE` is set too. Sealed variables aren't copied: add
+   `ANTHROPIC_API_KEY` again, ideally a separate key with a low limit.
 4. Review and deploy the staged changes, then generate a domain.
 
 Accounts and libraries aren't shared between the two.
@@ -185,9 +200,12 @@ Accounts and libraries aren't shared between the two.
 | --- | --- |
 | The build can't find `shared/prompts`, or npm can't find its lock file | Clear the service's root directory. It must be the top of the repo |
 | "The site hasn't been built" | The build was skipped. Clear any custom build command |
+| "This site isn't open yet" | `SITE_PASSCODE` is missing from the **web** service, or the change wasn't deployed |
+| "Too many wrong passcodes" | 20 wrong tries from one address. Wait 15 minutes |
+| "The site needs its passcode again" | 24 hours are up, or the passcode changed. Enter it in a new tab, then carry on in the old one |
 | "Accounts aren't set up on this server" | `DATABASE_URL` is missing from the **web** service, or the change wasn't deployed |
 | "The account database isn't reachable right now" | Check Postgres is running and the name in `${{Postgres.DATABASE_URL}}` matches it. The web service's logs show the reason |
-| "Opus designs are turned off: accounts aren't set up" | AI needs the database too: do step 3 |
+| "Opus designs are turned off: accounts aren't set up" | AI needs the database too: do step 4 |
 | `keyConfigured` is `false`, or a note asks for a key | `ANTHROPIC_API_KEY` is missing from the **web** service, or the change wasn't deployed |
 | "The Anthropic API key was rejected" | The key is wrong or deleted. Make a new one |
 | "Requests must come from this site" | A proxy in front of Railway is changing the host name. Point the domain straight at Railway |

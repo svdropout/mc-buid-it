@@ -2,7 +2,7 @@
 //
 //   npm run build && npm start
 //
-// Settings come from environment variables: ANTHROPIC_API_KEY, DATABASE_URL, PORT.
+// Settings come from environment variables: SITE_PASSCODE, ANTHROPIC_API_KEY, DATABASE_URL, PORT.
 
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -10,6 +10,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { createGzip } from 'node:zlib';
 import { createApi } from './api.js';
+import { createGate } from './gate.js';
 
 const root = resolve(process.env.STATIC_DIR ?? 'dist');
 const port = Number(process.env.PORT) || 8080;
@@ -19,6 +20,10 @@ const api = createApi({
   DATABASE_URL: process.env.DATABASE_URL,
   hosted: true,
 });
+
+// Visitors enter the site passcode first. The database URL is a secret that stays the same between
+// deploys, so a deploy doesn't ask everyone for the passcode again.
+const gate = createGate(process.env.SITE_PASSCODE, process.env.DATABASE_URL);
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -60,15 +65,15 @@ const server = createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
-  api(req, res)
-    .then((handled) => (handled ? undefined : serveStatic(req, res)))
+  gate(req, res)
+    .then(async (locked) => { if (!locked && !(await api(req, res))) await serveStatic(req, res); })
     .catch((err) => { console.error(err); if (!res.headersSent) res.statusCode = 500; res.end(); });
 });
 // Opus designs can take several minutes: don't let Node cut long requests off.
 server.requestTimeout = 0;
 server.headersTimeout = 60_000;
 server.keepAliveTimeout = 65_000;
-server.listen(port, () => console.log(`MC Buildit listening on port ${port}${process.env.DATABASE_URL ? '' : ' (no DATABASE_URL: accounts are off)'}`));
+server.listen(port, () => console.log(`MC Buildit listening on port ${port}${process.env.DATABASE_URL ? '' : ' (no DATABASE_URL: accounts are off)'}${process.env.SITE_PASSCODE?.trim() ? '' : ' (no SITE_PASSCODE: the site is locked)'}`));
 
 const stop = () => server.close(() => process.exit(0));
 process.on('SIGTERM', stop);
