@@ -197,6 +197,8 @@ chests are empty. Edits in chunks Minecraft has never generated aren't saved.
 
 ## Accounts and hosting
 
+To host your own copy step by step, see [SETUP.md](../SETUP.md). This section is how it works.
+
 The site runs on **Railway**: one Node server (`server/main.ts`) serves the built app and the
 `/api` routes, and a Railway **Postgres** database holds accounts, the cloud library and the
 daily design counts. Nothing else is needed, so it can move to any host that runs Node and

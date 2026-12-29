@@ -25,6 +25,8 @@ npm start          # the production server, after a build
 
 Its settings (`.env.local`) go in this folder too; see [web/API-KEY.md](web/API-KEY.md).
 
+To host your own copy, follow [SETUP.md](SETUP.md).
+
 Mod, from `mod/` (Java 21):
 
 ```bash
