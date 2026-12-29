@@ -199,27 +199,35 @@ export class Viewer {
     this.showHovered();
   }
 
-  /** Colored preview of blocks about to be placed (paste). */
-  setGhostGeometry(g: THREE.BufferGeometry | null): void {
-    this.replaceOverlay('ghost', g, [
+  private ghost: THREE.BufferGeometry | null = null;
+
+  /** Colored preview of blocks about to be placed (paste). Moving the same geometry is cheap. */
+  setGhostGeometry(g: THREE.BufferGeometry | null, at: Point = { x: 0, y: 0, z: 0 }): void {
+    if (g !== this.ghost) this.replaceOverlay('ghost', g, [
       new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false }),
       new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.15, depthWrite: false, depthTest: false }),
     ]);
+    this.ghost = g;
+    this.overlays.getObjectByName('ghost')?.position.set(at.x, at.y, at.z);
   }
 
-  /** Gold wireframe box marking the AI build area (min corner + size), or null to hide. */
-  setAreaBox(box: { x: number; y: number; z: number; sx: number; sy: number; sz: number } | null): void {
-    this.overlays.getObjectByName('area')?.removeFromParent();
+  /** A thin box showing where something will go: gold for what's placed, blue for Transform. Null hides it. */
+  setPlanBox(kind: 'place' | 'transform', box: Box | null): void {
+    const old = this.overlays.getObjectByName(`plan-${kind}`) as THREE.LineSegments | undefined;
+    if (old) {
+      old.removeFromParent();
+      old.geometry.dispose();
+      (old.material as THREE.Material).dispose();
+    }
     if (!box) return;
-    const g = new THREE.BoxGeometry(box.sx, box.sy, box.sz);
-    const group = new THREE.Group();
-    group.name = 'area';
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0xffe066, depthTest: false, transparent: true }));
+    const solid = new THREE.BoxGeometry(box.sx + 0.06, box.sy + 0.06, box.sz + 0.06);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(solid),
+      new THREE.LineBasicMaterial({ color: kind === 'place' ? 0xffcc33 : 0x59a6ff, depthTest: false, transparent: true }));
+    solid.dispose();
+    edges.name = `plan-${kind}`;
     edges.renderOrder = 11;
-    const fill = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.12, depthWrite: false }));
-    group.add(edges, fill);
-    group.position.set(box.x + box.sx / 2, box.y + box.sy / 2, box.z + box.sz / 2);
-    this.overlays.add(group);
+    edges.position.set(box.x + box.sx / 2, box.y + box.sy / 2, box.z + box.sz / 2);
+    this.overlays.add(edges);
   }
 
   private replaceOverlay(name: string, g: THREE.BufferGeometry | null, mats: THREE.Material[]): void {

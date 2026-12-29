@@ -25,13 +25,15 @@ with each feature. Step numbers are the GitHub issues.
 | Undo and redo | ✓ | ✓ |
 | Shortcuts for cut, copy, paste, clear, deselect | ✓ | ✓ |
 | Redo with Ctrl/Cmd+Y | ✓ | ✓ |
+| Paste: rotate, flip, preview | ✓ | ✓ |
 | Transform: move, rotate, flip, duplicate | ✓ | ✓ |
-| Fill: Block, with Replace | ✓ | ✓ |
-| Fill: Block suggestions for every block in the game | ✓ | – (#27), only blocks seen in the world |
+| Fill: Block, with Replace | ✓ | ✓, and "only solid blocks" for Land too |
+| Fill: Block suggestions for every block in the game | ✓ | ✓ |
+| Fill: Block, a name the game doesn't have | Refused | Fills, with a warning: the world may be for another version or have mods |
 | Fill: Land, flat | ✓ | ✓ |
-| Fill: Land, hills | ✓ | – (#27) |
+| Fill: Land, hills | ✓ | ✓, the same hills |
 | Fill: AI, with reference images | ✓ | ✓ |
-| Fill: AI, Update existing blocks | ✓ | – (#27) |
+| Fill: AI, Update existing blocks | ✓, up to 300,000 characters of blocks | ✓, up to 100,000, as the site pays |
 
 ## Library
 

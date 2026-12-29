@@ -269,6 +269,15 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .pnl .note { margin: 0; font-size: 12px; }
 .pnl .pmsg { padding: 6px 8px; border-radius: 6px; background: #2a2414; color: #f0dca0; line-height: 1.4; overflow-wrap: anywhere; }
 .pnl code { background: #0004; padding: 0 4px; border-radius: 3px; }
+.pnl .block-pick { position: relative; }
+.pnl .block-pick input { width: 100%; box-sizing: border-box; }
+.block-list { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin-top: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; box-shadow: 0 6px 18px #0008; }
+.block-list [role="option"] { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; }
+.block-list [role="option"] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.block-list [role="option"] small { color: var(--muted); margin-left: auto; }
+.block-list [role="option"]:hover { background: var(--panel); }
+.block-list [aria-selected="true"], .block-list [aria-selected="true"]:hover { background: var(--line); }
+.block-list i { flex: none; width: 12px; height: 12px; border-radius: 2px; }
 .pnl .fill-pane { display: flex; flex-direction: column; gap: 12px; }
 .pnl .ai-status:empty { display: none; }
 .pnl .ai-ref { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

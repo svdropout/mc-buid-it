@@ -66,14 +66,15 @@ processResources {
     inputs.properties props
     filesMatching('META-INF/neoforge.mods.toml') { expand props }
     // AI Fill gives Opus the website's own designer prompt (one copy to edit for both).
-    def prompt = file('../shared/prompts/designer-system.md')
-    inputs.file prompt
-    from(prompt) { into 'mcbuildit/prompts' }
+    def prompts = files('../shared/prompts/designer-system.md', '../shared/prompts/modify-existing.md')
+    inputs.files prompts
+    from(prompts) { into 'mcbuildit/prompts' }
 }
 
 // The test cases the website's tests use too.
 processGametestResources {
     from('../shared/tests') { into 'mcbuildit-test/shared' }
+    from('../shared/blocks.json') { into 'mcbuildit-test/shared' }
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

@@ -1,8 +1,8 @@
 // Decodes chunk NBT (Java Edition 1.16+) into compact palette sections.
 
 import { BlockRegistry } from './blocks';
-import { NbtCompound, NbtLongArray, nbt } from './nbt';
-import { Dimension, SpawnerFound, StructureFound } from './types';
+import { type NbtCompound, NbtLongArray, nbt } from './nbt';
+import type { Dimension, SpawnerFound, StructureFound } from './types';
 
 export interface Section {
   /** Global block ids for this section's palette. */

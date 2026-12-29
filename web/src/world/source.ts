@@ -2,7 +2,7 @@
 // a flat map of world-relative paths to Blobs, rooted at the folder holding level.dat.
 
 import { gunzipSync, unzip } from 'fflate';
-import { NbtCompound, nbt, readNbt } from './nbt';
+import { type NbtCompound, nbt, readNbt } from './nbt';
 import { parseRegionName } from './region';
 import { DIMENSIONS, DIM_FOLDER, Dimension, PlayerFound, WorldInfo, parseDimension } from './types';
 

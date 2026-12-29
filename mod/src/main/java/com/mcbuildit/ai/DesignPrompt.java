@@ -26,8 +26,21 @@ public final class DesignPrompt {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{\\s*([A-Z0-9_]+)\\s*}}");
 
     public static String system() throws IOException {
-        try (InputStream in = DesignPrompt.class.getResourceAsStream(RESOURCE)) {
-            if (in == null) throw new IOException("The designer prompt is missing from the mod.");
+        return read(RESOURCE);
+    }
+
+    /** What's added to a request that changes the blocks already there. */
+    public static String modify() {
+        try {
+            return read("/mcbuildit/prompts/modify-existing.md");
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static String read(String resource) throws IOException {
+        try (InputStream in = DesignPrompt.class.getResourceAsStream(resource)) {
+            if (in == null) throw new IOException("A designer prompt is missing from the mod.");
             return render(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }
     }

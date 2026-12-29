@@ -2,7 +2,7 @@
 // holding compressed chunk NBT.
 
 import { gunzipSync, unzlibSync } from 'fflate';
-import { NbtCompound, readNbt } from './nbt';
+import { type NbtCompound, readNbt } from './nbt';
 
 export class RegionFile {
   private view: DataView;

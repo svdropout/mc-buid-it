@@ -37,6 +37,11 @@ export function renderPrompt(template: string, values: Record<string, string | n
   });
 }
 
+/** What's added to a request that changes the blocks already there. */
+export function modifyPrompt(): string {
+  return renderPrompt(locate('modify-existing.md'));
+}
+
 /** The designer's system prompt, from shared/prompts/designer-system.md. */
 export function designerSystemPrompt(): string {
   return renderPrompt(locate('designer-system.md'));

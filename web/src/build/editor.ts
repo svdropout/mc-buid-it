@@ -2,9 +2,11 @@
 // Edits live in the workers' overlay until they are saved to the world.
 
 import type { BlockList, WorkerPool } from '../worker/pool';
+import { fullState } from '../world/blockList';
 import { AIR, isAirState, transformState } from '../world/state';
 import type { Dimension } from '../world/types';
-import { Selection, Shape, selectionPositions } from './shapes';
+import type { Box } from './box';
+import { type Selection, selectionPositions } from './shapes';
 
 export interface Batch {
   label: string;
@@ -31,6 +33,26 @@ export function listFromStates(states: string[]): BlockList {
     idx[i] = p;
   });
   return { palette, idx };
+}
+
+/** Blocks that aren't air. */
+export function countBlocks(blocks: BlockList): number {
+  const air = blocks.palette.map(isAirState);
+  let n = 0;
+  for (const i of blocks.idx) if (!air[i]) n++;
+  return n;
+}
+
+/** The writes that change something: rewriting a chest as it is would lose what's in it. */
+export function onlyChanges(positions: Int32Array, before: BlockList, after: BlockList): { positions: Int32Array; before: BlockList; after: BlockList } {
+  const was = before.palette.map(fullState), will = after.palette.map(fullState);
+  const keep: number[] = [];
+  for (let i = 0; i < after.idx.length; i++) if (was[before.idx[i]] !== will[after.idx[i]]) keep.push(i);
+  if (keep.length === after.idx.length) return { positions, before, after };
+  const p = new Int32Array(keep.length * 3);
+  keep.forEach((i, n) => p.set(positions.subarray(i * 3, i * 3 + 3), n * 3));
+  const pick = (l: BlockList): BlockList => ({ palette: l.palette, idx: Uint16Array.from(keep, (i) => l.idx[i]) });
+  return { positions: p, before: pick(before), after: pick(after) };
 }
 
 /** Collects position -> state writes; later writes to the same block win. */
@@ -103,12 +125,13 @@ export class Editor {
     try { return await fn(); } finally { this.busy = false; this.onChange?.(); }
   }
 
-  /** Applies a set of block writes as one undoable step. */
+  /** Applies a set of block writes as one undoable step. Null if nothing would change. */
   apply(dim: Dimension, label: string, changes: ChangeSet): Promise<Batch | null> {
     return this.guard(async () => {
       if (!changes.size) return null;
-      const { positions, after } = changes.build();
-      const before = await this.pool.read(dim, positions);
+      const all = changes.build();
+      const { positions, before, after } = onlyChanges(all.positions, await this.pool.read(dim, all.positions), all.after);
+      if (!positions.length) return null;
       await this.write(dim, positions, after);
       const batch: Batch = { label, dim, positions, before, after };
       this.undoStack.push(batch);
@@ -170,14 +193,11 @@ export class Editor {
    * Moves the selected blocks by an offset, rotating (clockwise quarter turns, seen
    * from above) and mirroring them around the selection's center. With `duplicate`, the
    * original blocks stay where they are and a transformed copy is placed.
-   * Returns where the moved blocks' bounding box now starts.
    */
-  async transform(dim: Dimension, sel: Selection, t: Transform, skipAir: boolean, duplicate = false): Promise<{ x: number; y: number; z: number } | null> {
+  async transform(dim: Dimension, sel: Selection, t: Transform, skipAir: boolean, duplicate = false): Promise<Batch | null> {
     const clip = await this.readClip(dim, sel);
     const moved = transformClip(clip, t.turns, t.flipX, t.flipZ);
-    const ox = sel.x + Math.floor((sel.sx - moved.sx) / 2) + t.dx;
-    const oy = sel.y + t.dy;
-    const oz = sel.z + Math.floor((sel.sz - moved.sz) / 2) + t.dz;
+    const { x: ox, y: oy, z: oz } = transformBox(sel, t);
     const cs = new ChangeSet();
     if (!duplicate) {
       const src = selectionPositions(sel);
@@ -188,8 +208,7 @@ export class Editor {
     if (t.dx || t.dy || t.dz) parts.push('Move');
     if (t.turns) parts.push(`Rotate ${t.turns * 90}°`);
     if (t.flipX || t.flipZ) parts.push('Flip');
-    const batch = await this.apply(dim, parts.join(' + ') || 'Transform', cs);
-    return batch ? { x: ox, y: oy, z: oz } : null;
+    return this.apply(dim, parts.join(' + ') || 'Transform', cs);
   }
 }
 
@@ -198,6 +217,16 @@ export interface Transform {
   turns: number; // 0-3 clockwise quarter turns
   flipX: boolean; // mirror east <-> west
   flipZ: boolean; // mirror north <-> south
+}
+
+/**
+ * Where a transform puts a box: turned around its center, which stays put. Halves are cut toward
+ * zero (not down), so four quarter turns come back to the start, as in the mod.
+ */
+export function transformBox(b: Box, t: Transform): Box {
+  const turned = ((t.turns % 4) + 4) % 4 % 2 === 1;
+  const sx = turned ? b.sz : b.sx, sz = turned ? b.sx : b.sz;
+  return { x: b.x + Math.trunc((b.sx - sx) / 2) + t.dx, y: b.y + t.dy, z: b.z + Math.trunc((b.sz - sz) / 2) + t.dz, sx, sy: b.sy, sz };
 }
 
 function addClip(cs: ChangeSet, clip: Clip, ox: number, oy: number, oz: number, skipAir: boolean): void {
@@ -243,24 +272,4 @@ export function transformPoint(p: { x: number; y: number; z: number }, sx: numbe
     [w, d] = [d, w];
   }
   return { x, y: p.y, z };
-}
-
-/** Applies the same rotate/mirror (around the selection's box) to the shapes that made it. */
-export function transformShapes(shapes: Shape[], sel: Selection, t: Transform): Shape[] {
-  const turns = ((t.turns % 4) + 4) % 4;
-  const newSx = turns % 2 ? sel.sz : sel.sx, newSz = turns % 2 ? sel.sx : sel.sz;
-  const ox = sel.x + Math.floor((sel.sx - newSx) / 2) + t.dx;
-  const oz = sel.z + Math.floor((sel.sz - newSz) / 2) + t.dz;
-  return shapes.map((s) => {
-    let rx = s.x - sel.x, rz = s.z - sel.z, w = s.sx, d = s.sz;
-    if (t.flipX) rx = sel.sx - rx - w;
-    if (t.flipZ) rz = sel.sz - rz - d;
-    let W = sel.sx, D = sel.sz;
-    for (let k = 0; k < turns; k++) {
-      [rx, rz] = [D - rz - d, rx];
-      [w, d] = [d, w];
-      [W, D] = [D, W];
-    }
-    return { ...s, x: ox + rx, y: s.y + t.dy, z: oz + rz, sx: w, sz: d };
-  });
 }
