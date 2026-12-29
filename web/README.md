@@ -40,15 +40,19 @@ a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
 
 - **Info** is the first panel on Places, Blocks and Build: your dimension, position, facing and speed. Each
   tab's tools are in collapsible panels under it (click a header to open or close it).
-- **Places** tab: the **Filter** panel picks which kinds of landmark to list; below it are the
-  landmarks sorted by distance, with an arrow showing which way to
+- **Places** tab: the **Filter** panel picks which kinds of place to list. **Save a spot** keeps
+  where you are and which way you're looking; spots are listed with the rest, kept in this browser
+  per world (by its name and seed), and deleted with **Delete spot**. Your build selection is
+  always at the top. Below are the places sorted by distance, with an arrow showing which way to
   turn. Pick one to get step-by-step directions (including Nether shortcuts and
   Overworld/Nether coordinate conversion), a beacon in 3D, and a route line on the map.
   **Fly there** moves the camera; for underground targets it also cuts away the
   ground above.
 - **Blocks** tab: the **View** panel has the search and the presets (*Show all*, *Hide
   terrain*, *Ores only* for x-ray). Below it, click any block type to show or hide it;
-  shift-click to show only that block.
+  shift-click to show only that block. At the end of a row, the checkered button makes that
+  block the one for **Build → Fill → Block**, and the square outlines it through walls; **Ores** and **Chests** outline all of those, and **Clear** stops. Outlines cover the
+  nearest 2,000 within 4 chunks of you.
 - **Cut above Y**: removes every block above a height, giving a cross-section.
 - **Map** panel (under Info on Places and Blocks, at the bottom of Build): drag to pan, scroll to zoom, click to move there, click a
   marker to select it.
@@ -68,7 +72,8 @@ room; click it again to bring the panel back.
 **Select** is one box, placed the way the mod does it. Click a block and the box's corner (the
 yellow anchor) goes on it; the box grows to your left, up and away from you. Right-click puts
 the corner in the air, 4 blocks out or just before a wall. **Corner** and **Size** set it exactly;
-resizing leaves the anchor where it is. **Deselect** removes it.
+resizing leaves the anchor where it is. **Deselect** removes it. The selection stays in its
+dimension when you switch to another, and can be edited again once you're back.
 
 | Key (Build tab) | What it does |
 | --- | --- |
@@ -77,11 +82,11 @@ resizing leaves the anchor where it is. **Deselect** removes it.
 | Cmd/Ctrl+X, C, V | Cut, copy, paste at the anchor |
 | Delete or Backspace | Clear |
 | Cmd+D on a Mac, Ctrl+Shift+D elsewhere | Deselect |
+| Numpad 0 | Fly back to the selection, from any dimension (on every tab; **Places → Your selection** does the same) |
 | Cmd/Ctrl+Z, Cmd/Ctrl+Y | Undo, redo (on every tab) |
 
 Below that:
-- **Copy:** put the selected blocks on the clipboard. Tick **Copy to library** and name it to
-  also keep it as a library item (see below).
+- **Copy:** put the selected blocks on the clipboard.
 - **Cut:** copy, then clear.
 - **Clear:** set everything selected to air.
 - **Paste:** place the clipboard. It starts at the yellow corner and grows the same way as the
@@ -123,10 +128,10 @@ Everything can be undone with ↶ / ↷ in the top bar (or Cmd/Ctrl+Z and Cmd/Ct
 
 Save builds once and place them in any world.
 
-1. **Save:** select the build, and in **Select** tick **Copy to library**, type a name and press
-   **Copy**. Empty (air) layers around it are trimmed.
+1. **Save:** select the build, then in the **Library** tab type a name and press **Save
+   Selection**, or **Save Clipboard** for what you last copied. Empty (air) layers around it are trimmed.
 2. **Preview:** open the **Library** tab and click an item. Its **Item info** (name, size,
-   request and plan for AI builds) and **Anchor** panels open above the list. The 3D view switches to the item on
+   request and plan for AI builds) opens above the list. The 3D view switches to the item on
    its own: drag to orbit, right-drag to pan, scroll to zoom. **← Back to world** returns.
 3. **Corner:** the gold block is the item's lowest corner (its bottom north-west block, with +X east,
    +Y up, +Z south). When placed, the item starts at the selection's yellow corner.

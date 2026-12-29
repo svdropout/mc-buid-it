@@ -10,6 +10,7 @@ import com.mcbuildit.edit.Box;
 import com.mcbuildit.edit.Clip;
 import com.mcbuildit.edit.EditService;
 import com.mcbuildit.edit.Fills;
+import com.mcbuildit.places.BlockKinds;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,19 +19,21 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** What the website's tests check too: shared/blocks.json and shared/tests/build-tools.json. */
+/** What the website's tests check too: shared/blocks.json and shared/tests (build-tools.json, places.json). */
 @GameTestHolder(McBuildIt.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class SharedTests {
@@ -98,6 +101,30 @@ public final class SharedTests {
             int[] got = Fills.hillSurface(Long.parseLong(c.get("seed").getAsString()), new Box(b[0], b[1], b[2], b[3], b[4], b[5]),
                     (x, z, fallback) -> known ? c.get("edge").getAsInt() : fallback);
             if (!Arrays.equals(got, ints(c.get("heights")))) h.fail("hills " + c.get("box") + " gave " + Arrays.toString(got));
+        }
+        h.succeed();
+    }
+
+    /** Where flying back to the selection takes you, and which blocks get outlined in what colour. */
+    @GameTest(template = "empty")
+    public static void sharedPlaces(GameTestHelper h) throws IOException {
+        JsonObject all = JsonParser.parseString(read("places.json")).getAsJsonObject();
+        for (var e : all.getAsJsonArray("flyBack")) {
+            JsonObject c = e.getAsJsonObject();
+            int[] b = ints(c.get("box")), at = ints(c.get("feet"));
+            Box.View v = new Box(b[0], b[1], b[2], b[3], b[4], b[5]).viewFrom(Direction.byName(c.get("facing").getAsString()));
+            // The file has yaw clockwise from north and pitch up; Minecraft's is from south, and down.
+            double turn = Math.abs(Mth.wrapDegrees(v.yaw() + 180 - c.get("yaw").getAsDouble()));
+            if (v.x() != at[0] || v.y() != at[1] || v.z() != at[2] || turn > 0.01 || Math.abs(-v.pitch() - c.get("pitch").getAsDouble()) > 0.01) {
+                h.fail(c + " gave " + v);
+            }
+        }
+        for (var e : all.getAsJsonArray("outline")) {
+            JsonObject c = e.getAsJsonObject();
+            String id = c.get("id").getAsString();
+            int color = c.get("color").isJsonNull() ? -1 : Integer.parseInt(c.get("color").getAsString(), 16);
+            if (BlockKinds.isOre(id) != c.get("ore").getAsBoolean() || BlockKinds.isLoot(id) != c.get("loot").getAsBoolean()
+                    || BlockKinds.ownColor(id.substring(id.indexOf(':') + 1)) != color) h.fail(c + " is different here");
         }
         h.succeed();
     }

@@ -8,6 +8,7 @@ import { keyX, keyY, keyZ, localKey, patchChunk } from '../world/chunkWrite';
 import { readTagged, writeTagged } from '../world/nbt';
 import { RawChunk, RegionFile, buildRegion, rawChunk, regionTimestamps } from '../world/region';
 import { formatState, parseState, propsString } from '../world/state';
+import { type Found, MAX_OUTLINES, Nearest } from '../world/outline';
 import { BlockPick, ChunkMesh, Dimension, MeshBuffers, RegionScan } from '../world/types';
 
 type Files = Record<Dimension, Record<string, Blob>>;
@@ -22,6 +23,8 @@ export type WorkerRequest =
   | { type: 'edit'; dim: Dimension; positions: Int32Array; palette: string[]; idx: Uint16Array }
   | { type: 'read'; dim: Dimension; positions: Int32Array }
   | { type: 'surface'; dim: Dimension; x0: number; z0: number; w: number; d: number; fromY: number }
+  /** The nearest blocks of some types to a block, in these chunks ([cx, cz, ...]). */
+  | { type: 'find'; dim: Dimension; chunks: Int32Array; names: string[]; center: [number, number, number] }
   | { type: 'export'; dim: Dimension; rx: number; rz: number }
   | { type: 'mapPatch'; dim: Dimension; x0: number; z0: number; x1: number; z1: number };
 
@@ -457,6 +460,28 @@ async function readBlocks(dim: Dimension, positions: Int32Array): Promise<BlockL
   return { palette, idx };
 }
 
+async function find(dim: Dimension, list: Int32Array, names: string[], [ox, oy, oz]: [number, number, number]): Promise<Found> {
+  const near = new Nearest(MAX_OUTLINES);
+  const wanted = new Map(names.map((n, i) => [reg.id(n), i]));
+  for (let i = 0; i < list.length; i += 2) {
+    const c = await getChunk(dim, list[i], list[i + 1]);
+    if (!c) continue;
+    c.sections.forEach((s, si) => {
+      if (!s) return;
+      const which = Array.from(s.pal, (id) => wanted.get(id) ?? -1);
+      if (which.every((w) => w < 0)) return;
+      const x0 = c.cx * 16, y0 = (c.minSy + si) * 16, z0 = c.cz * 16;
+      for (let k = 0; k < 4096; k++) {
+        const w = which[s.idx ? s.idx[k] : 0];
+        if (w < 0) continue;
+        const x = x0 + (k & 15), y = y0 + (k >> 8), z = z0 + (k >> 4 & 15);
+        near.add((x - ox) ** 2 + (y - oy) ** 2 + (z - oz) ** 2, x, y, z, w);
+      }
+    });
+  }
+  return near.result();
+}
+
 const NOT_GROUND = /(leaves|_log$|_wood$|vine|mushroom_block|bamboo)/;
 
 /** Top ground block per column (ignores plants, trees and water surface), scanning down from fromY. */
@@ -554,6 +579,11 @@ self.onmessage = async (ev: MessageEvent<{ id: number; req: WorkerRequest }>) =>
       case 'surface': {
         const r = await surface(req.dim, req.x0, req.z0, req.w, req.d, req.fromY);
         self.postMessage({ id, ok: true, result: r }, [r.heights.buffer]);
+        break;
+      }
+      case 'find': {
+        const r = await find(req.dim, req.chunks, req.names, req.center);
+        self.postMessage({ id, ok: true, result: r }, [r.positions.buffer, r.which.buffer, r.dist.buffer]);
         break;
       }
       case 'mapPatch': {

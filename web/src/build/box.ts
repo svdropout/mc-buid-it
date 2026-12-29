@@ -45,6 +45,27 @@ export function placeAtAnchor(b: Box, f: Facing, sx: number, sy: number, sz: num
   return boxFromAnchor(anchorOf(b, f), f, w, h, d);
 }
 
+/** The block your feet end up in after flying back to a box, and which way you look. */
+export interface BoxView extends Point { yaw: number; pitch: number }
+/** Eyes are this far above your feet. */
+export const EYE_HEIGHT = 1.62;
+
+/**
+ * Where to look at a box from: a few blocks out from its front (the side you faced it from), a
+ * little above, at its middle, so all of it is in view. Yaw is clockwise from north and pitch
+ * up, in degrees. The mod does the same (Box.viewFrom).
+ */
+export function viewOf(b: Box, f: Facing): BoxView {
+  const cx = b.x + b.sx / 2, cy = b.y + b.sy / 2, cz = b.z + b.sz / 2;
+  const [w, h, d] = relDims(b, f), o = ahead(f);
+  const back = Math.max(3, Math.ceil(Math.max(w, h) * 0.8));
+  const x = Math.floor(cx - o.x * (d / 2 + back)), z = Math.floor(cz - o.z * (d / 2 + back));
+  const y = Math.floor(b.y + Math.max(1, h * 0.5 + back * 0.35));
+  const dx = cx - (x + 0.5), dy = cy - (y + EYE_HEIGHT), dz = cz - (z + 0.5);
+  const deg = 180 / Math.PI;
+  return { x, y, z, yaw: (Math.atan2(dx, -dz) * deg + 360) % 360, pitch: Math.atan2(dy, Math.hypot(dx, dz)) * deg };
+}
+
 /** The blocks at the corners, each once: 8, or fewer when the box is 1 block thick somewhere. */
 export function cornersOf(b: Box): Point[] {
   const out = new Map<string, Point>();

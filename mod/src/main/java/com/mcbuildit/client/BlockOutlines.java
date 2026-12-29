@@ -1,6 +1,7 @@
 package com.mcbuildit.client;
 
 import com.mcbuildit.ClientState;
+import com.mcbuildit.places.BlockKinds;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -158,12 +159,7 @@ public final class BlockOutlines {
     /** A block's outline colour: its map colour, brightened so it shows up in the dark. */
     static float[] color(Block b) {
         String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(b).getPath();
-        // Ores take stone's map colour, so give the common ones their own.
-        int c = id.contains("diamond") ? 0x4AEDD9 : id.contains("emerald") ? 0x17DD62 : id.contains("gold") ? 0xFCEE4B
-                : id.contains("redstone") ? 0xFF2020 : id.contains("lapis") ? 0x3060FF : id.contains("copper") ? 0xE77C56
-                : id.contains("iron") ? 0xD8AF93 : id.contains("coal") ? 0x808080 : id.contains("quartz") ? 0xFFFFFF
-                : id.contains("ancient_debris") ? 0xA0705A : id.contains("spawner") ? 0xFF55FF
-                : id.contains("chest") || id.contains("barrel") ? 0xFFAA00 : b.defaultMapColor().col;
+        int own = BlockKinds.ownColor(id), c = own >= 0 ? own : b.defaultMapColor().col;
         float r = (c >> 16 & 255) / 255f, g = (c >> 8 & 255) / 255f, bl = (c & 255) / 255f;
         float max = Math.max(r, Math.max(g, bl));
         if (max < 0.01f) return new float[] {1f, 1f, 1f};

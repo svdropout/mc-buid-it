@@ -436,3 +436,16 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .panel.places, .panel.blocks, .panel.library { overflow-y: auto; scrollbar-width: thin; }
 .places .tab-panels, .blocks .tab-panels, .library .tab-panels { max-height: none; overflow: visible; }
 .panel.places .list, .panel.blocks .list, .library .lib-list { flex: none; overflow: visible; }
+
+/* ---- saved spots, saving to the library, block outlines ---- */
+.pnl .save-spot { flex-wrap: nowrap; }
+.route-actions button.danger { margin-left: auto; border-color: #7a3030; color: #ffb4a8; }
+.pnl .text.need::placeholder { color: #ff8f7f; opacity: 1; }
+.pnl .outline-presets { align-items: center; }
+.blocks .fill-btn, .blocks .outline-btn { flex: none; width: 20px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.blocks .outline-btn::before { content: ''; width: 11px; height: 11px; border: 1px solid var(--muted); border-radius: 2px; opacity: 0.6; }
+.blocks .outline-btn:hover::before, .blocks .outline-btn:focus-visible::before { opacity: 1; }
+.blocks .outline-btn.on::before { border: 2px solid var(--c); opacity: 1; }
+.blocks .fill-btn { color: var(--muted); opacity: 0.6; }
+.blocks .fill-btn:hover, .blocks .fill-btn:focus-visible { color: var(--text); opacity: 1; }
+.blocks .fill-btn svg { width: 12px; height: 12px; }

@@ -6,6 +6,7 @@ import { LibrarySync } from './library/sync';
 import { account } from './cloud/account';
 import { AccountMenu } from './ui/account';
 import { PreviewScene, renderThumbnail } from './render/preview';
+import { EYE_HEIGHT, anchorOf, relDims, viewOf } from './build/box';
 import { compass } from './nav';
 import { Viewer } from './render/viewer';
 import { BlockPanel } from './ui/blockPanel';
@@ -18,6 +19,7 @@ import { ICONS } from './ui/icons';
 import { WorkerPool } from './worker/pool';
 import { blockInfo, displayName } from './world/blocks';
 import { Landmark, landmarksFromScan, landmarksFromWorld } from './world/landmarks';
+import { Spots } from './world/spots';
 import { WorldFiles, fromDirectoryHandle, fromDrop, fromFileList, fromUrl, fromZip, readWorldInfo, regionBlobs } from './world/source';
 import { BlockPick, DIMENSIONS, DIM_LABEL, Dimension, WorldInfo } from './world/types';
 
@@ -45,6 +47,7 @@ const build = new BuildPanels({
   blockNames: () => blocks.allNames(),
   worldName: () => world?.name ?? 'Unknown world',
   seed: () => world?.seed,
+  flyBack: () => flyToSelection(),
   toast: (text) => showToast(text),
 });
 tabBody.append(places.el, blocks.el, libraryPanel.el);
@@ -73,6 +76,16 @@ libraryPanel.onPreview = (on) => {
   if (on) showCard(null);
 };
 libraryPanel.onPlace = (id) => { setCollapsed(false); showTab('build'); build.startPlacing(id); };
+libraryPanel.onSave = (from, name) => build.saveToLibrary(from, name);
+build.onState = () => {
+  libraryPanel.setSavable(build.savable);
+  const s = build.placed;
+  places.setSelection(s && {
+    id: 'selection', cat: 'selection', title: 'Your selection', detail: relDims(s.box, s.facing).join(' × '),
+    dim: s.dim, ...anchorOf(s.box, s.facing),
+  });
+};
+build.onState();
 // Accounts: sync starts once the library has loaded from this browser.
 const sync = new LibrarySync(library);
 const accountMenu = new AccountMenu(sync);
@@ -112,7 +125,13 @@ let worldHandle: FileSystemDirectoryHandle | null = null;
 let loadId = 0;
 const available: Record<Dimension, number[]> = { overworld: [], nether: [], end: [] };
 
-function setLandmarks(next: Landmark[]): void {
+/** This world's saved spots, and everything else found in it. */
+let spots: Spots | null = null;
+let found: Landmark[] = [];
+
+function setLandmarks(l: Landmark[]): void {
+  found = l;
+  const next = [...(spots?.landmarks() ?? []), ...l];
   viewer.landmarks = next;
   minimap.landmarks = next;
   places.setLandmarks(next);
@@ -134,7 +153,7 @@ function setDimension(dim: Dimension, convertPosition = true): void {
   }
   viewer.setDimension(dim);
   showCard(null);
-  build.reset();
+  build.dimensionChanged();
   viewer.addAvailable(available[dim]);
   minimap.dim = dim;
   dimSelect.value = dim;
@@ -163,7 +182,8 @@ async function loadWorld(files: WorldFiles, handle: FileSystemDirectoryHandle | 
   blocks.reset();
   setCut(null);
   await pool.setView([], null);
-  places.select(null);
+  places.reset();
+  spots = new Spots(info, localStorage);
   setLandmarks(landmarksFromWorld(info));
 
   // Start above the player (or spawn), facing the way they were facing.
@@ -191,7 +211,7 @@ async function scanAll(info: WorldInfo, id: number, near: { x: number; z: number
   jobs.sort((a, b) => a.d - b.d);
   const total = jobs.length;
   let done = 0;
-  const found: Landmark[] = [];
+  const scanned: Landmark[] = [];
   let lastPublish = 0;
 
   const worker = async () => {
@@ -205,7 +225,7 @@ async function scanAll(info: WorldInfo, id: number, near: { x: number; z: number
         if (r.dim === viewer.dim) viewer.addAvailable(r.chunks);
         if (r.map) minimap.addTile(r.dim, r.rx, r.rz, r.map, r.heights);
         blocks.addNames(r.blockNames);
-        found.push(...landmarksFromScan(r.structures, r.spawners));
+        scanned.push(...landmarksFromScan(r.structures, r.spawners));
       } catch (err) {
         console.error(`Region ${job.dim} ${job.rx},${job.rz} failed`, err);
       }
@@ -213,12 +233,12 @@ async function scanAll(info: WorldInfo, id: number, near: { x: number; z: number
       status.textContent = done < total ? `Scanning regions ${done}/${total}…` : '';
       if (performance.now() - lastPublish > 600 || done === total) {
         lastPublish = performance.now();
-        setLandmarks([...landmarksFromWorld(info), ...found]);
+        setLandmarks([...landmarksFromWorld(info), ...scanned]);
       }
     }
   };
   await Promise.all(Array.from({ length: pool.size }, worker));
-  if (id === loadId && total === 0) status.textContent = 'No region files found in this world.';
+  if (id === loadId && total === 0) status.textContent = 'No region files scanned in this world.';
 }
 
 function confirmDiscard(): boolean {
@@ -347,14 +367,53 @@ document.querySelector('.tabs')!.addEventListener('click', (e) => {
 
 blocks.onChange = () => applyView();
 blocks.el.addEventListener('summary', () => { $('#block-summary').textContent = blocks.el.dataset.summary ?? ''; });
+blocks.onUseForFill = (name) => { showTab('build'); build.useForFill(name); };
+blocks.onOutline = (names) => viewer.outlines.setNames(names);
+viewer.outlines.onFound = (shown, total) => blocks.setFound(shown, total);
 viewer.onCounts = (c) => blocks.setCounts(c);
 
 places.onVisible = setVisibleCats;
 places.onTarget = (l) => {
-  viewer.setTarget(l);
+  viewer.setTarget(l?.id === 'selection' ? null : l); // it has its own outline
   minimap.target = l;
 };
+places.onSaveSpot = (name) => {
+  if (!spots) throw new Error('Open a world first.');
+  let spot;
+  try {
+    spot = spots.add(name, viewer.state());
+  } catch {
+    throw new Error('Couldn\'t save the spot: this browser isn\'t letting the site store anything more.');
+  }
+  setLandmarks(found);
+  return spot.id;
+};
+places.onDeleteSpot = (l) => {
+  if (!confirm(`Delete the spot "${l.title}"?`)) return;
+  spots?.remove(l.id);
+  places.select(null);
+  setLandmarks(found);
+};
+
+/** Back to the selection, a few blocks out from its front, with all of it in view. */
+function flyToSelection(): void {
+  const s = build.placed;
+  if (viewer.previewing) return;
+  if (!s) { showToast('Nothing selected to fly back to.'); return; }
+  if (s.dim !== viewer.dim) setDimension(s.dim, false);
+  if (cutY !== null && cutY < s.box.y) { setCut(null); applyView(); }
+  const v = viewOf(s.box, s.facing);
+  viewer.setView(v.x + 0.5, v.y + EYE_HEIGHT, v.z + 0.5, v.yaw, (v.pitch * Math.PI) / 180);
+}
+
 places.onFly = (l) => {
+  if (l.id === 'selection') { flyToSelection(); return; }
+  const spot = spots?.get(l.id);
+  if (spot) { // exactly as it was saved
+    if (spot.dim !== viewer.dim) setDimension(spot.dim, false);
+    viewer.setView(spot.x + 0.5, spot.y + 0.5, spot.z + 0.5, spot.yaw, spot.pitch);
+    return;
+  }
   if (l.dim !== viewer.dim) setDimension(l.dim, false);
   minimap.dim = l.dim;
   const surface = l.dim === 'overworld' ? minimap.heightAt(l.x, l.z) : null;

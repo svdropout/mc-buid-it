@@ -5,6 +5,7 @@ import { WorkerPool } from '../worker/pool';
 import type { BlockPick, ChunkMesh, Dimension, MeshBuffers } from '../world/types';
 import { CATEGORY, Landmark } from '../world/landmarks';
 import type { PreviewScene } from './preview';
+import { BlockOutlines } from './blockOutlines';
 import { SelectionOverlay } from './selectionOverlay';
 import type { Box, Facing, Point } from '../build/box';
 import { isAirState } from '../world/state';
@@ -77,6 +78,8 @@ export class Viewer {
   /** Sees key presses first (not while typing); true if it was a shortcut, so it doesn't also fly. */
   onKey?: (e: KeyboardEvent) => boolean;
   private overlay = new SelectionOverlay();
+  /** The block types outlined through walls (Blocks tab). */
+  readonly outlines: BlockOutlines;
   private buildMode = false;
 
   /** When set, the view shows this library item preview instead of the world. */
@@ -97,7 +100,8 @@ export class Viewer {
     this.waterMat = new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false,
     });
-    this.scene.add(this.chunkRoot, this.overlays, this.overlay.group);
+    this.outlines = new BlockOutlines(pool);
+    this.scene.add(this.chunkRoot, this.overlays, this.overlay.group, this.outlines.group);
     this.camera.rotation.order = 'YXZ';
 
     this.beacon = new THREE.Mesh(
@@ -186,6 +190,7 @@ export class Viewer {
     for (const k of all) { const l = this.loaded.get(k); if (l) l.version = -1; }
     this.pickKey = '';
     this.lastChunkUpdate = 0;
+    this.outlines.refresh();
   }
 
   /** The build selection: its outline, anchor and corners. */
@@ -272,6 +277,13 @@ export class Viewer {
     this.lastChunkUpdate = 0;
   }
 
+  /** Puts the camera somewhere, looking some way (yaw in degrees, pitch in radians, like state()). */
+  setView(x: number, y: number, z: number, yaw: number, pitch: number): void {
+    this.setPosition(x, y, z);
+    this.yaw = yaw;
+    this.pitch = Math.max(-1.55, Math.min(1.55, pitch));
+  }
+
   /** Move to look at a point from a short distance, like a fly-in. */
   flyTo(x: number, y: number, z: number, camY = y + 22): void {
     const back = 28;
@@ -313,7 +325,9 @@ export class Viewer {
 
   private updateBeacon(): void {
     const t = this.target;
-    this.beacon.visible = !!t && t.dim === this.dim;
+    // Not while you're in it (flying to a saved spot puts you there): it would tint the whole view.
+    const p = this.camera.position;
+    this.beacon.visible = !!t && t.dim === this.dim && Math.hypot(t.x + 0.5 - p.x, t.z + 0.5 - p.z) > 3;
     if (t) this.beacon.position.set(t.x + 0.5, t.y + 300, t.z + 0.5);
   }
 
@@ -442,6 +456,8 @@ export class Viewer {
     }
     this.maybePick(t);
     this.overlay.update(this.camera.position);
+    this.outlines.update(this.camera.position, this.dim);
+    this.updateBeacon();
     this.renderer.render(this.scene, this.camera);
     this.updateLabels();
     this.onFrame?.(this.state());

@@ -92,6 +92,26 @@ public record Box(int x, int y, int z, int sx, int sy, int sz) {
         return fromCorner(corner(f), f, z ? wsx : wsz, wsy, z ? wsz : wsx);
     }
 
+    /** The block your feet end up in after flying back to a box, and which way you look (Minecraft's degrees). */
+    public record View(int x, int y, int z, float yaw, float pitch) {}
+
+    /**
+     * Where to look at this box from: a few blocks out from its front (the side it was faced
+     * from), a little above, at its middle, so the whole box is in view.
+     */
+    public View viewFrom(Direction f) {
+        double cx = x + sx / 2.0, cy = y + sy / 2.0, cz = z + sz / 2.0;
+        boolean alongX = f.getAxis() == Direction.Axis.X;
+        double depth = alongX ? sx : sz, width = alongX ? sz : sx;
+        double back = Math.max(3, Math.ceil(Math.max(width, sy) * 0.8));
+        int bx = (int) Math.floor(cx - f.getStepX() * (depth / 2 + back)), bz = (int) Math.floor(cz - f.getStepZ() * (depth / 2 + back));
+        int by = (int) Math.floor(y + Math.max(1, sy * 0.5 + back * 0.35));
+        double dx = cx - (bx + 0.5), dy = cy - (by + 1.62), dz = cz - (bz + 0.5); // from your eyes
+        float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90f;
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+        return new View(bx, by, bz, yaw, pitch);
+    }
+
     public String describe() {
         return sx + " × " + sy + " × " + sz;
     }

@@ -2,6 +2,7 @@
 // go to the same worker so its region/chunk caches stay warm.
 
 import type { BlockPick, ChunkMesh, Dimension, RegionScan } from '../world/types';
+import { type Found, MAX_OUTLINES, Nearest, OUTLINE_RADIUS } from '../world/outline';
 import type { BlockList, MapPatch, WorkerRequest } from './world.worker';
 export type { BlockList, MapPatch } from './world.worker';
 
@@ -70,6 +71,25 @@ export class WorkerPool {
 
   surface(dim: Dimension, x0: number, z0: number, w: number, d: number, fromY: number): Promise<{ heights: Int16Array; names: string[] }> {
     return this.call(this.workerFor(Math.floor(x0 / 512), Math.floor(z0 / 512)), { type: 'surface', dim, x0, z0, w, d, fromY });
+  }
+
+  /** The nearest blocks of these types in the chunks around a point, and how many there are. */
+  async find(dim: Dimension, names: string[], at: { x: number; y: number; z: number }): Promise<Found> {
+    const center: [number, number, number] = [Math.floor(at.x), Math.floor(at.y), Math.floor(at.z)];
+    const jobs = new Map<number, number[]>();
+    const R = OUTLINE_RADIUS, cx = center[0] >> 4, cz = center[2] >> 4;
+    for (let z = cz - R; z <= cz + R; z++) {
+      for (let x = cx - R; x <= cx + R; x++) {
+        const w = this.workerFor(x >> 5, z >> 5);
+        if (!jobs.has(w)) jobs.set(w, []);
+        jobs.get(w)!.push(x, z);
+      }
+    }
+    const near = new Nearest(MAX_OUTLINES);
+    const parts = await Promise.all([...jobs].map(([w, chunks]) =>
+      this.call<Found>(w, { type: 'find', dim, chunks: Int32Array.from(chunks), names, center })));
+    for (const p of parts) near.merge(p);
+    return near.result();
   }
 
   /** Fresh map pixels for a rectangle of columns, including edits. */

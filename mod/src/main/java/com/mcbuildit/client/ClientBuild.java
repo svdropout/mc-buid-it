@@ -182,24 +182,14 @@ public final class ClientBuild {
     public static boolean flyToSelection() {
         Box s = selection;
         if (s == null || selectionDim == null) return false;
-        double cx = s.x() + s.sx() / 2.0, cy = s.y() + s.sy() / 2.0, cz = s.z() + s.sz() / 2.0;
-        boolean alongX = facing.getAxis() == Direction.Axis.X;
-        double depth = alongX ? s.sx() : s.sz(), width = alongX ? s.sz() : s.sx();
-        double back = Math.max(3, Math.ceil(Math.max(width, s.sy()) * 0.8));
-        double px = cx - facing.getStepX() * (depth / 2 + back), pz = cz - facing.getStepZ() * (depth / 2 + back);
-        double py = s.y() + Math.max(1, s.sy() * 0.5 + back * 0.35);
-        int bx = (int) Math.floor(px), by = (int) Math.floor(py), bz = (int) Math.floor(pz);
-        double ex = bx + 0.5, ey = by + 1.62, ez = bz + 0.5; // where your eyes will be
-        double dx = cx - ex, dy = cy - ey, dz = cz - ez;
-        float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90f;
-        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+        Box.View v = s.viewFrom(facing);
         CompoundTag t = new CompoundTag();
         t.putString("dim", selectionDim);
-        t.putInt("x", bx);
-        t.putInt("y", by);
-        t.putInt("z", bz);
-        t.putFloat("yaw", yaw);
-        t.putFloat("pitch", pitch);
+        t.putInt("x", v.x());
+        t.putInt("y", v.y());
+        t.putInt("z", v.z());
+        t.putFloat("yaw", v.yaw());
+        t.putFloat("pitch", v.pitch());
         t.putString("title", "your selection");
         send("teleport", t);
         return true;

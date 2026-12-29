@@ -14,6 +14,8 @@ import { PlanEditor } from './planEditor';
 /** Items are shown from their lowest north-west corner. */
 const CORNER = { x: 0, y: 0, z: 0 };
 
+const NAME_HINT = 'Name';
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 export class LibraryPanel {
@@ -25,17 +27,21 @@ export class LibraryPanel {
   /** The column of panels above the list (the Info panel is added here too). */
   readonly top: HTMLDivElement;
   private itemPanel = new Panel('lib-item', 'Item info', 'info', true);
+  private savePanel = new Panel('lib-save', 'Save to library', 'place', true);
   private ioPanel = new Panel('lib-io', 'Import / Export', 'importExport', true);
   private list: HTMLDivElement;
   private selected: string | null = null;
   private visible = false;
   private loadToken = 0;
   private message = '';
+  private saving = false;
 
   /** Called when the view should switch between the preview (true) and the world (false). */
   onPreview?: (on: boolean) => void;
   /** Called with an item id when "Place in world" is pressed. */
   onPlace?: (id: string) => void;
+  /** Saves the build selection or the clipboard as a new item. */
+  onSave?: (from: 'selection' | 'clipboard', name: string) => Promise<LibraryMeta>;
 
   constructor(private library: Library, private preview: PreviewScene) {
     this.el = document.createElement('div');
@@ -50,7 +56,16 @@ export class LibraryPanel {
       <div class="lib-status cap" hidden></div>
       <div class="lib-sync cap" hidden></div>`;
     this.itemPanel.el.hidden = true;
-    this.top.append(this.itemPanel.el, this.ioPanel.el);
+    this.savePanel.body.innerHTML = `
+      <input class="text" name="lib-save-name" placeholder="${NAME_HINT}" maxlength="120" autocomplete="off" aria-label="Name of the new library item" />
+      <div class="row">
+        <button class="primary" data-save="selection">Save Selection</button>
+        <button data-save="clipboard">Save Clipboard</button>
+      </div>
+      <div class="cap save-what"></div>
+      <div class="pmsg" hidden></div>`;
+    this.setSavable({ selection: '', clipboard: '' });
+    this.top.append(this.itemPanel.el, this.savePanel.el, this.ioPanel.el);
     this.list = this.el.querySelector('.lib-list')!;
 
     this.previewBar = document.createElement('div');
@@ -93,6 +108,44 @@ export class LibraryPanel {
     this.updatePreview();
   }
 
+  /** What Save Selection and Save Clipboard would save (sizes), or empty for nothing. */
+  setSavable(s: { selection: string; clipboard: string }): void {
+    const b = (from: string) => this.savePanel.body.querySelector<HTMLButtonElement>(`[data-save="${from}"]`)!;
+    b('selection').disabled = !s.selection;
+    b('selection').title = s.selection ? 'Save the blocks in the selection' : 'Select a region first, in the Build tab';
+    b('clipboard').disabled = !s.clipboard;
+    b('clipboard').title = s.clipboard ? 'Save the blocks as they were copied' : 'The clipboard is empty: Copy or Cut first, in the Build tab';
+    const has = [s.selection && `Selection: ${s.selection}`, s.clipboard && `Clipboard: ${s.clipboard}`].filter(Boolean);
+    this.savePanel.body.querySelector('.save-what')!.textContent = has.length
+      ? `${has.join(' · ')}. Air around the build is left out.` : 'Nothing to save: select or copy something in the Build tab first.';
+  }
+
+  private async save(from: 'selection' | 'clipboard'): Promise<void> {
+    const body = this.savePanel.body, name = body.querySelector('input')!, msg = body.querySelector<HTMLElement>('.pmsg')!;
+    if (this.saving) return;
+    if (!name.value.trim()) {
+      name.value = '';
+      name.placeholder = 'Enter name of new library item';
+      name.classList.add('need');
+      name.focus();
+      return;
+    }
+    this.saving = true;
+    msg.hidden = false;
+    msg.textContent = 'Saving…';
+    try {
+      const item = await this.onSave!(from, name.value);
+      name.value = '';
+      msg.textContent = `Saved "${item.name}": ${item.count.toLocaleString()} blocks.`;
+      await this.select(item.id);
+    } catch (err) {
+      console.error(err);
+      msg.textContent = (err as Error).message;
+    } finally {
+      this.saving = false;
+    }
+  }
+
   /** Shows the account sync status under the Export/Import buttons. */
   setSync(text: string, bad: boolean): void {
     const el = this.el.querySelector<HTMLElement>('.lib-sync')!;
@@ -115,8 +168,9 @@ export class LibraryPanel {
 
   private bind(): void {
     this.el.addEventListener('click', async (e) => {
-      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-id], [data-act]');
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-id], [data-act], [data-save]');
       if (!t) return;
+      if (t.dataset.save) { void this.save(t.dataset.save as 'selection' | 'clipboard'); return; }
       if (t.dataset.id) { void this.select(t.dataset.id === this.selected ? null : t.dataset.id); return; }
       if (t.dataset.act === 'export-all') { void this.exportItems(this.library.items, 'library'); return; }
       const item = this.item();
@@ -150,6 +204,11 @@ export class LibraryPanel {
     });
     this.el.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
+      if (el.name === 'lib-save-name') {
+        el.placeholder = NAME_HINT;
+        el.classList.remove('need');
+        return;
+      }
       const item = this.item();
       if (!item) return;
       if (el.name === 'lib-name') {
@@ -257,7 +316,7 @@ export class LibraryPanel {
           </div>
         </div>`).join('')
       : `<div class="empty">Your library is empty.<br /><br />
-          To add a build: open the <b>Build</b> tab, select it, then in <b>Select</b> tick <b>Copy to library</b> and press <b>Copy</b>.
+          To add a build: select it in the <b>Build</b> tab, then come back here, type a name and press <b>Save Selection</b>.
           Everything you make with <b>Fill → AI</b> is added here automatically, with your request and Opus's plan.<br /><br />
           Saved builds stay in this browser (and in your account, if you sign in) and can be placed into any world.
           Use <b>Export library</b> to back them up, and <b>Import…</b> to restore a backup
