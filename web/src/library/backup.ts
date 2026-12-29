@@ -8,13 +8,13 @@
 
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { Clip } from '../build/editor';
+import { STATE_RE } from '../world/state';
 import type { LibraryMeta } from './library';
 import { cleanPlan, type SavedPlan } from './plan';
 
 const FORMAT = 'mc-buildit-library';
 const VERSION = 1;
 const MAX_SIDE = 1024;
-const STATE_RE = /^[a-z0-9_.-]+:[a-z0-9_/.-]+(\[[a-z0-9_]+=[a-z0-9_]+(,[a-z0-9_]+=[a-z0-9_]+)*\])?$/;
 
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 

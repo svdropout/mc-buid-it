@@ -40,7 +40,7 @@ with each feature. Step numbers are the GitHub issues.
 | Save, place, rotate, flip, rename, delete | ✓ | ✓ |
 | Backup zips, in and out | ✓ | ✓ |
 | Save the selection or the clipboard | ✓ | – (#28), Copy to library only |
-| .nbt import and export | ✓ | – (#28) |
+| .nbt import and export | ✓ | ✓, blocks only: no chest contents or sign text, and nothing from before 1.13 |
 
 ## Places and Blocks
 

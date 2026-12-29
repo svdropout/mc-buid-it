@@ -266,7 +266,13 @@ window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) drop.hidden 
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   drop.hidden = true;
-  if (e.dataTransfer) { const dt = e.dataTransfer; guardedLoad(() => fromDrop(dt)); }
+  if (!e.dataTransfer) return;
+  const dt = e.dataTransfer, files = [...dt.files];
+  if (files.some((f) => /\.nbt$/i.test(f.name))) { // structures go in the library
+    setCollapsed(false);
+    showTab('library');
+    void libraryPanel.importFiles(files);
+  } else guardedLoad(() => fromDrop(dt));
 });
 
 dimSelect.addEventListener('change', () => setDimension(dimSelect.value as Dimension));

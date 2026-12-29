@@ -146,10 +146,18 @@ lost if you clear this site's data, and they don't carry over to another browser
 them up:
 
 - **Export library** (in the **Import / Export** panel of the Library tab) downloads every item as one zip, e.g.
-  `mc-buildit-library-2026-12-02.zip`. **Export** on an open item downloads just that one,
+  `mc-buildit-library-2026-12-02.zip`. **Export .zip** on an open item downloads just that one,
   handy for sharing a build.
-- **Import…** adds the items from a backup zip. Items already in the library are skipped, so
-  importing the same backup twice doesn't create duplicates.
+- **Export .nbt** on an open item downloads it as a Minecraft structure file (for 1.21.1 or
+  later), for structure blocks, `/place template` and other tools.
+- **Import…**, or dropping .nbt files on the page, adds library backups (.zip, from here or the
+  mod) and structures (.nbt). Items already in the library are skipped, so importing the same
+  file twice doesn't create duplicates.
+
+A structure keeps its blocks and their states, including blocks from mods. Chest contents, sign
+text and entities (item frames, mobs) are left out, and the import message says so. Files from
+before Minecraft 1.13 are refused; the mod can import those. The limit is 512 blocks per side and
+2 million in all, as in the mod.
 
 Inside the zip: `manifest.json` (names, sizes, anchors, thumbnails) and, per item,
 `items/<id>/palette.json`, `positions.bin` and `blocks.bin` (the blocks, little-endian), plus
@@ -265,6 +273,7 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/build/*` | Selection shapes, edit history/clipboard, Opus design format, saving |
 | `src/library/library.ts` | Library storage (IndexedDB), cropping, anchors |
 | `src/library/backup.ts` | Library export/import zips |
+| `src/library/structure.ts` | Minecraft structure files (.nbt), in and out |
 | `src/library/sync.ts` | Keeps the library in step with the signed-in account |
 | `src/library/cloudStore.ts` | The account's copy of the library (calls `/api/library`) |
 | `src/cloud/account.ts` | Sign-in state and calls to `/api/auth` |

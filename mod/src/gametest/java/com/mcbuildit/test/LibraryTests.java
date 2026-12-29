@@ -325,6 +325,36 @@ public final class LibraryTests {
         h.succeed();
     }
 
+    /**
+     * A file the website exported (shared/tests/website-build.nbt, which its own tests check it
+     * still writes): Minecraft can place it and the Library can import it.
+     */
+    @GameTest(template = "empty_large")
+    public static void loadsWebsiteNbt(GameTestHelper h) throws Exception {
+        CompoundTag root;
+        try (InputStream in = LibraryTests.class.getResourceAsStream("/mcbuildit-test/shared/website-build.nbt")) {
+            root = NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
+        }
+        BlockState log = Blocks.OAK_LOG.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, Direction.Axis.X);
+        h.setBlock(new BlockPos(6, 1, 5), Blocks.GOLD_BLOCK); // where the gap goes
+        h.setBlock(new BlockPos(5, 2, 5), Blocks.GOLD_BLOCK); // where the air goes
+        StructureTemplate t = h.getLevel().getServer().getStructureManager().readStructure(root);
+        BlockPos at = h.absolutePos(new BlockPos(5, 1, 5));
+        t.placeInWorld(h.getLevel(), at, at, new StructurePlaceSettings(), h.getLevel().getRandom(), 2);
+        expect(h, 5, 1, 5, Blocks.STONE.defaultBlockState(), "stone");
+        expect(h, 6, 1, 5, Blocks.GOLD_BLOCK.defaultBlockState(), "gap");
+        expect(h, 7, 1, 5, log, "log");
+        expect(h, 5, 2, 5, Blocks.AIR.defaultBlockState(), "air");
+        expect(h, 7, 2, 6, stairs(Direction.EAST), "stair");
+
+        LibraryStore store = tempStore();
+        LibraryStore.NbtImport r = store.importNbt(file("website.nbt", root), DataFixers.getDataFixer());
+        if (r.item().sx() != 3 || r.item().sy() != 2 || r.item().sz() != 2 || !r.unknown().isEmpty()) h.fail("import " + r);
+        Clip c = store.load(r.item().id(), blocks(h), null);
+        if (c.state(1) != null || c.state(2) != log || c.state(11) != stairs(Direction.EAST)) h.fail("library blocks");
+        h.succeed();
+    }
+
     /** Older files are updated, structure voids are gaps, and unknown blocks and entities are reported. */
     @GameTest(template = "empty_large")
     public static void importsOldAndModdedNbt(GameTestHelper h) throws Exception {
