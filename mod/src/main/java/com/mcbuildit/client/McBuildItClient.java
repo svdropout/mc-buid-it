@@ -141,6 +141,7 @@ public final class McBuildItClient {
             for (KeyMapping k : RESIZE) e.register(k);
             e.register(NUMPAD_MODE);
             e.register(FLY_TO_SELECTION);
+            for (KeyMapping k : Shortcuts.ALL) e.register(k);
         });
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(McBuildIt.id("info"), InfoHud::render));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> BuildInput.preTick(Minecraft.getInstance()));
@@ -178,6 +179,7 @@ public final class McBuildItClient {
         while (FLY_TO_SELECTION.consumeClick()) {
             if (ClientState.buildMode()) flyToSelection();
         }
+        Shortcuts.tick(mc);
         while (OPEN.consumeClick()) {
             if (mc.player == null) continue;
             if (ClientState.buildMode()) mc.setScreen(new BuildScreen());

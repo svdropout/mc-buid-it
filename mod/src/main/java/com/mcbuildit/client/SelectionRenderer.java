@@ -2,6 +2,7 @@ package com.mcbuildit.client;
 
 import com.mcbuildit.ClientState;
 import com.mcbuildit.edit.Box;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -22,8 +23,8 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 /**
- * Draws Build mode outlines in the world: the block you'd click and the selection (white,
- * the selection heavier), and where Transform, Paste or the Library would put blocks (blue /
+ * Draws Build mode outlines in the world: the block you'd click (its colours inverted under a
+ * see-through white) and the selection, both with a heavy white outline, and where Transform, Paste or the Library would put blocks (blue /
  * gold). Lines are heavier than vanilla's and sit on a faint dark edge, so they show on light
  * blocks (snow, quartz, sky) as well as dark ones. The anchor (the clicked corner) is tinted
  * yellow and the selection's other corners cyan; those tints show faintly through blocks too.
@@ -101,6 +102,56 @@ public final class SelectionRenderer {
     static final RenderType FACES = faces("mcbuildit_faces", RenderStateShard.LEQUAL_DEPTH_TEST);
     static final RenderType FACES_THROUGH = faces("mcbuildit_faces_through", THROUGH_BLOCKS);
 
+    /**
+     * Turns what's already drawn into its negative (white drawn as 1 - what's there), so it stands out
+     * on dark and light blocks alike. A blend rather than a real XOR, which shader packs would ignore.
+     */
+    private static final RenderStateShard.TransparencyStateShard INVERT = new RenderStateShard.TransparencyStateShard("mcbuildit_invert",
+            () -> {
+                RenderSystem.enableBlend();
+                RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE_MINUS_DST_COLOR, GlStateManager.DestFactor.ZERO,
+                        GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
+            },
+            () -> {
+                RenderSystem.disableBlend();
+                RenderSystem.defaultBlendFunc();
+            });
+
+    /** The world's own picture: Fabulous graphics draws see-through things apart, with nothing there to invert. */
+    private static final RenderStateShard.OutputStateShard WORLD = new RenderStateShard.OutputStateShard("mcbuildit_world",
+            () -> {
+                if (Minecraft.useShaderTransparency()) Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+            }, () -> {});
+
+    /** Only the sides facing you: inverting a near and a far side would cancel out (glass, plants). */
+    private static RenderType target(String name, RenderStateShard.TransparencyStateShard blend) {
+        return RenderType.create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 1536,
+                RenderType.CompositeState.builder()
+                        .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                        .setLayeringState(RenderStateShard.VIEW_OFFSET_Z_LAYERING)
+                        .setTransparencyState(blend)
+                        .setOutputState(WORLD)
+                        .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                        .setCullState(RenderStateShard.CULL)
+                        .createCompositeState(false));
+    }
+
+    static final RenderType TARGET_INVERT = target("mcbuildit_target_invert", INVERT);
+    static final RenderType TARGET_WHITE = target("mcbuildit_target_white", RenderStateShard.TRANSLUCENT_TRANSPARENCY);
+    /** How much white goes over the inverted block. */
+    static final float TARGET_WHITE_ALPHA = 0.25f;
+
+    /**
+     * The target's sides are drawn from the third block out. Any closer (or with your head in it,
+     * flying underground) they'd fill the screen and flash as you move, so it's only outlined.
+     */
+    static final double TARGET_FACES_FROM = 2;
+
+    /** Whether there are at least TARGET_FACES_FROM blocks between the eye and the target. */
+    public static boolean targetFaces(Vec3 eye, BlockPos target) {
+        return new AABB(target).distanceToSqr(eye) >= TARGET_FACES_FROM * TARGET_FACES_FROM;
+    }
+
     private record Outline(AABB box, float r, float g, float b, float a) {}
 
     /** A tinted block: `a` where it's in view, `through` where something is in front of it. */
@@ -128,6 +179,29 @@ public final class SelectionRenderer {
         buffers.endBatch(type);
     }
 
+    private static void drawTarget(PoseStack ps, MultiBufferSource.BufferSource buffers, AABB b) {
+        quads(ps, buffers.getBuffer(TARGET_INVERT), b, 1f);
+        buffers.endBatch(TARGET_INVERT);
+        quads(ps, buffers.getBuffer(TARGET_WHITE), b, TARGET_WHITE_ALPHA);
+        buffers.endBatch(TARGET_WHITE);
+    }
+
+    /** A white box, each side counter-clockwise seen from outside. */
+    private static void quads(PoseStack ps, VertexConsumer v, AABB b, float a) {
+        PoseStack.Pose p = ps.last();
+        float x0 = (float) b.minX, y0 = (float) b.minY, z0 = (float) b.minZ;
+        float x1 = (float) b.maxX, y1 = (float) b.maxY, z1 = (float) b.maxZ;
+        float[] c = {
+            x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, // down
+            x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, // up
+            x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0, // north
+            x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, // south
+            x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, // west
+            x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1, // east
+        };
+        for (int i = 0; i < c.length; i += 3) v.addVertex(p, c[i], c[i + 1], c[i + 2]).setColor(1f, 1f, 1f, a);
+    }
+
     static void render(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || !ClientState.buildMode()) return;
         Minecraft mc = Minecraft.getInstance();
@@ -135,10 +209,16 @@ public final class SelectionRenderer {
 
         List<Outline> out = new ArrayList<>(), selection = new ArrayList<>();
         List<Tint> tints = new ArrayList<>();
+        Vec3 cam = e.getCamera().getPosition();
+        AABB target = null;
         if (mc.screen == null) {
-            // The block you'd pick as the corner: white, a little see-through so it reads apart from the selection.
+            // The block you'd pick as the corner.
             BlockHitResult hit = BuildInput.crosshairHit(mc);
-            if (hit != null) out.add(new Outline(new AABB(hit.getBlockPos()).inflate(0.002), 1f, 1f, 1f, 0.8f));
+            if (hit != null) {
+                AABB box = new AABB(hit.getBlockPos()).inflate(0.005);
+                selection.add(new Outline(box, 1f, 1f, 1f, 1f));
+                if (targetFaces(cam, hit.getBlockPos())) target = box;
+            }
         }
         Box sel = ClientBuild.selection;
         if (sel != null) {
@@ -167,11 +247,12 @@ public final class SelectionRenderer {
         }
         if (out.isEmpty() && selection.isEmpty()) return;
 
-        Vec3 cam = e.getCamera().getPosition();
         PoseStack ps = e.getPoseStack();
         ps.pushPose();
         ps.translate(-cam.x, -cam.y, -cam.z);
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        // Before the tints, so the anchor stays yellow and the corners cyan when you aim at them.
+        if (target != null) drawTarget(ps, buffers, target);
         drawFaces(ps, buffers, tints, true);
         drawFaces(ps, buffers, tints, false);
         drawLines(ps, buffers, selection, SELECTION_EDGE, SELECTION_LINE);

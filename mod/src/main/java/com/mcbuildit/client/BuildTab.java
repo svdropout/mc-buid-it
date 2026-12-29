@@ -160,14 +160,7 @@ final class BuildTab implements Tab {
         row(toggle("Flip E–W", ClientBuild.pasteFlipX, v -> ClientBuild.pasteFlipX = v),
                 toggle("Flip N–S", ClientBuild.pasteFlipZ, v -> ClientBuild.pasteFlipZ = v));
         row(toggle("Don't change empty space", ClientBuild.pasteSkipAir, v -> ClientBuild.pasteSkipAir = v));
-        paste = Button.builder(Component.literal("Paste"), b -> {
-            CompoundTag t = new CompoundTag();
-            t.putInt("turns", ClientBuild.pasteTurns);
-            t.putBoolean("flipX", ClientBuild.pasteFlipX);
-            t.putBoolean("flipZ", ClientBuild.pasteFlipZ);
-            t.putBoolean("skipAir", ClientBuild.pasteSkipAir);
-            ClientBuild.send("paste", t);
-        }).tooltip(Tooltip.create(Component.literal(
+        paste = Button.builder(Component.literal("Paste"), b -> ClientBuild.paste()).tooltip(Tooltip.create(Component.literal(
                 "Goes with its corner at the selection's corner: the gold box. Move the selection to change where."))).build();
         row(paste);
     }

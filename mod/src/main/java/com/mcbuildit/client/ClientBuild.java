@@ -218,6 +218,16 @@ public final class ClientBuild {
         send(op, new CompoundTag());
     }
 
+    /** Pastes at the selection's corner, turned and flipped as set in the panel. */
+    public static void paste() {
+        CompoundTag t = new CompoundTag();
+        t.putInt("turns", pasteTurns);
+        t.putBoolean("flipX", pasteFlipX);
+        t.putBoolean("flipZ", pasteFlipZ);
+        t.putBoolean("skipAir", pasteSkipAir);
+        send("paste", t);
+    }
+
     static void onResult(Network.EditResult r) {
         busy = false;
         CompoundTag info = r.info();

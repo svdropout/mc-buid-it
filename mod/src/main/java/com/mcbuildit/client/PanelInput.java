@@ -13,7 +13,7 @@ import net.minecraft.client.player.Input;
  */
 public final class PanelInput extends Input {
     /** How a key's state is read (the dev self-test swaps this to simulate key presses). */
-    public static Predicate<KeyMapping> keyDown = k -> BuildInput.down(Minecraft.getInstance(), k);
+    public static Predicate<KeyMapping> keyDown = k -> BuildInput.down(Minecraft.getInstance(), k) && !Shortcuts.holds(k);
 
     @Override
     public void tick(boolean slow, float sneakSpeed) {

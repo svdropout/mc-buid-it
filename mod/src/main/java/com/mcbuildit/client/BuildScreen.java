@@ -99,13 +99,10 @@ public final class BuildScreen extends Screen {
             onClose();
             return true;
         }
+        if (!typing() && Shortcuts.panelKey(key, scan)) return true;
         // Movement keys fly you around (see BuildInput); don't let Space press a focused button.
         if (!typing() && isMovementKey(key, scan)) return true;
         if (!typing() && McBuildItClient.resizeKey(key, scan)) return true;
-        if (!typing() && key == GLFW.GLFW_KEY_Z && hasControlDown()) {
-            ClientBuild.send(hasShiftDown() ? "redo" : "undo");
-            return true;
-        }
         return super.keyPressed(key, scan, mods);
     }
 

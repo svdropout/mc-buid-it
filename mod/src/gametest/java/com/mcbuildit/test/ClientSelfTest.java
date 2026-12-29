@@ -62,10 +62,11 @@ public final class ClientSelfTest {
             case 110 -> mc.setScreen(new BuildScreen());
             case 112 -> {
                 start = mc.player.position();
+                realKeyDown = PanelInput.keyDown;
                 PanelInput.keyDown = k -> k == mc.options.keyUp; // hold W
             }
             case 125 -> {
-                PanelInput.keyDown = k -> BuildInput.down(mc, k);
+                PanelInput.keyDown = realKeyDown;
                 McBuildIt.LOG.info("SELFTEST moved {} blocks with the panel open (input={}) {}",
                         String.format("%.2f", mc.player.position().distanceTo(start)), mc.player.input.getClass().getSimpleName(),
                         mc.player.position().distanceTo(start) > 1 ? "OK" : "WRONG");
@@ -404,11 +405,156 @@ public final class ClientSelfTest {
             case 1195 -> com.mcbuildit.client.AiFill.start(true);
             // Retry must see the box as it was: whole, without the last run's glass.
             case 1240 -> checkModified(mc, "modify retry");
-            case 1250 -> { McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
+            // ---- The block you're aiming at, on light, mid, dark and see-through blocks ----
+            case 1245 -> {
+                BlockPos p = mc.player.blockPosition().above(20);
+                targetRow = p;
+                var server = mc.getSingleplayerServer();
+                server.execute(() -> {
+                    var level = server.getLevel(mc.level.dimension());
+                    for (int i = 0; i < TARGETS.length; i++) {
+                        for (int dx = 0; dx < 2; dx++) level.setBlockAndUpdate(p.offset(i * 3 + dx, 0, 5), TARGETS[i].defaultBlockState());
+                    }
+                });
+                mc.player.setPos(p.getX() + 5.5, p.getY() + 1.5, p.getZ());
+                mc.setScreen(null);
+            }
+            case 1265, 1275, 1285, 1295 -> aim(mc, targetRow.offset((t - 1265) / 10 * 3, 0, 5));
+            case 1272, 1282, 1292, 1302 -> {
+                int i = (t - 1272) / 10;
+                BlockPos want = targetRow.offset(i * 3, 0, 5);
+                var hit = com.mcbuildit.client.BuildInput.crosshairHit(mc);
+                McBuildIt.LOG.info("SELFTEST aiming at {} {}", TARGETS[i], hit != null && hit.getBlockPos().equals(want) ? "OK" : "WRONG");
+                shot(mc, "24-target-" + i);
+            }
+            // Aiming at the selection's anchor: it stays yellow.
+            case 1305 -> {
+                ClientBuild.setSelection(new com.mcbuildit.edit.Box(targetRow.getX() + 3, targetRow.getY(), targetRow.getZ() + 5, 2, 1, 1));
+                aim(mc, ClientBuild.anchorOf(ClientBuild.selection, ClientBuild.facing));
+            }
+            case 1312 -> shot(mc, "25-target-on-anchor");
+            // Close up, the target is only outlined: 1.5 blocks away, 2.5 away, then with your head in the stone.
+            case 1314 -> { ClientBuild.selection = null; near(mc, 1.5); }
+            case 1324 -> nearShot(mc, "26-target-near", false);
+            case 1325 -> near(mc, 2.5);
+            case 1335 -> nearShot(mc, "27-target-third-block", true);
+            case 1336 -> near(mc, -0.5);
+            case 1346 -> nearShot(mc, "28-target-inside", false);
+            default -> { if (t >= 1350) keySteps(mc, t - 1350); }
+        }
+    }
+
+    private static final net.minecraft.world.level.block.Block[] TARGETS = {net.minecraft.world.level.block.Blocks.SNOW_BLOCK,
+            net.minecraft.world.level.block.Blocks.STONE, net.minecraft.world.level.block.Blocks.BLACK_CONCRETE,
+            net.minecraft.world.level.block.Blocks.GLASS};
+    private static BlockPos targetRow;
+
+    // ---- Editing keys (#24), pressed for real ----
+    private record KeyStep(String name, int key, boolean cmd, boolean shift, Runnable before, java.util.function.BooleanSupplier check) {}
+
+    private static java.util.List<KeyStep> keySteps;
+    private static double keyX;
+
+    private static KeyStep step(String name, int key, boolean cmd, boolean shift, java.util.function.BooleanSupplier check) {
+        return new KeyStep(name, key, cmd, shift, () -> {}, check);
+    }
+
+    /** Whether the two stones in the row are there (or both gone). */
+    private static boolean stones(boolean there) {
+        var level = Minecraft.getInstance().level;
+        for (int i = 3; i < 5; i++) {
+            if (level.getBlockState(targetRow.offset(i, 0, 5)).is(net.minecraft.world.level.block.Blocks.STONE) != there) return false;
+        }
+        return true;
+    }
+
+    private static void selectStones() {
+        ClientBuild.setSelection(new com.mcbuildit.edit.Box(targetRow.getX() + 3, targetRow.getY(), targetRow.getZ() + 5, 2, 1, 1));
+    }
+
+    private static void addEdits(Minecraft mc, String where) {
+        keySteps.add(new KeyStep(where + " Cmd+C copies", MacKeys.C, true, false, () -> { selectStones(); ClientBuild.clipSize = null; },
+                () -> stones(true) && ClientBuild.clipSize != null && ClientBuild.clipCount == 2));
+        keySteps.add(step(where + " Cmd+X cuts", MacKeys.X, true, false, () -> stones(false)));
+        keySteps.add(step(where + " Cmd+Z undoes", MacKeys.Z, true, false, () -> stones(true)));
+        keySteps.add(step(where + " Cmd+Y redoes", MacKeys.Y, true, false, () -> stones(false)));
+        keySteps.add(step(where + " Cmd+Shift+Z does nothing", MacKeys.Z, true, true, () -> stones(false)));
+        keySteps.add(step(where + " Cmd+V pastes", MacKeys.V, true, false, () -> stones(true)));
+        keySteps.add(step(where + " Del clears", MacKeys.DELETE, false, false, () -> stones(false)));
+        keySteps.add(step(where + " Cmd+Z undoes", MacKeys.Z, true, false, () -> stones(true)));
+        keySteps.add(step(where + " Backspace clears", MacKeys.BACKSPACE, false, false, () -> stones(false)));
+        keySteps.add(step(where + " Cmd+Z undoes", MacKeys.Z, true, false, () -> stones(true)));
+        keySteps.add(new KeyStep(where + " Cmd+D deselects, no flying right", MacKeys.D, true, false, () -> keyX = mc.player.getX(),
+                () -> ClientBuild.selection == null && Math.abs(mc.player.getX() - keyX) < 0.01));
+        keySteps.add(step(where + " Del with nothing selected", MacKeys.DELETE, false, false, () -> stones(true)));
+    }
+
+    private static void keySteps(Minecraft mc, int n) {
+        if (keySteps == null) {
+            keySteps = new java.util.ArrayList<>();
+            if (Minecraft.ON_OSX) {
+                near(mc, 3);
+                addEdits(mc, "closed:");
+                keySteps.add(new KeyStep("closed: D still flies right", MacKeys.D, false, false, () -> { selectStones(); keyX = mc.player.getX(); },
+                        () -> ClientBuild.selection != null && Math.abs(mc.player.getX() - keyX) > 0.05));
+                int open = keySteps.size();
+                addEdits(mc, "panel:");
+                KeyStep first = keySteps.get(open);
+                keySteps.set(open, new KeyStep(first.name(), first.key(), first.cmd(), first.shift(), () -> {
+                    mc.setScreen(new BuildScreen());
+                    ((BuildScreen) mc.screen).showBuildForTest();
+                    first.before().run();
+                }, first.check()));
+                keySteps.add(new KeyStep("typing: Cmd+X leaves the blocks alone", MacKeys.X, true, false, () -> {
+                    selectStones();
+                    for (var c : mc.screen.children()) {
+                        if (c instanceof net.minecraft.client.gui.components.EditBox b) { mc.screen.setFocused(b); break; }
+                    }
+                }, () -> stones(true) && mc.screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox));
+                keySteps.add(step("typing: Backspace leaves the blocks alone", MacKeys.BACKSPACE, false, false, () -> stones(true)));
+                keySteps.add(new KeyStep("creative: Cmd+X does nothing", MacKeys.X, true, false, () -> {
+                    mc.setScreen(null);
+                    selectStones();
+                    com.mcbuildit.ClientState.setBuildMode(false);
+                }, () -> stones(true)));
+            }
+        }
+        int i = n / 12;
+        if (i >= keySteps.size()) {
+            if (n % 12 == 0) { for (var k : new net.minecraft.client.KeyMapping[] {com.mcbuildit.client.Shortcuts.DESELECT, com.mcbuildit.client.Shortcuts.REDO, com.mcbuildit.client.Shortcuts.CLEAR, com.mcbuildit.client.Shortcuts.CLEAR_2}) McBuildIt.LOG.info("SELFTEST key name {} = {}", k.getName(), com.mcbuildit.client.McBuildItClient.keyName(k)); McBuildIt.LOG.info("SELFTEST done"); mc.stop(); }
+            return;
+        }
+        KeyStep s = keySteps.get(i);
+        switch (n % 12) {
+            case 0 -> s.before().run();
+            case 1 -> MacKeys.down(s.key(), s.cmd(), s.shift());
+            case 4 -> MacKeys.up(s.key(), s.cmd(), s.shift());
+            case 11 -> McBuildIt.LOG.info("SELFTEST key {} status=\"{}\" {}", s.name(), ClientBuild.status, s.check().getAsBoolean() ? "OK" : "WRONG");
             default -> {}
         }
     }
 
+    /** Puts your eyes this far in front of the stone in the row, looking at it. */
+    private static void near(Minecraft mc, double gap) {
+        BlockPos at = targetRow.offset(3, 0, 5);
+        mc.player.setPos(at.getX() + 0.5, at.getY() + 0.5 - mc.player.getEyeHeight(), at.getZ() - gap);
+        mc.player.setYRot(0);
+        mc.player.setXRot(0);
+    }
+
+    private static void nearShot(Minecraft mc, String name, boolean faces) {
+        var hit = com.mcbuildit.client.BuildInput.crosshairHit(mc);
+        Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
+        boolean got = hit != null && com.mcbuildit.client.SelectionRenderer.targetFaces(eye, hit.getBlockPos());
+        McBuildIt.LOG.info("SELFTEST {} hit={} faces={} {}", name, hit == null ? null : hit.getBlockPos().subtract(targetRow), got, got == faces ? "OK" : "WRONG");
+        shot(mc, name);
+    }
+
+    private static void aim(Minecraft mc, BlockPos at) {
+        mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(at));
+    }
+
+    private static java.util.function.Predicate<net.minecraft.client.KeyMapping> realKeyDown;
     private static Vec3 start;
     private static int aiRuns, floorY;
     private static int moveFrom;

@@ -40,12 +40,15 @@ public final class HelpScreen extends Screen {
         line(t, key(McBuildItClient.NUMPAD_MODE) + ": switch those keys to moving the corner instead (left/right, up/down, "
                 + "away/back) and back again.");
         line(t, key(McBuildItClient.FLY_TO_SELECTION) + ": fly back to the selection (a few blocks out, facing it).");
+        section(t, "Editing keys (panel open or closed)", false);
+        line(t, key(Shortcuts.CUT) + " cut, " + key(Shortcuts.COPY) + " copy, " + key(Shortcuts.PASTE) + " paste at the selection's corner, "
+                + key(Shortcuts.CLEAR) + " or " + key(Shortcuts.CLEAR_2) + " clear, " + key(Shortcuts.DESELECT) + " deselect.");
+        line(t, key(Shortcuts.UNDO) + " undoes, " + key(Shortcuts.REDO) + " redoes.");
         section(t, "With the panel open", false);
         line(t, key(McBuildItClient.OPEN) + " opens and closes the panel. You can still fly. Click the world beside the panel "
                 + "to put the corner on a block, Alt+click to put it in the air there, and drag with the right mouse button to look around.");
         line(t, "Corner is the block you clicked; Size grows or shrinks the box away from it, so the corner stays put. "
                 + "The ▲ ▼ buttons change them by 1 (Shift: 5). Enter leaves a text field.");
-        line(t, "Ctrl+Z undoes, Ctrl+Shift+Z redoes.");
         section(t, "Places", false);
         line(t, "The world spawn, players, your bed, where you last died, and the structures and dungeons found so far "
                 + "(they're added as you fly near them), nearest first. The arrow points the way from where you're facing. "

@@ -1,9 +1,17 @@
-MC Build It 0.3.1
+MC Build It 0.3.2
 =================
 
 A Build mode for Minecraft Java Edition. Type `/gamemode build` and fly through your world like
 in Spectator, select areas, copy and move them, fill them with blocks or rolling hills, keep a
 library of your builds, find places and blocks around you, and have AI design a build for you.
+
+What's new in 0.3.2
+-------------------
+
+- The block you're aiming at is easier to see: its colors are inverted under a see-through white,
+  with the same heavy white outline as the selection. Within 2 blocks of you it's only outlined.
+- Keyboard shortcuts for cut, copy, paste, clear, deselect, undo and redo, with the panel open or
+  closed. See "Getting started" below.
 
 What's new in 0.3.1
 -------------------
@@ -62,7 +70,7 @@ Install
 
 1. Make sure you have a Minecraft 1.21.1 profile with NeoForge installed. In the CurseForge app,
    any NeoForge 1.21.1 modpack or a new NeoForge 1.21.1 profile works.
-2. Copy `mcbuildit-neoforge-1.21.1-0.3.1.jar` into that profile's `mods` folder.
+2. Copy `mcbuildit-neoforge-1.21.1-0.3.2.jar` into that profile's `mods` folder.
    In CurseForge: right-click the profile, choose **Open Folder**, then open `mods`.
 3. Start the game. **MC Build It** should appear in the Mods list.
 
@@ -79,7 +87,16 @@ Getting started
 4. Press **Ctrl+B** (**Cmd+B** on a Mac) to open the Build It panel. You can still fly and
    select while it's open. (Coming from 0.1, where it was plain B? You're moved to the new key
    automatically once.)
-5. Press **?** on the panel at any time for the full list of controls.
+5. Edit with the keyboard, with the panel open or closed (use **Cmd** instead of Ctrl on a Mac):
+
+   | Keys | What they do |
+   |---|---|
+   | Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, paste at the selection's corner |
+   | Del or Backspace | Clear the selection |
+   | Ctrl+Shift+D (**Cmd+D** on a Mac) | Deselect |
+   | Ctrl+Z, Ctrl+Y | Undo, redo |
+
+6. Press **?** on the panel at any time for the full list of controls.
 
 Any other game mode (`/gamemode creative`, F3+N, F3+F4) leaves Build mode. All keys can be
 changed under Options → Controls → MC Build It.
@@ -102,7 +119,7 @@ The panel
     you copied (rotated or flipped if you like) at the selection's corner.
   - **Transform**: move, rotate, flip, duplicate.
   - **Fill**: a block (type its name and pick it from the suggestions), land (hills or flat ground that blends into the area around it), or AI.
-    Everything can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z).
+    Everything can be undone (Ctrl+Z) and redone (Ctrl+Y).
 - **Library**: type a name, then **Save Selection** (the blocks in the selection) or **Save
   Clipboard** (what you last copied or cut), and place it again anywhere, rotated or flipped.
   The library is shared by all your Minecraft profiles. **Export all** makes a .zip backup in

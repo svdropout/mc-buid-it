@@ -6,18 +6,21 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   tools. Any other `/gamemode` (or F3+N / F3+F4) leaves Build mode. Needs cheats / operator, like
   vanilla `/gamemode`.
 - **Selecting:** with the panel closed you fly as in Spectator. Outlines are white (the block
-  you're aiming at, the selection) on a faint dark edge; the
-  selection's is heavier, its corners are see-through cyan blocks and the anchor (the corner you
+  you're aiming at, the selection) on a faint dark edge. The block you're aiming at also has its
+  colors inverted under a see-through white, unless it's within 2 blocks of you. The selection's corners are see-through cyan blocks and the anchor (the corner you
   clicked) a yellow one, which also show faintly through blocks. **Left-click** a block: the
   block in front of the face you clicked becomes the selection's lower front right corner (seen
   from where you're facing), and the box grows to your left, up and away from you. **Numpad
   7/4, 8/5, 9/6** make it wider/narrower, taller/shorter, deeper/shallower (Shift: 5 at a time);
   the corner stays put. These keys can be rebound under Controls → MC Build It.
+- **Editing keys**, with the panel open or closed (Cmd instead of Ctrl on a Mac): **Ctrl+X / C / V**
+  cut, copy and paste at the selection's corner, **Del** or **Backspace** clears, **Ctrl+Shift+D**
+  (**Cmd+D** on a Mac) deselects, **Ctrl+Z / Ctrl+Y** undo and redo. They only work in Build mode.
 - **Ctrl+B** (**Cmd+B** on a Mac) opens the Build panel (rebind under Options → Controls → MC
   Build It; players coming from 0.1 are moved from plain B once). While it's open
   you can still fly (WASD, Space/Shift, Ctrl), click the world beside the panel to select
   (Alt+click: corner in the air), right-drag to look around and scroll over the world for fly
-  speed. Ctrl+Z / Ctrl+Shift+Z undo and redo. The **?** button lists every control.
+  speed. The **?** button lists every control.
 - **Places tab:** the world spawn, players, your bed, where you last died, and the structures
   and dungeons found so far (villages, strongholds' portal rooms, fortresses, trial chambers…),
   nearest first with distance and an arrow pointing the way. Structures are recorded as their
