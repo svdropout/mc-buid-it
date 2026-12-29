@@ -3,33 +3,39 @@
 //
 // Select is one box, placed and sized the way the mod does it (see build/box.ts): a click puts
 // its corner, the anchor, in front of the block you click, and it grows away from you. It also has
-// Copy, Cut and Clear. Transform and Fill need a selection. Fill fills it (Block, Land, AI) or
-// places blocks (Clipboard, Library) starting at the anchor. While the Build tab is shown, clicks
+// Copy, Cut, Clear and Paste. Transform and Fill need a selection. Fill fills it (Block, Land, AI)
+// or places a library item. What's pasted or placed starts at the anchor. While the Build tab is shown, clicks
 // in the 3D view place the box and the mod's shortcuts work.
 
 import { designerStatus, requestDesign } from '../build/ai';
 import { imageUrl, loadReferenceImage, type ReferenceImage } from '../build/refImage';
 import { account } from '../cloud/account';
 import { encodeMask, renderPlan, type SavedPlan } from '../library/plan';
-import { DESIGN_LIMITS, IMAGE_LIMITS, designChanges, parseBlockInput, type DesignRequest } from '../build/design';
-import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, fillBlock, fillLand, guessLand } from '../build/fill';
-import { Clip, Editor, Transform, transformClip, transformShapes } from '../build/editor';
+import { DESIGN_LIMITS, IMAGE_LIMITS, MAX_EXISTING, designChanges, type DesignRequest } from '../build/design';
+import { describeExisting } from '../build/existing';
+import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, edgePositions, fillBlock, fillLand, groundAround, guessLand } from '../build/fill';
+import { hillSurface } from '../build/hills';
+import { Clip, countBlocks, Editor, Transform, transformBox, transformClip } from '../build/editor';
 import { anchorOf, boxFromAnchor, facingFromYaw, ahead, toLeft, placeAtAnchor, relDims, type Box, type Facing, type Point } from '../build/box';
 import { clipGeometry } from '../build/ghost';
 import { Selection, Shape, selectionFromShapes, selectionPositions } from '../build/shapes';
-import { cropClip, defaultAnchor, type Library, type Vec3 } from '../library/library';
+import { cropClip, type Library } from '../library/library';
 import type { CameraState, Viewer } from '../render/viewer';
 import type { WorkerPool } from '../worker/pool';
 import { displayName } from '../world/blocks';
-import { stateName } from '../world/state';
+import { AIR, stateName } from '../world/state';
+import { isKnownBlock, labelOf, readFillBlock, shortId, tidyState } from '../world/blockList';
 import type { BlockPick, Dimension } from '../world/types';
+import { blockTypeahead } from './blockTypeahead';
 import { ICONS } from './icons';
 import { Panel } from './panel';
 
 type PanelId = 'select' | 'transform' | 'fill';
-type FillKind = 'block' | 'land' | 'opus' | 'clipboard' | 'library';
-/** Fill kinds that place blocks at a clicked point instead of filling the selection. */
-const PLACING: FillKind[] = ['clipboard', 'library'];
+type FillKind = 'block' | 'land' | 'opus' | 'library';
+/** What a placement comes from: Select → Paste, or Fill → Library. */
+type PlaceFrom = 'paste' | 'library';
+/** How it's placed. Each keeps its own. */
+interface PlaceOptions { turns: number; flipX: boolean; flipZ: boolean; skipAir: boolean; preview: boolean }
 
 interface Deps {
   editor: Editor;
@@ -42,6 +48,8 @@ interface Deps {
   blockNames: () => string[];
   library: Library;
   worldName: () => string;
+  /** The world's seed: hills depend on it. */
+  seed: () => string | undefined;
   /** Shows a short message over the 3D view, for what the shortcuts do. */
   toast: (text: string) => void;
 }
@@ -50,6 +58,8 @@ interface Deps {
 const MAX_LIBRARY_BLOCKS = 2_000_000;
 /** Largest bounding box (in blocks) a fill reads at once. */
 const MAX_FILL_VOLUME = 4_000_000;
+/** Bigger than this, a placement is shown as a box instead of block by block. */
+const MAX_GHOST_BLOCKS = 100_000;
 
 const PRESETS: Record<string, string> = {
   house: 'A cozy two-room wooden house with a stone foundation, a pitched roof, windows on every side, a porch, and a furnished interior.',
@@ -63,7 +73,7 @@ const ROTATIONS = '<option value="0">0°</option><option value="90">90° ↻</op
 const NEEDS_SELECTION = 'Select a region first (click a block in the world).';
 /** Size of a new selection box (width, height, depth) and the longest side allowed. */
 const DEFAULT_SIZE: [number, number, number] = [9, 7, 9];
-const MAX_SIDE = 256;
+const MAX_SIDE = 512;
 
 const MAC = /Mac|iP(hone|ad|od)/.test(navigator.platform);
 /** A shortcut's name, e.g. Cmd+C or Ctrl+C. */
@@ -73,10 +83,23 @@ const SIZE_KEYS: Record<string, [0 | 1 | 2, 1 | -1]> = {
   Numpad7: [0, 1], Numpad4: [0, -1], Numpad8: [1, 1], Numpad5: [1, -1], Numpad9: [2, 1], Numpad6: [2, -1],
 };
 
+const sameBox = (a: Box, b: Box) => (['x', 'y', 'z', 'sx', 'sy', 'sz'] as const).every((k) => a[k] === b[k]);
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const xyzInputs = (prefix: string, label: string, keys = ['x', 'y', 'z'], value = '') => `
   <div class="xyzrow"><span class="lbl">${label}</span>
     ${keys.map((k) => `<label>${k.at(-1)!.toUpperCase()}<input type="number" name="${prefix}${k}" value="${value}" /></label>`).join('')}
+  </div>`;
+
+/** Rotate, flip and "don't change empty space" for something being placed. */
+const placeControls = (from: PlaceFrom) => `
+  <div class="place-ctl" data-place="${from}">
+    <div class="row">
+      <span class="lbl">Rotate by</span>
+      <select name="turns" class="rot" aria-label="Rotate by">${ROTATIONS}</select>
+      <button class="icon-btn" data-place-flip="flipX" title="Flip east–west">${ICONS.flipH}</button>
+      <button class="icon-btn" data-place-flip="flipZ" title="Flip north–south">${ICONS.flipV}</button>
+    </div>
+    <label class="cbx"><input type="checkbox" name="skipAir" checked /> Don’t change empty space</label>
   </div>`;
 
 export class BuildPanels {
@@ -94,19 +117,28 @@ export class BuildPanels {
   private keysMove = false;
 
   // Transform
-  private flip = { tx: false, tz: false, px: false, pz: false };
+  private flip = { tx: false, tz: false };
 
-  // Fill → Clipboard / Library. They place at the selection's corner. `libId` is the library
-  // item chosen in the Library pane.
   /** The field being typed in, until a shortcut is used. */
   private typedIn: HTMLInputElement | null = null;
-  private paste = { src: 'clipboard', libId: '', turns: 0, skipAir: true, preview: true };
+
+  // Placing, at the selection's corner: Select → Paste, and Fill → Library (`libId` is the item
+  // chosen there).
+  private place: Record<PlaceFrom, PlaceOptions> = {
+    paste: { turns: 0, flipX: false, flipZ: false, skipAir: true, preview: true },
+    library: { turns: 0, flipX: false, flipZ: false, skipAir: true, preview: true },
+  };
+  private libId = '';
+  /** The preview's blocks, kept while only its place changes. */
+  private ghost: { clip: Clip; options: string; geometry: ReturnType<typeof clipGeometry> } | null = null;
   private libClip: { id: string; clip: Clip } | null = null;
   private srcOptions = '';
+  /** The clipboard's block count, counted once per copy. */
+  private counted: { clip: Clip; n: number } | null = null;
 
   // Fill
   private fillKind: FillKind = 'block';
-  private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', model: '', images: [] as ReferenceImage[] };
+  private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', lastModify: false, modify: false, model: '', images: [] as ReferenceImage[] };
 
   private messages: Partial<Record<PanelId, string>> = {};
   /** False while the Build tab is hidden or the sidebar is collapsed: clicks then show block info. */
@@ -142,8 +174,8 @@ export class BuildPanels {
     deps.viewer.setBuildMode(this.shown);
     deps.editor.onChange = () => this.refresh();
     deps.library.subscribe(() => {
-      if (this.paste.libId && !deps.library.get(this.paste.libId)) this.paste.libId = '';
-      if (this.fillKind === 'library' && this.paste.src !== this.libraryChoice()) this.setSource(this.libraryChoice());
+      if (this.libId && !deps.library.get(this.libId)) this.libId = '';
+      if (this.fillKind === 'library') this.loadLibraryClip();
       this.updateGhost();
       this.refresh();
     });
@@ -182,8 +214,8 @@ export class BuildPanels {
   /** Opens Fill → Library with a library item (from the Library tab). */
   startPlacing(id: string): void {
     this.fillKind = 'library';
-    this.paste.libId = id;
-    this.setSource(id);
+    this.libId = id;
+    this.loadLibraryClip();
     this.messages.fill = '';
     // Fill opens once there's a selection; without one, Select asks for it first.
     this.panels.fill.setOpen(true);
@@ -205,7 +237,7 @@ export class BuildPanels {
     this.ai.abort?.abort();
     this.messages = {};
     this.deps.viewer.setSelectionBox(null, this.facing);
-    this.deps.viewer.setGhostGeometry(null);
+    this.updateGhost();
     this.deps.viewer.setSelected(null);
     this.refresh();
   }
@@ -333,53 +365,73 @@ export class BuildPanels {
     this.refresh();
   }
 
-  // ---- placing (Fill → Clipboard / Library) ----------------------------------------------
-
-  private get placing(): boolean {
-    return PLACING.includes(this.fillKind);
-  }
+  // ---- placing (Select → Paste, Fill → Library) -------------------------------------------
 
   /** The library item the Library pane uses: the one chosen, else the first. */
   private libraryChoice(): string {
-    return this.paste.libId || this.deps.library.items[0]?.id || '';
+    return this.libId || this.deps.library.items[0]?.id || '';
   }
 
-  /** What would be placed, untransformed, with its anchor (null while a library item loads). */
-  private source(from = this.paste.src): { clip: Clip; anchor: Vec3; name: string; count: number } | null {
-    if (from === 'clipboard') {
+  /** What would be placed, untransformed (null with an empty clipboard, or while a library item loads). */
+  private source(from: PlaceFrom): { clip: Clip; name: string } | null {
+    if (from === 'paste') {
       const clip = this.deps.editor.clipboard;
-      return clip ? { clip, anchor: defaultAnchor(clip.sx, clip.sz), name: 'Clipboard', count: clip.blocks.idx.length } : null;
+      return clip && { clip, name: 'Clipboard' };
     }
-    const item = this.deps.library.get(from);
-    if (!item || this.libClip?.id !== item.id) return null;
-    return { clip: this.libClip.clip, anchor: item.anchor, name: item.name, count: item.count };
+    const item = this.deps.library.get(this.libraryChoice());
+    return item && this.libClip?.id === item.id ? { clip: this.libClip.clip, name: item.name } : null;
   }
 
-  /** The rotated/flipped clip and where it goes: from the selection's anchor, growing the same way. */
-  private placement(src = this.source()): { clip: Clip; x: number; y: number; z: number } | null {
-    const sel = this.selection;
+  /** Where it goes: from the selection's anchor, growing the same way. */
+  private placement(from: PlaceFrom): Box | null {
+    const src = this.source(from), sel = this.selection;
     if (!src || !sel) return null;
-    const clip = transformClip(src.clip, this.paste.turns, this.flip.px, this.flip.pz);
-    const { x, y, z } = placeAtAnchor(sel, this.facing, clip.sx, clip.sy, clip.sz);
-    return { clip, x, y, z };
+    const { sx, sy, sz } = src.clip, turned = this.place[from].turns % 2 === 1;
+    return placeAtAnchor(sel, this.facing, turned ? sz : sx, sy, turned ? sx : sz);
   }
 
-  private setSource(src: string): void {
-    this.paste.src = src;
+  /** The clip rotated and flipped as set. */
+  private placedClip(from: PlaceFrom): Clip {
+    const o = this.place[from];
+    return transformClip(this.source(from)!.clip, o.turns, o.flipX, o.flipZ);
+  }
+
+  private loadLibraryClip(): void {
+    const id = this.libraryChoice();
     this.updateGhost();
-    if (src && src !== 'clipboard' && this.libClip?.id !== src) {
-      this.deps.library.clip(src).then((clip) => {
-        this.libClip = { id: src, clip };
-        this.updateGhost();
-        this.refresh();
-      }, (err) => { this.messages.fill = (err as Error).message; this.refresh(); });
-    }
+    if (!id || this.libClip?.id === id) return;
+    this.deps.library.clip(id).then((clip) => {
+      if (id !== this.libraryChoice()) return;
+      this.libClip = { id, clip };
+      this.updateGhost();
+      this.refresh();
+    }, (err) => { this.messages.fill = (err as Error).message; this.refresh(); });
   }
 
+  /** Shows what Paste, Library and Transform would do, in the world. */
   private updateGhost(): void {
-    const on = this.shown && this.panels.fill.open && this.placing;
-    const pl = on && this.paste.preview ? this.placement() : null;
-    this.deps.viewer.setGhostGeometry(pl ? clipGeometry(pl.clip, pl.x, pl.y, pl.z, this.paste.skipAir) : null);
+    const { viewer } = this.deps;
+    const from: PlaceFrom | null = !this.shown ? null
+      : this.panels.fill.open && this.fillKind === 'library' ? 'library' : this.panels.select.open ? 'paste' : null;
+    let at = from && this.place[from].preview ? this.placement(from) : null;
+    // Just copied: it would only cover the blocks it came from.
+    if (at && from === 'paste' && sameBox(at, this.selection!)) at = null;
+    viewer.setPlanBox('place', at);
+    let geometry = null;
+    if (at && from) {
+      const { clip } = this.source(from)!, o = this.place[from];
+      if (clip.blocks.idx.length <= MAX_GHOST_BLOCKS) {
+        const options = `${o.turns} ${o.flipX} ${o.flipZ} ${o.skipAir}`;
+        if (this.ghost?.clip !== clip || this.ghost.options !== options) {
+          this.ghost = { clip, options, geometry: clipGeometry(this.placedClip(from), 0, 0, 0, o.skipAir) };
+        }
+        geometry = this.ghost.geometry;
+      }
+    }
+    viewer.setGhostGeometry(geometry, at ?? undefined);
+    const sel = this.selection;
+    const to = this.shown && this.panels.transform.open && sel ? transformBox(sel, this.readTransform()) : null;
+    viewer.setPlanBox('transform', to && !sameBox(to, sel!) ? to : null);
   }
 
   // ---- actions --------------------------------------------------------------------------
@@ -410,7 +462,7 @@ export class BuildPanels {
   private async copySelection(sel: Selection, dim: Dimension): Promise<string> {
     const { editor } = this.deps;
     await editor.copy(dim, sel);
-    let msg = `Copied ${sel.count.toLocaleString()} blocks.`;
+    let msg = `Copied ${countBlocks(editor.clipboard!.blocks).toLocaleString()} blocks.`;
     if (this.input('select', 'e-lib').checked) {
       if (sel.count > MAX_LIBRARY_BLOCKS) throw new Error(`That selection is too big for the library (${sel.count.toLocaleString()} blocks; the limit is ${MAX_LIBRARY_BLOCKS.toLocaleString()}).`);
       const { clip, offset, count } = cropClip(editor.clipboard!);
@@ -439,11 +491,9 @@ export class BuildPanels {
           const t = this.readTransform();
           const dup = this.input('transform', 't-dup').checked;
           if (!t.dx && !t.dy && !t.dz && !t.turns && !t.flipX && !t.flipZ) throw new Error('Set a move, rotation or flip first.');
-          const moved = await editor.transform(dim, sel, t, this.input('transform', 't-air').checked, dup);
+          await editor.transform(dim, sel, t, this.input('transform', 't-air').checked, dup);
           // The selection follows the blocks (for a duplicate, it moves to the copy).
-          if (!moved) throw new Error('Nothing changed: the selection is only air.');
-          this.shapes = transformShapes(this.shapes, sel, t);
-          this.selectionChanged();
+          this.setBox(transformBox(sel, t));
         });
         break;
       case 'copy':
@@ -454,29 +504,21 @@ export class BuildPanels {
       case 'cut':
         if (sel) await this.run(panel, 'Cutting', async () => {
           const msg = await this.copySelection(sel, dim);
-          await editor.remove(dim, sel, `Cut ${sel.count.toLocaleString()} blocks`);
+          await editor.remove(dim, sel, 'Cut');
           this.messages.select = `${msg.replace('Copied', 'Cut')} ${keyName('V')} pastes them.`;
         });
         break;
       case 'remove':
         if (sel) await this.run(panel, 'Clearing', async () => { await editor.remove(dim, sel); });
         break;
-      case 'paste': case 'paste-place': {
-        // The shortcut always pastes the clipboard, turned and flipped as set in Fill.
-        const src = this.source(act === 'paste' ? 'clipboard' : undefined), pl = this.placement(src);
-        if (pl && src) await this.run(panel, 'Placing', async () => {
-          const done = await editor.paste(dim, pl.clip, pl.x, pl.y, pl.z, this.paste.skipAir, src.name === 'Clipboard' ? 'Paste' : `Place ${src.name}`);
-          if (!done) throw new Error('Nothing to place: the source is only air.');
-          const { sx, sy, sz } = pl.clip;
-          this.setBox({ x: pl.x, y: pl.y, z: pl.z, sx, sy, sz }); // the selection now covers it
-          if (act === 'paste') this.messages.select = `Pasted ${src.count.toLocaleString()} blocks at the selection's corner.`;
-        });
-        break;
-      }
-      case 'preview':
-        this.paste.preview = !this.paste.preview;
+      case 'paste': await this.placeBlocks('paste', 'select'); break;
+      case 'paste-place': await this.placeBlocks('library', 'fill'); break;
+      case 'preview-paste': case 'preview-library': {
+        const o = this.place[act.slice(8) as PlaceFrom];
+        o.preview = !o.preview;
         this.updateGhost();
         break;
+      }
       case 'preset-house': case 'preset-tower': case 'preset-cave': case 'preset-garden':
         this.input('fill', 'ai-prompt').value = PRESETS[act.slice(7)];
         break;
@@ -484,24 +526,44 @@ export class BuildPanels {
         if (this.fillKind === 'opus') { await this.designAndBuild(false); break; }
         if (sel) await this.run(panel, 'Filling', async () => {
           this.checkFillSize(sel);
+          let done, what;
           if (this.fillKind === 'block') {
-            const state = parseBlockInput(this.input('fill', 'f-block').value);
+            const { state, warning } = readFillBlock(this.input('fill', 'f-block').value, this.deps.blockNames());
             const replace = this.input('fill', 'f-replace').value as Replace;
             const existing = replace === 'all' ? null : await this.deps.pool.read(dim, bboxPositions(sel));
-            const cs = fillBlock(sel, state, replace, existing);
-            if (!cs.size) throw new Error('Nothing to fill: no blocks in the selection match the "replace" setting.');
-            await editor.apply(dim, `Fill with ${displayName(stateName(state))}`, cs);
+            what = labelOf(stateName(state));
+            done = await editor.apply(dim, `Fill with ${what}`, fillBlock(sel, state, replace, existing));
+            this.messages.fill = warning;
           } else {
+            const hills = this.input('fill', 'f-land-shape').value === 'hills';
+            // The ground from 4 blocks around the selection.
+            const w = sel.sx + 8, d = sel.sz + 8, fromY = sel.y + sel.sy + 48;
+            const around = await this.deps.pool.surface(dim, sel.x - 4, sel.z - 4, w, d, fromY);
             let kind = this.input('fill', 'f-land').value as LandKind;
             if (kind === 'auto') {
-              const around = await this.deps.pool.surface(dim, sel.x - 4, sel.z - 4, sel.sx + 8, sel.sz + 8, sel.y + sel.sy + 48);
-              kind = guessLand(around.names, dim);
+              kind = guessLand(around.names.filter((_, i) => {
+                const x = (i % w) - 4, z = Math.floor(i / w) - 4;
+                return x < 0 || z < 0 || x >= sel.sx || z >= sel.sz;
+              }), dim);
+            }
+            let heights;
+            if (hills) {
+              // Nothing found right at the start: that part of the world isn't there.
+              const loaded = (x: number, z: number) => {
+                const i = (z - sel.z + 4) * w + (x - sel.x + 4);
+                return around.heights[i] !== fromY || around.names[i] !== AIR;
+              };
+              heights = hillSurface(this.deps.seed() ?? '0', sel, groundAround(sel, await this.deps.pool.read(dim, edgePositions(sel)), loaded));
             }
             const existing = await this.deps.pool.read(dim, bboxPositions(sel, 1));
-            const cs = fillLand(sel, kind, this.input('fill', 'f-land-replace').value as Replace, existing, dim);
-            if (!cs.size) throw new Error('Nothing to fill: the selection has no empty space.');
-            await editor.apply(dim, `Fill with land (${LAND_LABELS[kind].toLowerCase()})`, cs);
+            const cs = fillLand(sel, kind, this.input('fill', 'f-land-replace').value as Replace, existing, dim, heights);
+            what = `${hills ? 'hills' : 'land'} (${LAND_LABELS[kind].toLowerCase()})`;
+            done = await editor.apply(dim, `Fill with ${what}`, cs);
+            this.messages.fill = '';
           }
+          const n = done ? done.after.idx.length : 0;
+          this.messages.fill = [n ? `Filled ${n.toLocaleString()} block${n === 1 ? '' : 's'} with ${what}.` : 'Nothing changed: no blocks in the selection needed filling.',
+            this.messages.fill].filter(Boolean).join(' ');
         });
         break;
       case 'ai-retry': await this.designAndBuild(true); break;
@@ -516,6 +578,19 @@ export class BuildPanels {
       case 'save': this.deps.save(); break;
     }
     this.refresh();
+  }
+
+  /** Places the clipboard or the library item at the selection's corner; the selection then covers it. */
+  private async placeBlocks(from: PlaceFrom, panel: PanelId): Promise<void> {
+    if (!this.placement(from)) return;
+    await this.run(panel, 'Placing', async () => {
+      const src = this.source(from)!, to = this.placement(from)!, n = countBlocks(src.clip.blocks);
+      const { skipAir } = this.place[from];
+      if (!n && skipAir) throw new Error('Nothing to place: it\'s only air.');
+      await this.deps.editor.paste(this.deps.dim(), this.placedClip(from), to.x, to.y, to.z, skipAir, from === 'paste' ? 'Paste' : `Place ${src.name}`);
+      this.setBox(to);
+      this.messages[panel] = `${from === 'paste' ? 'Pasted' : `Placed "${src.name}":`} ${n.toLocaleString()} blocks at the selection's corner. The selection now covers them.`;
+    });
   }
 
   private checkFillSize(sel: Selection): void {
@@ -552,6 +627,7 @@ export class BuildPanels {
     }
     if (w < 3 || d < 3 || h < 3) { this.messages.fill = 'Make the selection at least 3×3×3 for Opus.'; return; }
     if (this.ai.busy) return;
+    const modify = retry ? this.ai.lastModify : this.ai.modify;
     const dim = this.deps.dim();
     this.messages.fill = '';
     this.ai.busy = true;
@@ -560,6 +636,11 @@ export class BuildPanels {
     try {
       if (retry && editor.undoLabel === this.ai.lastLabel) await editor.undo();
       status.textContent = 'Looking at the selection…';
+      let existing: string | null = null;
+      if (modify) {
+        existing = describeExisting(w, h, d, await pool.read(dim, bboxPositions(sel)), MAX_EXISTING);
+        if (!existing) throw new Error('There\'s nothing in the selection to update. Turn off "Update existing blocks" to build something new.');
+      }
       const ground = await pool.surface(dim, sel.x, sel.z, w, d, sel.y + h + 48);
       const terrain = Array.from(ground.heights, (y) => Math.max(-16, Math.min(h, y - sel.y)));
       const top = (names: string[], n: number) => {
@@ -578,34 +659,56 @@ export class BuildPanels {
         prompt: retry ? `${prompt}\n\n(Make a different design from last time.)` : prompt,
         w, d, h, terrain, ground: groundNames, contents, shape: this.describeShape(sel), facing, dimension: dim,
         ...(this.ai.images.length ? { images: this.ai.images.map((i) => i.send) } : {}),
+        ...(existing ? { existing } : {}),
       };
-      const { design, usage, quota } = await requestDesign(req, (e) => {
+      const { design: made, usage, quota } = await requestDesign(req, (e) => {
         status.textContent = e.phase === 'thinking'
           ? `Opus is designing… ${e.seconds}s`
           : `Writing the build plan… ${e.chars.toLocaleString()} characters, ${e.seconds}s`;
       }, this.ai.abort.signal);
       status.textContent = 'Placing blocks…';
+      // Leave out blocks Minecraft doesn't have: it would turn them into air.
+      const world = new Set(this.deps.blockNames()), unknown = new Set<string>();
+      const operations = made.operations.flatMap((op) => {
+        const name = stateName(op.block);
+        if (op.kind !== 'clear' && !isKnownBlock(name) && !world.has(name)) { unknown.add(shortId(name)); return []; }
+        return [{ ...op, block: tidyState(op.block) }];
+      });
+      if (!operations.length) throw new Error('AI returned an empty design. Try again or reword the request.');
+      const design = { ...made, operations };
       const keep = (x: number, y: number, z: number) =>
         x >= 0 && y >= 0 && z >= 0 && x < sel.sx && y < sel.sy && z < sel.sz && sel.mask[(y * sel.sz + z) * sel.sx + x] === 1;
       const cs = designChanges(design, sel.x, sel.y, sel.z, keep);
-      this.ai.lastLabel = `Opus: ${design.title}`;
-      await editor.apply(dim, this.ai.lastLabel, cs);
-      // Every design is kept in the library with what was asked for and the plan Opus wrote.
+      const label = `AI: ${design.title}`;
+      const done = await editor.apply(dim, label, cs);
+      if (!done) throw new Error('AI didn\'t change anything. Try rewording the request.');
+      this.ai.lastLabel = label;
+      this.ai.lastModify = modify;
+      // Every design is kept in the library: a new one with what was asked for and the plan Opus
+      // wrote. A change is only part of the build, so for that the whole selection is kept.
       let saved = '';
       try {
-        const plan: SavedPlan = {
-          version: 1, prompt, model: this.ai.model, created: Date.now(),
-          w, d, h, mask: encodeMask(sel.mask), design,
-          ...(this.ai.images.length ? { images: this.ai.images.map((i) => i.keep) } : {}),
+        const source = { world: this.deps.worldName(), dim, x: sel.x, y: sel.y, z: sel.z };
+        const keepPlan = async () => {
+          const plan: SavedPlan = {
+            version: 1, prompt, model: this.ai.model, created: Date.now(),
+            w, d, h, mask: encodeMask(sel.mask), design,
+            ...(this.ai.images.length ? { images: this.ai.images.map((i) => i.keep) } : {}),
+          };
+          const { clip, count } = renderPlan(plan);
+          return this.deps.library.add(design.title, clip, count, source, plan);
         };
-        const { clip, count } = renderPlan(plan);
-        const item = await this.deps.library.add(design.title, clip, count, { world: this.deps.worldName(), dim, x: sel.x, y: sel.y, z: sel.z }, plan);
+        const keepBuild = async () => {
+          const { clip, offset: o, count } = cropClip(await editor.readClip(dim, sel));
+          return this.deps.library.add(design.title, clip, count, { ...source, x: sel.x + o.x, y: sel.y + o.y, z: sel.z + o.z });
+        };
+        const item = await (modify ? keepBuild() : keepPlan());
         saved = ` · saved to the library as "${esc(item.name)}"`;
       } catch (err) {
         console.error('Could not save the design to the library', err);
         saved = ` · <span class="bad">couldn't save it to the library: ${esc((err as Error).message)}</span>`;
       }
-      status.innerHTML = `<b>${esc(design.title)}</b> — ${esc(design.description)}<br><span class="muted">${design.operations.length} operations, ${cs.size.toLocaleString()} blocks · ${usage.input.toLocaleString()} in / ${usage.output.toLocaleString()} out tokens${quota ? ` · ${quota.limit - quota.used} of ${quota.limit} designs left today` : ''}${saved}</span>`;
+      status.innerHTML = `<b>${esc(design.title)}</b> — ${esc(design.description)}<br><span class="muted">${design.operations.length} operations, ${done.after.idx.length.toLocaleString()} blocks · ${usage.input.toLocaleString()} in / ${usage.output.toLocaleString()} out tokens${quota ? ` · ${quota.limit - quota.used} of ${quota.limit} designs left today` : ''}${saved}${unknown.size ? ` · skipped ${unknown.size} block type${unknown.size === 1 ? '' : 's'} Minecraft 1.21.1 doesn't have (${esc([...unknown][0])}${unknown.size > 1 ? '…' : ''})` : ''}</span>`;
     } catch (err) {
       status.textContent = (err as Error).name === 'AbortError' ? 'Cancelled.' : (err as Error).message;
     } finally {
@@ -696,13 +799,21 @@ export class BuildPanels {
         <button class="primary" data-act="cut" title="Copy the selected blocks, then clear them (${keyName('X')})">Cut</button>
         <button class="danger" data-act="remove" title="Remove the selected blocks (Delete)">Clear</button>
       </div>
+      <hr class="rule" />
+      <div class="cap clip-info"></div>
+      ${placeControls('paste')}
+      <div class="row">
+        <button class="primary" data-act="paste" title="Place the clipboard at the selection's yellow corner (${keyName('V')})">Paste</button>
+        <span class="spacer"></span>
+        <button data-act="preview-paste" title="Show or hide the preview of the blocks in the world">Preview</button>
+      </div>
       <div class="pmsg"></div>`;
   }
 
   private transformTemplate(): string {
     return `
       <label class="cbx"><input type="checkbox" name="t-dup" /> Duplicate</label>
-      <label class="cbx"><input type="checkbox" name="t-air" checked /> Don’t change empty space</label>
+      <label class="cbx"><input type="checkbox" name="t-air" /> Don’t change empty space</label>
       ${xyzInputs('t-', 'Move by', ['dx', 'dy', 'dz'], '0')}
       <div class="row">
         <span class="lbl">Rotate by</span>
@@ -710,6 +821,7 @@ export class BuildPanels {
         <button class="icon-btn" data-flip="tx" title="Flip east–west">${ICONS.flipH}</button>
         <button class="icon-btn" data-flip="tz" title="Flip north–south">${ICONS.flipV}</button>
       </div>
+      <div class="cap">Turns around the selection's center. The blue box shows where the blocks go.</div>
       <div class="row"><button class="primary" data-act="transform">Transform</button></div>
       <div class="pmsg"></div>`;
   }
@@ -722,27 +834,28 @@ export class BuildPanels {
     };
     return `
       <div class="seg" data-group="fill">
-        <button data-fill="block">Block</button><button data-fill="land">Land</button><button data-fill="opus">AI</button><button data-fill="clipboard">Clipboard</button><button data-fill="library">Library</button>
+        <button data-fill="block">Block</button><button data-fill="land">Land</button><button data-fill="opus">AI</button><button data-fill="library">Library</button>
       </div>
       <div class="fill-pane" data-pane="block">
-        <input class="text" name="f-block" list="mcb-block-names" placeholder="Block, e.g. stone, oak_planks, glass" autocomplete="off" />
-        <datalist id="mcb-block-names"></datalist>
+        <div class="block-pick"><input class="text" name="f-block" aria-label="Block" placeholder="Block, e.g. stone, oak_planks, glass" autocomplete="off" spellcheck="false" /></div>
         <div class="row"><span class="lbl">Replace</span><select name="f-replace" title="${esc(REPLACE_LABELS.empty)}">${opts(REPLACE_SHORT)}</select></div>
       </div>
       <div class="fill-pane" data-pane="land" hidden>
         <div class="row"><span class="lbl">Land</span><select name="f-land">${opts(LAND_LABELS)}</select></div>
+        <div class="row"><span class="lbl">Shape</span><select name="f-land-shape"><option value="hills">Hills</option><option value="flat">Flat</option></select></div>
         <div class="row"><span class="lbl">Replace</span><select name="f-land-replace">${opts(REPLACE_SHORT, 'empty')}</select></div>
-        <div class="cap">Grass (or sand, snow…) where it meets the sky, a few layers of dirt, then stone.</div>
+        <div class="cap land-info"></div>
       </div>
       <div class="fill-pane" data-pane="opus" hidden>
         <div class="ai-key note" hidden></div>
         <textarea class="text" name="ai-prompt" rows="3" placeholder="What should AI make in the selection?"></textarea>
+        <label class="cbx" title="On: AI sees the blocks in the selection and changes only what you ask for. Off: AI designs something new there."><input type="checkbox" name="ai-modify" /> Update existing blocks</label>
         <div class="ai-ref" title="Optional: up to ${IMAGE_LIMITS.maxImages} photos, sketches or screenshots for Opus to take inspiration from. You can also drop pictures here. Refer to them by number in your request, e.g. &quot;the roof from 2&quot;.">
           <div class="ai-ref-list"></div>
           <label class="file-btn ai-ref-pick">Add reference images…<input type="file" name="ai-image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple hidden /></label>
           <span class="ai-ref-hint muted">JPG or PNG, up to ${IMAGE_LIMITS.maxImages}</span>
         </div>
-        <div class="row">
+        <div class="row ai-presets">
           <button data-act="preset-house">House</button>
           <button data-act="preset-tower">Tower</button>
           <button data-act="preset-cave">Cave</button>
@@ -750,30 +863,19 @@ export class BuildPanels {
         </div>
         <div class="ai-status cap"></div>
       </div>
-      <div class="fill-pane" data-pane="clipboard" hidden>
-        <div class="cap clip-info"></div>
-      </div>
       <div class="fill-pane" data-pane="library" hidden>
         <div class="row"><span class="lbl">Item</span><select name="p-lib"></select></div>
         <div class="cap lib-info"></div>
       </div>
       <div class="place-area" hidden>
         <div class="cap place-where"></div>
-        <div class="place-ctl">
-          <div class="row">
-            <span class="lbl">Rotate by</span>
-            <select name="p-rot" class="rot">${ROTATIONS}</select>
-            <button class="icon-btn" data-flip="px" title="Flip east–west">${ICONS.flipH}</button>
-            <button class="icon-btn" data-flip="pz" title="Flip north–south">${ICONS.flipV}</button>
-          </div>
-          <label class="cbx"><input type="checkbox" name="p-air" checked /> Don’t change empty space</label>
-        </div>
+        ${placeControls('library')}
       </div>
       <div class="cap need-sel">${NEEDS_SELECTION}</div>
       <div class="row">
         <button data-act="ai-retry">Try another design</button>
         <button data-act="ai-cancel">Cancel</button>
-        <button data-act="preview" title="Show or hide the preview of the blocks in the world">Preview</button>
+        <button data-act="preview-library" title="Show or hide the preview of the blocks in the world">Preview</button>
         <span class="spacer"></span>
         <button class="primary" data-act="fill">Fill</button>
         <button class="primary" data-act="paste-place">Place</button>
@@ -790,7 +892,11 @@ export class BuildPanels {
       else if (t.dataset.flip) {
         const k = t.dataset.flip as keyof typeof this.flip;
         this.flip[k] = !this.flip[k];
-        if (k[0] === 'p') this.updateGhost();
+        this.refresh();
+      } else if (t.dataset.placeFlip) {
+        const o = this.placeOptions(t)!, k = t.dataset.placeFlip as 'flipX' | 'flipZ';
+        o[k] = !o[k];
+        this.updateGhost();
         this.refresh();
       } else if (t.dataset.act) void this.act(id, t.dataset.act);
     });
@@ -821,21 +927,21 @@ export class BuildPanels {
         e.preventDefault();
         void this.addReferenceImages(files);
       });
-      // Suggest block names from the loaded world when typing a fill block.
-      this.input('fill', 'f-block').addEventListener('focus', () => {
-        const list = body.querySelector('#mcb-block-names')!;
-        const names = this.deps.blockNames().map((n) => n.replace('minecraft:', '')).sort();
-        list.innerHTML = names.map((n) => `<option value="${n}"></option>`).join('');
-      });
+      blockTypeahead(this.input('fill', 'f-block'), this.deps.blockNames);
     }
+  }
+
+  /** The placing options a control inside placeControls() belongs to. */
+  private placeOptions(el: HTMLElement): PlaceOptions | undefined {
+    const from = el.closest<HTMLElement>('[data-place]')?.dataset.place as PlaceFrom | undefined;
+    return from && this.place[from];
   }
 
   private setFillKind(kind: FillKind): void {
     this.fillKind = kind;
     this.messages.fill = '';
-    if (kind === 'clipboard') this.setSource('clipboard');
-    else if (kind === 'library') this.setSource(this.libraryChoice());
-    this.updateGhost();
+    if (kind === 'library') this.loadLibraryClip();
+    else this.updateGhost();
     this.refresh();
   }
 
@@ -860,10 +966,14 @@ export class BuildPanels {
       }
       return;
     } else if (name === 'e-lib') this.input('select', 'lib-name').disabled = !el.checked;
-    else if (name.startsWith('p-')) {
-      if (name === 'p-lib') { this.paste.libId = el.value; this.setSource(el.value); }
-      else if (name === 'p-rot') this.paste.turns = Number(el.value) / 90;
-      else if (name === 'p-air') this.paste.skipAir = el.checked;
+    else if (name === 'ai-modify') this.ai.modify = el.checked;
+    else if (name === 'f-land-shape') { /* refresh() describes it */ }
+    else if (name.startsWith('t-')) this.updateGhost();
+    else if (name === 'p-lib') { this.libId = el.value; this.loadLibraryClip(); }
+    else if (this.placeOptions(el)) {
+      const o = this.placeOptions(el)!;
+      if (name === 'turns') o.turns = Number(el.value) / 90;
+      else o.skipAir = el.checked;
       this.updateGhost();
     } else return;
     this.refresh();
@@ -898,13 +1008,19 @@ export class BuildPanels {
     // Fill.
     this.panels.fill.body.querySelectorAll<HTMLButtonElement>('[data-fill]').forEach((b) => b.classList.toggle('on', b.dataset.fill === this.fillKind));
     this.panels.fill.body.querySelectorAll<HTMLElement>('.fill-pane').forEach((p) => { p.hidden = p.dataset.pane !== this.fillKind; });
-    const opus = this.fillKind === 'opus', placing = this.placing;
+    const opus = this.fillKind === 'opus', placing = this.fillKind === 'library';
     const fillBtn = this.q<HTMLButtonElement>('fill', '[data-act="fill"]');
     fillBtn.hidden = placing;
     fillBtn.disabled = !sel || busy || (opus && this.ai.busy);
     this.q('fill', '.need-sel').hidden = true; // Fill is disabled without a selection
     this.q<HTMLButtonElement>('fill', '[data-act="ai-retry"]').hidden = !opus || this.ai.busy || editor.undoLabel !== this.ai.lastLabel || !this.ai.lastLabel;
     this.q<HTMLButtonElement>('fill', '[data-act="ai-cancel"]').hidden = !opus || !this.ai.busy;
+
+    this.q('fill', '.land-info').textContent = this.input('fill', 'f-land-shape').value === 'hills'
+      ? 'Makes rolling hills that join the ground around the selection: grass (or sand, snow…) on top, dirt, then stone.'
+      : 'Fills the whole selection with ground: grass (or sand, snow…) where it meets open air, dirt, then stone.';
+    this.q('fill', '.ai-presets').hidden = this.ai.modify; // they're for something new
+    this.input('fill', 'ai-prompt').placeholder = this.ai.modify ? 'What should AI change? E.g. add a second floor with a balcony' : 'What should AI make in the selection?';
 
     this.refreshPlace();
 
@@ -944,20 +1060,31 @@ export class BuildPanels {
 
   private refreshPlace(): void {
     const { editor } = this.deps;
-    const placing = this.placing;
-    this.q('fill', '.place-area').hidden = !placing;
-    this.q<HTMLButtonElement>('fill', '[data-act="preview"]').hidden = !placing;
-    this.q<HTMLButtonElement>('fill', '[data-act="paste-place"]').hidden = !placing;
-    if (!placing) return;
+    const sel = this.selection;
+    for (const [from, panel] of [['paste', 'select'], ['library', 'fill']] as const) {
+      const o = this.place[from], ready = !!(sel && this.source(from));
+      const ctl = this.q(panel, `[data-place="${from}"]`);
+      for (const b of ctl.querySelectorAll<HTMLButtonElement>('[data-place-flip]')) b.classList.toggle('on', o[b.dataset.placeFlip as 'flipX']);
+      const preview = this.q<HTMLButtonElement>(panel, `[data-act="preview-${from}"]`);
+      preview.classList.toggle('on', o.preview);
+      preview.setAttribute('aria-pressed', String(o.preview));
+      preview.disabled = !ready;
+      this.q<HTMLButtonElement>(panel, `[data-act="${from === 'paste' ? 'paste' : 'paste-place'}"]`).disabled = !ready || editor.busy;
+    }
 
-    // Clipboard pane.
-    const clipN = editor.clipboard?.blocks.idx.length;
+    // Paste.
     const clip = editor.clipboard;
-    this.q('fill', '.clip-info').textContent = clip
-      ? `The clipboard holds ${clipN!.toLocaleString()} blocks, ${clip.sx}×${clip.sy}×${clip.sz}.`
-      : 'The clipboard is empty. Select blocks and press Copy (in Select) first.';
+    if (clip !== this.counted?.clip) this.counted = clip && { clip, n: countBlocks(clip.blocks) };
+    this.q('select', '.clip-info').textContent = clip
+      ? `Clipboard: ${clip.sx} × ${clip.sy} × ${clip.sz} · ${this.counted!.n.toLocaleString()} blocks. Paste puts it at the yellow corner.`
+      : 'The clipboard is empty: Copy or Cut first.';
 
-    // Library pane.
+    // Library.
+    const placing = this.fillKind === 'library';
+    this.q('fill', '.place-area').hidden = !placing;
+    this.q('fill', '[data-act="preview-library"]').hidden = !placing;
+    this.q('fill', '[data-act="paste-place"]').hidden = !placing;
+    if (!placing) return;
     const lib = this.deps.library.items;
     const options = lib.length
       ? lib.map((it) => `<option value="${it.id}">${esc(it.name)} · ${it.sx}×${it.sy}×${it.sz}</option>`).join('')
@@ -965,27 +1092,18 @@ export class BuildPanels {
     const libSel = this.q<HTMLSelectElement>('fill', '[name="p-lib"]');
     if (options !== this.srcOptions) { libSel.innerHTML = options; this.srcOptions = options; }
     libSel.disabled = !lib.length;
-    if (this.fillKind === 'library' && libSel.value !== this.paste.src) libSel.value = this.paste.src;
-
-    const src = this.source(), sel = this.selection;
-    this.q('fill', '.lib-info').textContent = this.fillKind !== 'library' ? ''
-      : !lib.length ? 'Save builds to the library with Select → Copy to library, or make one with AI.'
-        : src ? `${src.count.toLocaleString()} blocks, ${src.clip.sx}×${src.clip.sy}×${src.clip.sz}.` : 'Loading the library item…';
-    const where = this.q('fill', '.place-where');
-    if (src && sel) {
-      const pl = this.placement()!;
-      const fit = pl.clip.sx === sel.sx && pl.clip.sy === sel.sy && pl.clip.sz === sel.sz;
+    if (libSel.value !== this.libraryChoice()) libSel.value = this.libraryChoice();
+    const item = this.deps.library.get(this.libraryChoice());
+    this.q('fill', '.lib-info').textContent = !item ? 'Save builds to the library with Select → Copy to library, or make one with AI.'
+      : this.source('library') ? `${item.count.toLocaleString()} blocks, ${item.sx}×${item.sy}×${item.sz}.` : 'Loading the library item…';
+    const where = this.q('fill', '.place-where'), to = this.placement('library');
+    if (to && sel) {
+      const fit = to.sx === sel.sx && to.sy === sel.sy && to.sz === sel.sz;
       const a = anchorOf(sel, this.facing);
-      where.textContent = `Starts at the selection's yellow corner (${a.x}, ${a.y}, ${a.z}), filling ${pl.clip.sx}×${pl.clip.sy}×${pl.clip.sz}`
+      where.textContent = `Starts at the selection's yellow corner (${a.x}, ${a.y}, ${a.z}), filling ${to.sx}×${to.sy}×${to.sz}`
         + (fit ? ', the same size as the selection.' : ` (the selection is ${sel.sx}×${sel.sy}×${sel.sz}). Click a block to change where.`);
     } else where.textContent = '';
     where.hidden = !where.textContent;
-    this.q('fill', '.place-ctl').hidden = !(sel && src);
-    for (const b of this.panels.fill.body.querySelectorAll<HTMLButtonElement>('[data-flip]')) b.classList.toggle('on', this.flip[b.dataset.flip as 'px']);
-    const preview = this.q<HTMLButtonElement>('fill', '[data-act="preview"]');
-    preview.classList.toggle('on', this.paste.preview);
-    preview.setAttribute('aria-pressed', String(this.paste.preview));
-    preview.disabled = !(src && sel);
-    this.q<HTMLButtonElement>('fill', '[data-act="paste-place"]').disabled = !(src && sel) || editor.busy;
+    this.q('fill', '.place-ctl').hidden = !to;
   }
 }

@@ -9,9 +9,9 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
-import { designerSystemPrompt } from './prompts.js';
+import { designerSystemPrompt, modifyPrompt } from './prompts.js';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, IMAGE_LIMITS, isDesignImage, sanitizeDesign } from '../src/build/designSchema.js';
+import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, IMAGE_LIMITS, isDesignImage, MAX_EXISTING, sanitizeDesign } from '../src/build/designSchema.js';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -28,7 +28,8 @@ export const DAILY_DESIGNS = 20;
 
 // The system prompt is in shared/prompts/designer-system.md (see server/prompts.ts).
 
-function describe(req: DesignRequest): string {
+/** The user message (the mod's DesignRequest.describe()). */
+export function describe(req: DesignRequest): string {
   const rows: string[] = [];
   for (let z = 0; z < req.d; z++) rows.push(req.terrain.slice(z * req.w, (z + 1) * req.w).join(' '));
   const side = req.facing === 'north' ? 'z = 0' : req.facing === 'south' ? `z = ${req.d - 1}` : req.facing === 'west' ? 'x = 0' : `x = ${req.w - 1}`;
@@ -45,7 +46,9 @@ function describe(req: DesignRequest): string {
     `It currently contains: ${req.contents.join(', ') || 'unknown'}.`,
     `Ground at the surface here is mostly: ${req.ground.join(', ') || 'unknown'}.`,
     `The player is looking at it from the ${req.facing}, so put any entrance on the ${req.facing} side (${side}).`,
+    ...(req.existing ? ['', modifyPrompt(), req.existing] : []),
     '',
+    ...(req.existing ? ['In this grid, what\'s already built counts as ground: each number is the column\'s top solid block.'] : []),
     'Terrain grid (one row per z from north to south, one number per x from west to east):',
     ...rows,
   ].join('\n');
@@ -77,6 +80,10 @@ function validRequest(r: DesignRequest): string | null {
   }
   if (typeof r.shape !== 'string' || r.shape.length > 2000 || typeof r.dimension !== 'string' || r.dimension.length > 40) return 'Bad request.';
   if (!['north', 'south', 'east', 'west'].includes(r.facing)) return 'Bad request.';
+  if (r.existing !== undefined) {
+    if (typeof r.existing !== 'string' || !/^[a-z0-9_:.,=[\]/\- \n]+$/.test(r.existing)) return 'Bad request.';
+    if (r.existing.length > MAX_EXISTING) return 'There\'s too much detail in the selection to send to AI. Select a smaller part of the build.';
+  }
   if (r.image !== undefined) {
     // A single picture from an older page: treat it as a one-item list.
     if (r.images !== undefined) return 'Bad request.';

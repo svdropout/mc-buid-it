@@ -39,29 +39,14 @@ public record DesignRequest(String prompt, List<Image> images, int w, int d, int
         return null;
     }
 
-    /** "Update existing blocks" (mod only): what's there, and how to change it instead of starting over. */
+    /** "Update existing blocks": what's there, and how to change it instead of starting over. */
     private void modifyLines(List<String> lines) {
         lines.add("");
-        lines.add("MODIFY WHAT IS ALREADY HERE. The player wants the existing build changed or added to, not replaced. "
-                + "Where this differs from your general instructions, follow this:");
-        lines.add("- Work out what the existing blocks are (walls, floors, roof, doors, windows, terrain) before planning changes.");
-        lines.add("- Return operations only for blocks that change. Everything you don't touch stays exactly as it is, "
-                + "so don't repeat existing blocks, and don't clear the area first.");
-        lines.add("- Change only what the request calls for, and keep the rest. Line new parts up with the existing ones, and match "
-                + "their materials and style unless the request says otherwise.");
-        lines.add("- When you move, replace or remove something, also clear what's left of the old version.");
-        lines.add("- Avoid hollow, clear and stairs operations that cut through parts that should stay (hollow empties its inside, "
-                + "and stairs clear the space above each step).");
-        lines.add("- Leave chests, barrels, signs and other blocks that hold things where they are unless asked: replacing one loses what's in it.");
-        lines.add("- Blocks whose id doesn't start with minecraft: come from mods. They can stay, but you can't place them.");
-        lines.add("- The title and description should say what you changed.");
-        lines.add("");
-        lines.add("Existing blocks, one line per block: its id, then every box it fills as x1,y1,z1..x2,y2,z2 (or x,y,z for one block), "
-                + "in the same coordinates as your operations. Properties not shown have their default value. Any position not listed is air.");
+        lines.add(DesignPrompt.modify());
         lines.add(existing);
     }
 
-    /** The user message text (the website's describe(), plus modifyLines). */
+    /** The user message text (the website's describe()). */
     public String describe() {
         List<String> lines = new ArrayList<>();
         lines.add("Request: " + prompt);

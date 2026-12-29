@@ -1,10 +1,12 @@
 // Filling a selection with one block type, or with natural-looking land.
 
 import type { BlockList } from '../worker/pool';
-import { blockInfo } from '../world/blocks';
-import { stateName } from '../world/state';
+import { isEmptyState, isTree } from '../world/blockList';
+import { AIR } from '../world/state';
 import type { Dimension } from '../world/types';
+import type { Box } from './box';
 import { ChangeSet } from './editor';
+import type { Edge } from './hills';
 import type { Selection } from './shapes';
 
 /** Which existing blocks a fill may overwrite. */
@@ -12,15 +14,9 @@ export type Replace = 'all' | 'empty' | 'solid';
 
 export const REPLACE_LABELS: Record<Replace, string> = {
   all: 'everything',
-  empty: 'only empty space (air, water, plants)',
+  empty: 'only empty space (air, water, lava, tall grass)',
   solid: 'only solid blocks',
 };
-
-/** Air, liquids and small plants count as empty; everything else is solid. */
-export function isEmptyState(state: string): boolean {
-  const s = blockInfo(stateName(state)).shape;
-  return s === 'none' || s === 'liquid' || s === 'cross' || s === 'flat';
-}
 
 function allowed(replace: Replace, existing: string): boolean {
   if (replace === 'all') return true;
@@ -101,27 +97,63 @@ export function guessLand(groundNames: string[], dim: Dimension): Exclude<LandKi
   return best;
 }
 
+/** The columns just outside a box (not its corners), as positions from its floor to its top. */
+export function edgePositions(b: Box): Int32Array {
+  const out: number[] = [];
+  for (const [x, z] of edgeColumns(b)) for (let y = 0; y < b.sy; y++) out.push(x, b.y + y, z);
+  return Int32Array.from(out);
+}
+
+function edgeColumns(b: Box): [number, number][] {
+  const out: [number, number][] = [];
+  for (let z = b.z; z < b.z + b.sz; z++) out.push([b.x - 1, z], [b.x + b.sx, z]);
+  for (let x = b.x; x < b.x + b.sx; x++) out.push([x, b.z - 1], [x, b.z + b.sz]);
+  return out;
+}
+
+/** The height of the ground around a box, from the blocks at edgePositions(). */
+export function groundAround(b: Box, blocks: BlockList, loaded: (x: number, z: number) => boolean): Edge {
+  const ground = blocks.palette.map((s) => !isEmptyState(s) && !isTree(s));
+  const heights = new Map<string, number>();
+  edgeColumns(b).forEach(([x, z], c) => {
+    if (!loaded(x, z)) return;
+    let y = b.sy;
+    while (y > 0 && !ground[blocks.idx[c * b.sy + y - 1]]) y--;
+    heights.set(`${x},${z}`, y);
+  });
+  return (x, z) => heights.get(`${x},${z}`) ?? null;
+}
+
 /**
- * Fills the selection like natural ground: a top layer where the fill is exposed to the
- * sky, a few layers of subsoil below that, then rock. `existing` covers the selection's
- * bounding box plus one layer above it.
+ * Fills the selection like natural ground: a top layer where it meets open air, a few layers of
+ * subsoil below that, then rock. `existing` covers the selection's bounding box plus one layer
+ * above it. With `hills` (see hills.ts) each column has that many layers of ground, and what's
+ * above them is cleared.
  */
-export function fillLand(sel: Selection, kind: Exclude<LandKind, 'auto'>, replace: Replace, existing: BlockList, dim: Dimension): ChangeSet {
+export function fillLand(sel: Selection, kind: Exclude<LandKind, 'auto'>, replace: Replace, existing: BlockList, dim: Dimension, hills?: Int32Array): ChangeSet {
   const L = LAYERS[kind];
   const cs = new ChangeSet();
-  const at = (x: number, y: number, z: number) => existing.palette[existing.idx[(y * sel.sz + z) * sel.sx + x]];
+  const empty = existing.palette.map(isEmptyState);
+  const may = empty.map((e) => replace === 'all' || e === (replace === 'empty'));
+  const at = (x: number, y: number, z: number) => existing.idx[(y * sel.sz + z) * sel.sx + x];
   for (let z = 0; z < sel.sz; z++) {
     for (let x = 0; x < sel.sx; x++) {
-      // Walk down the column counting how deep below open air each block will be.
-      let depth = isEmptyState(at(x, sel.sy, z)) ? 0 : 99;
+      const top = hills ? hills[z * sel.sx + x] : sel.sy;
+      // Walk down the column counting how deep below open air each block will be. Covered by
+      // something solid just above: no grass or sand on top.
+      let depth = top === sel.sy && !empty[at(x, sel.sy, z)] ? 99 : 0;
       for (let y = sel.sy - 1; y >= 0; y--) {
-        const i = (y * sel.sz + z) * sel.sx + x;
         const old = at(x, y, z);
-        const fill = sel.mask[i] === 1 && allowed(replace, old);
-        const solid = fill || !isEmptyState(old);
-        depth = solid ? depth + 1 : 0;
-        if (!fill) continue;
+        const fill = sel.mask[(y * sel.sz + z) * sel.sx + x] === 1 && may[old];
         const wy = sel.y + y;
+        if (y >= top) {
+          // Above the hills: open air.
+          depth = fill || empty[old] ? 0 : depth + 1;
+          if (fill && !empty[old]) cs.set(sel.x + x, wy, sel.z + z, AIR);
+          continue;
+        }
+        depth = fill || !empty[old] ? depth + 1 : 0;
+        if (!fill) continue;
         let state = depth <= 1 ? L.top : depth <= 4 ? L.sub : L.base;
         if (state === 'minecraft:stone' && dim === 'overworld' && wy < 0) state = 'minecraft:deepslate';
         cs.set(sel.x + x, wy, sel.z + z, state);

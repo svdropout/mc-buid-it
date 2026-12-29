@@ -84,29 +84,38 @@ Below that:
   also keep it as a library item (see below).
 - **Cut:** copy, then clear.
 - **Clear:** set everything selected to air.
+- **Paste:** place the clipboard. It starts at the yellow corner and grows the same way as the
+  selection, with a preview in the world (a gold box alone for very big ones). Rotate or flip it
+  first if needed. **Preview** shows or hides the preview.
 
 **Transform:** move the selected blocks by X/Y/Z, rotate them 90/180/270° around the
 selection's center, and/or flip them east–west or north–south. Stairs, doors, logs and other
 oriented blocks are turned to match. **Duplicate** leaves the original where it is and
-transforms a copy. **Don't change empty space** keeps air from overwriting what's at the
-destination. The selection follows the blocks.
+transforms a copy. A blue box shows where the blocks will go. **Don't change empty space** (off
+to start with) keeps air from overwriting what's at the destination. The selection follows the
+blocks.
 
-**Fill** fills the selection with **Block**, **Land** or **AI**, or places blocks from the
-**Clipboard** or the **Library**:
-- **Block:** fill with any block (e.g. `stone`, `oak_planks`, `glass`). It can replace
-  everything, only empty space, or only solid blocks.
-- **Land:** fill like natural ground: grass (or sand, snow…) where it meets the sky, a few
-  layers of dirt, then stone (deepslate below Y 0). "Match surroundings" picks the material
-  from the ground nearby. By default it only fills empty space, so it's handy for filling
-  holes.
+**Fill** fills the selection with **Block**, **Land** or **AI**, or places an item from
+the **Library**:
+- **Block:** fill with any block (e.g. `stone`, `oak_planks`, `glass`). Matching blocks are
+  suggested as you type: every block in Minecraft 1.21.1, plus the ones in the open world. Another
+  name still works, with a warning, since a block your game doesn't have turns into air. It can
+  replace everything, only empty space (air, water, lava, tall grass; torches, rails and flowers
+  stay), or only solid blocks.
+- **Land:** make natural ground: grass (or sand, snow…) on top, a few layers of dirt, then stone
+  (deepslate below Y 0). **Hills** rolls up and down and joins the ground around the selection;
+  it's the same hills the mod makes there. **Flat** fills the whole selection. "Match
+  surroundings" picks the material from the ground nearby. By default it only fills empty space,
+  so it's handy for filling holes.
 - **AI:** describe what to make (house, tower, cave, garden, or anything else). Claude Opus
   5.5 designs it to fit the selected volume, the terrain and what's in there now, and only
   places blocks inside the selection. To build on the ground, click the ground; for
   a cave, set the corner underground. **Try another design** swaps in a new one.
-- **Clipboard** / **Library:** place what you copied, or a library item (choose it under
-  **Item**). It starts at the selection's anchor and grows the same way,
-  with a colored preview of the result; click a block to change where. Rotate
-  or flip it if needed, then press **Place**. **Preview** shows or hides the preview.
+  Tick **Update existing blocks** to change what's already there: Opus sees every block in the
+  selection and changes only what you ask for. The blocks are sent as text, up to 100,000
+  characters; past that, select a smaller part. It counts as one design.
+- **Library:** place a library item (choose it under **Item**), the same way as Paste. Click a
+  block to change where, then press **Place**.
 
 Everything can be undone with ↶ / ↷ in the top bar (or Cmd/Ctrl+Z and Cmd/Ctrl+Y).
 
@@ -135,7 +144,8 @@ saved with the plan in the library and shown in **View / edit plan**. How Opus u
 
 **AI builds.** Everything made with **Fill → AI** is added to the library automatically (marked
 **AI**), together with your request and the plan Opus wrote. The item is the whole area the
-design was made for, including the air it carves, so placing it reproduces the design. Open the
+design was made for, including the air it carves, so placing it reproduces the design. With
+**Update existing blocks**, the item is the whole changed selection instead, with no plan. Open the
 item and press **View / edit plan** to see the request and the plan: one operation per line
 (`kind x1 y1 z1 x2 y2 z2 block`, applied top to bottom). Edit it, press **Preview** to see the
 result in the 3D view, and **Save to library** to re-render the item's blocks from the edited

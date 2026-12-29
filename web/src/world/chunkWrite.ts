@@ -1,7 +1,7 @@
 // Writes block edits into a chunk's full (type-preserving) NBT so it can be saved
 // back to the world. Everything not related to the edited blocks is kept as-is.
 
-import { NbtLongArray, T, Tag } from './nbt';
+import { NbtLongArray, T, type Tag } from './nbt';
 import { packIndices, unpack } from './chunk';
 import { formatState, parseState } from './state';
 
@@ -62,6 +62,8 @@ export function patchChunk(root: Compound, edits: Map<number, string>): void {
   const sections = (secList as Tag & { t: 9 }).v;
   sections.type = 10;
 
+  /** Edits that leave a different block than the world file has (not ones undone since). */
+  const changed = new Set<number>();
   const bySection = new Map<number, [number, string][]>();
   for (const [k, state] of edits) {
     const sy = keyY(k) >> 4;
@@ -88,6 +90,8 @@ export function patchChunk(root: Compound, edits: Map<number, string>): void {
     const idx = new Uint16Array(4096);
     if (oldData?.t === 12 && states.length > 1) idx.set(unpack(oldData.v as NbtLongArray, states.length));
     for (const [i, state] of changes) {
+      if (states[idx[i]] === state) continue;
+      changed.add((((sy << 4) + 2048 + (i >> 8)) << 8) | (i & 255));
       let p = lookup.get(state);
       if (p === undefined) {
         p = states.length;
@@ -119,7 +123,7 @@ export function patchChunk(root: Compound, edits: Map<number, string>): void {
   level.v.set('Heightmaps', T.compound());
   level.v.set('isLightOn', T.byte(0));
 
-  // Block entities (chests, spawners...) at edited positions no longer match their block.
+  // Block entities (chests, spawners...) at changed positions no longer match their block.
   const beKey = level.v.has('block_entities') || modern ? 'block_entities' : 'TileEntities';
   const beList = level.v.get(beKey);
   if (beList?.t === 9) {
@@ -127,7 +131,7 @@ export function patchChunk(root: Compound, edits: Map<number, string>): void {
       const c = compound(e);
       if (!c) return true;
       const x = T.num(c.v.get('x')), y = T.num(c.v.get('y')), z = T.num(c.v.get('z'));
-      return !edits.has(localKey(x, y, z));
+      return !changed.has(localKey(x, y, z));
     });
   }
 }

@@ -119,8 +119,19 @@ public final class Fills {
      * height of the ground just outside the selection so they join it.
      */
     static int[] hillSurface(ServerLevel level, Box b) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        return hillSurface(level.getSeed(), b, (x, z, fallback) -> groundAt(level, p, x, z, b.y(), b.sy(), fallback));
+    }
+
+    /** Height of the ground at a column outside the selection, in layers above its floor; `fallback` if unknown. */
+    public interface Edge {
+        double at(int x, int z, double fallback);
+    }
+
+    /** The same hills as the website's (web/src/build/hills.ts): shared/tests/build-tools.json checks both. */
+    public static int[] hillSurface(long worldSeed, Box b, Edge edges) {
         int sx = b.sx(), sz = b.sz(), sy = b.sy();
-        long seed = level.getSeed() ^ (b.x() * 341873128712L) ^ (b.z() * 132897987541L) ^ b.y();
+        long seed = worldSeed ^ (b.x() * 341873128712L) ^ (b.z() * 132897987541L) ^ b.y();
         double[] h = new double[sx * sz];
         double lo = sy * 0.3, hi = sy * 0.85;
         for (int z = 0; z < sz; z++) {
@@ -131,7 +142,6 @@ public final class Fills {
             }
         }
         // Edges: blend toward the neighbouring ground over 5 blocks.
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         int[] out = new int[sx * sz];
         int blend = 5;
         for (int z = 0; z < sz; z++) {
@@ -144,7 +154,7 @@ public final class Fills {
                     int dl = x, dr = sx - 1 - x, dn = z, ds = sz - 1 - z;
                     int m = Math.min(Math.min(dl, dr), Math.min(dn, ds));
                     if (m == dl) ox = -1; else if (m == dr) ox = sx; else if (m == dn) oz = -1; else oz = sz;
-                    double edge = groundAt(level, p, b.x() + ox, b.z() + oz, b.y(), sy, v);
+                    double edge = edges.at(b.x() + ox, b.z() + oz, v);
                     double t = (d + 1.0) / (blend + 1.0);
                     t = t * t * (3 - 2 * t);
                     v = edge + (v - edge) * t;

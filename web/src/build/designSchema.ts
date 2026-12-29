@@ -68,6 +68,8 @@ export interface DesignRequest {
   /** Which side of the volume faces the player, for the entrance. */
   facing: 'north' | 'south' | 'east' | 'west';
   dimension: string;
+  /** "Update existing blocks": what's in the box now (see build/existing.ts). Left out for a new build. */
+  existing?: string;
 }
 
 /** Streamed back from /api/design as one JSON object per line. */
@@ -78,6 +80,12 @@ export type DesignEvent =
 
 /** Opus designs used today by the signed-in user (only when sign-in is required). */
 export interface DesignQuota { used: number; limit: number }
+
+/**
+ * Most characters of existing blocks sent with a request: a third of the mod's limit, as designs
+ * here are paid for by the site.
+ */
+export const MAX_EXISTING = 100_000;
 
 export const DESIGN_LIMITS = { maxSide: 64, maxHeight: 96, maxOps: 4000, maxBlocks: 400_000 };
 

@@ -44,6 +44,7 @@ const build = new BuildPanels({
   save: () => saveToWorld(),
   blockNames: () => blocks.allNames(),
   worldName: () => world?.name ?? 'Unknown world',
+  seed: () => world?.seed,
   toast: (text) => showToast(text),
 });
 tabBody.append(places.el, blocks.el, libraryPanel.el);
