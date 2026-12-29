@@ -1,9 +1,15 @@
-MC Build It 0.3.2
+MC Build It 0.4.0
 =================
 
 A Build mode for Minecraft Java Edition. Type `/gamemode build` and fly through your world like
 in Spectator, select areas, copy and move them, fill them with blocks or rolling hills, keep a
 library of your builds, find places and blocks around you, and have AI design a build for you.
+
+What's new in 0.4.0
+-------------------
+
+- The number now matches the website version of MC Build It: 0.4 of each has the same building
+  tools. The mod plays the same as 0.3.2.
 
 What's new in 0.3.2
 -------------------
@@ -70,7 +76,7 @@ Install
 
 1. Make sure you have a Minecraft 1.21.1 profile with NeoForge installed. In the CurseForge app,
    any NeoForge 1.21.1 modpack or a new NeoForge 1.21.1 profile works.
-2. Copy `mcbuildit-neoforge-1.21.1-0.3.2.jar` into that profile's `mods` folder.
+2. Copy `mcbuildit-neoforge-1.21.1-0.4.0.jar` into that profile's `mods` folder.
    In CurseForge: right-click the profile, choose **Open Folder**, then open `mods`.
 3. Start the game. **MC Build It** should appear in the Mods list.
 
