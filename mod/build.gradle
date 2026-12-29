@@ -66,7 +66,7 @@ processResources {
     inputs.properties props
     filesMatching('META-INF/neoforge.mods.toml') { expand props }
     // AI Fill gives Opus the website's own designer prompt (one copy to edit for both).
-    def prompt = file('../server/prompts/designer-system.md')
+    def prompt = file('../shared/prompts/designer-system.md')
     inputs.file prompt
     from(prompt) { into 'mcbuildit/prompts' }
 }

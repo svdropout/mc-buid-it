@@ -1,0 +1,270 @@
+# MC Buildit
+
+A browser tool for exploring Minecraft **Java Edition** worlds: fly around in 3D,
+choose which block types to show, see where you are, and get directions to
+landmarks such as spawn, fortresses, strongholds, monuments, dungeons and ancient cities.
+
+Everything runs in the browser and world files are never uploaded. Signing in (optional) keeps
+your saved library items in your account; see [Accounts and hosting](#accounts-and-hosting).
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5178
+```
+
+Click **Open world folder** and pick a save folder (the one containing `level.dat`):
+
+- macOS: `~/Library/Application Support/minecraft/saves/<world>`
+- Windows: `%appdata%\.minecraft\saves\<world>`
+
+You can also drag a world folder or a `.zip` of one onto the page, or load a zip
+by URL: `http://localhost:5178/?world=/path/to/world.zip`.
+
+### Test world
+
+`npm run test-world` writes a small synthetic world to `public/test-world.zip`
+(terrain, caves, ores, a dungeon, stronghold, monument, ancient city, village and
+a Nether fortress). Open `http://localhost:5178/?world=/test-world.zip`.
+
+## Controls
+
+| Action | Keys |
+| --- | --- |
+| Move | W A S D (or arrows) |
+| Up / down | Space / Shift (or E / Q) |
+| Move faster | hold Ctrl (or R) |
+| Look | drag with the mouse; double-click to capture the mouse, Esc to release |
+| Change speed | scroll wheel |
+
+- **Info** is the first panel on Places, Blocks and Build: your dimension, position, facing and speed. Each
+  tab's tools are in collapsible panels under it (click a header to open or close it).
+- **Places** tab: the **Filter** panel picks which kinds of landmark to list; below it are the
+  landmarks sorted by distance, with an arrow showing which way to
+  turn. Pick one to get step-by-step directions (including Nether shortcuts and
+  Overworld/Nether coordinate conversion), a beacon in 3D, and a route line on the map.
+  **Fly there** moves the camera; for underground targets it also cuts away the
+  ground above.
+- **Blocks** tab: the **View** panel has the search and the presets (*Show all*, *Hide
+  terrain*, *Ores only* for x-ray). Below it, click any block type to show or hide it;
+  shift-click to show only that block.
+- **Cut above Y**: removes every block above a height, giving a cross-section.
+- **Map** panel (under Info on Places and Blocks, at the bottom of Build): drag to pan, scroll to zoom, click to move there, click a
+  marker to select it.
+
+## Building
+
+Editing happens in the **Build** tab of the side panel: a column of panels between the Info
+panel (at the top) and the Map. Click a panel's header to open or close it; the app remembers
+which are open, except Select, which starts closed each time. The
+arrow at the right of the tabs shrinks the side panel to a thin strip to give the 3D view more
+room; click it again to bring the panel back.
+
+- **Select** is always available. While it's open (green border), clicks in the 3D view move
+  the selection; otherwise a click shows the block's details.
+- **Transform** and **Fill** are greyed out until a region is selected.
+
+**Select** is one box that always sits on the floor: click a block in the world and the box
+goes on top of it, centered; click another block to move it. **Corner** and **Size** set it
+exactly (typing a corner also starts a box). **Deselect** clears it. Below that:
+- **Copy:** put the selected blocks on the clipboard. Tick **Copy to library** and name it to
+  also keep it as a library item (see below).
+- **Cut:** copy, then clear.
+- **Clear:** set everything selected to air.
+
+**Transform:** move the selected blocks by X/Y/Z, rotate them 90/180/270° around the
+selection's center, and/or flip them east–west or north–south. Stairs, doors, logs and other
+oriented blocks are turned to match. **Duplicate** leaves the original where it is and
+transforms a copy. **Don't change empty space** keeps air from overwriting what's at the
+destination. The selection follows the blocks.
+
+**Fill** fills the selection with **Block**, **Land** or **AI**, or places blocks from the
+**Clipboard** or the **Library**:
+- **Block:** fill with any block (e.g. `stone`, `oak_planks`, `glass`). It can replace
+  everything, only empty space, or only solid blocks.
+- **Land:** fill like natural ground: grass (or sand, snow…) where it meets the sky, a few
+  layers of dirt, then stone (deepslate below Y 0). "Match surroundings" picks the material
+  from the ground nearby. By default it only fills empty space, so it's handy for filling
+  holes.
+- **AI:** describe what to make (house, tower, cave, garden, or anything else). Claude Opus
+  5.5 designs it to fit the selected volume, the terrain and what's in there now, and only
+  places blocks inside the selection. To build on the ground, click the ground in Select; for
+  a cave, set the corner underground. **Try another design** swaps in a new one.
+- **Clipboard** / **Library:** place what you copied, or a library item (choose it under
+  **Item**). It goes with its corner at the selection's corner (the bottom north-west corner),
+  with a colored preview of the result; move the selection in Select to change where. Rotate
+  or flip it if needed, then press **Place**. **Preview** shows or hides the preview.
+
+Everything can be undone with ↶ / ↷ in the top bar (or Ctrl+Z / Ctrl+Shift+Z).
+
+## Library
+
+Save builds once and place them in any world.
+
+1. **Save:** select the build, and in **Select** tick **Copy to library**, type a name and press
+   **Copy**. Empty (air) layers around it are trimmed.
+2. **Preview:** open the **Library** tab and click an item. Its **Item info** (name, size,
+   request and plan for AI builds) and **Anchor** panels open above the list. The 3D view switches to the item on
+   its own: drag to orbit, right-drag to pan, scroll to zoom. **← Back to world** returns.
+3. **Corner:** the gold block is the item's corner (its bottom north-west block, with +X east,
+   +Y up, +Z south). When placed, it goes at the selection's corner.
+4. **Place:** press **Place in world** (or choose the item in **Fill → Library** in the Build
+   tab). Click a block in the world to put the selection there; the item goes at the
+   selection's corner. Rotate/flip if you like, then **Place**.
+
+**Reference images.** In **Fill → AI**, press **Add reference images…** (or drop pictures on
+the AI pane) to give Opus up to 3 JPGs or PNGs to take inspiration from: photos, sketches or
+screenshots. They're numbered, so your request can refer to them ("the roof from 2, the colors
+from 3"). Each is shrunk in the browser (longest side 1568 px) and sent with your request, and
+with **Try another design** too, until you remove it (✕ on its thumbnail). Smaller copies are
+saved with the plan in the library and shown in **View / edit plan**. How Opus uses it is described in
+`shared/prompts/designer-system.md`.
+
+**AI builds.** Everything made with **Fill → AI** is added to the library automatically (marked
+**AI**), together with your request and the plan Opus wrote. The item is the whole area the
+design was made for, including the air it carves, so placing it reproduces the design. Open the
+item and press **View / edit plan** to see the request and the plan: one operation per line
+(`kind x1 y1 z1 x2 y2 z2 block`, applied top to bottom). Edit it, press **Preview** to see the
+result in the 3D view, and **Save to library** to re-render the item's blocks from the edited
+plan. Mistakes are reported by line number and nothing is saved until the plan is valid.
+
+Library items are stored in this browser (IndexedDB), separately from any world. They're
+lost if you clear this site's data, and they don't carry over to another browser, so back
+them up:
+
+- **Export library** (in the **Import / Export** panel of the Library tab) downloads every item as one zip, e.g.
+  `mc-buildit-library-2026-12-02.zip`. **Export** on an open item downloads just that one,
+  handy for sharing a build.
+- **Import…** adds the items from a backup zip. Items already in the library are skipped, so
+  importing the same backup twice doesn't create duplicates.
+
+Inside the zip: `manifest.json` (names, sizes, anchors, thumbnails) and, per item,
+`items/<id>/palette.json`, `positions.bin` and `blocks.bin` (the blocks, little-endian), plus
+`plan.json` (request and plan) for AI builds.
+
+### Opus 5.5 setup
+
+Fill with Opus needs an Anthropic API key on the server (on Railway, the service's Variables).
+The key stays on the server and is never sent to the browser. Locally, create `.env.local` in
+the project folder:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Then restart `npm run dev`. Step-by-step instructions are in [API-KEY.md](API-KEY.md). Each
+design is one Opus 5.5 request (high effort, adaptive thinking, structured JSON output).
+
+When accounts are set up (a `DATABASE_URL`, see below), designs need a signed-in user and each
+user gets **20 per day**. Without a database (plain local use) there's no sign-in and no limit.
+To change the limit, change `DAILY_DESIGNS` in `server/designHandler.ts`.
+
+### Saving to your world
+
+Edits stay in the app until you click **Save to world…**. **Close the world in Minecraft
+first**, or the game will overwrite your changes when it saves.
+
+- **Chrome / Edge:** opening the world with **Open world folder** lets the app write back
+  into it. The first save asks for permission. Before overwriting, the original region files
+  are copied to `mcbuildit-backups/<date>/` inside the world folder.
+- **Other browsers (or worlds opened from a .zip):** the changed region files download as a
+  zip that you copy into the world folder yourself.
+
+Only blocks are changed. Lighting and heightmaps of edited chunks are marked for Minecraft
+to recompute. Chests or spawners whose block was replaced lose their contents, and pasted
+chests are empty. Edits in chunks Minecraft has never generated aren't saved.
+
+## Accounts and hosting
+
+The site runs on **Railway**: one Node server (`server/main.ts`) serves the built app and the
+`/api` routes, and a Railway **Postgres** database holds accounts, the cloud library and the
+daily design counts. Nothing else is needed, so it can move to any host that runs Node and
+Postgres.
+
+```
+npm run build   # the app into dist/, the server into build-server/
+npm start       # node build-server/main.js (reads PORT, DATABASE_URL, ANTHROPIC_API_KEY)
+```
+
+**Signing in** uses an email and password. Signed out, everything works as before and the
+library stays in this browser. Signed in:
+
+- The library syncs with the account: items only in this browser are uploaded, items only
+  in the account are downloaded, and renames and deletes go both ways (the
+  newest change wins). This browser's copy (IndexedDB) is always the working copy, so it
+  keeps working offline and catches up later.
+- Signing out keeps the library in this browser. If a different account signs in on the same
+  browser, the first account's items are removed from the browser (they stay in that account).
+- Opus designs are allowed, up to the daily limit.
+- There's no password reset by email (there's no email service). Signed in, you can change
+  your password from the account menu.
+
+How accounts are protected (`server/auth.ts`): passwords are hashed with scrypt; the session is
+a random token in an HttpOnly, SameSite=Lax cookie and only its hash is stored; requests that
+change anything must come from the site itself (Origin check); failed sign-ins and new
+accounts are rate limited; every library query is limited to the signed-in user's rows.
+
+**Settings** (`.env.local` locally; the Railway service's Variables when hosted):
+
+| Name | What | Secret? |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | Used only by the server to call Opus | **Yes** |
+| `DATABASE_URL` | Postgres connection string (on Railway: `${{Postgres.DATABASE_URL}}`) | **Yes** |
+
+Nothing is sent to the browser except what the API returns, so no setting needs a `VITE_`
+prefix. The Railway database has no public address, so local development uses its own
+Postgres (put its `DATABASE_URL` in `.env.local`) or runs without accounts. If you ever enable
+a public TCP proxy on the database, set `DATABASE_PUBLIC_URL` and `npm run dev` will use it.
+
+**Database**: the server creates its tables when it starts (`server/db.ts`): `users`,
+`sessions`, `library_items` (one row per item), `library_files` (one zip per item, in the same
+format as an exported backup) and `design_usage`.
+
+## What it can find, and what it can't
+
+Landmarks come from data saved in the world, so only **areas that have been
+generated in-game** are known. Structures are found slightly beyond explored
+terrain, because Minecraft records structure locations in partly generated chunks
+around the explored area. Predicting structures from the seed is not implemented yet.
+
+- Structures (fortress, stronghold, monument, ancient city, villages, etc.) come from
+  chunk `structures.starts`. A stronghold's location is its end portal room when known.
+- Dungeons are monster spawners with zombie, skeleton or spider mobs.
+- Spawn and player positions come from `level.dat` (or `playerdata/` on servers).
+
+Supported formats: Java Edition 1.16+ (best on 1.18+). Not supported yet: Bedrock
+worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
+
+## Code map
+
+| Path | What it does |
+| --- | --- |
+| `src/world/nbt.ts` | NBT reader |
+| `src/world/region.ts` | `.mca` region files |
+| `src/world/chunk.ts` | Chunk sections, structures, spawners |
+| `src/world/blocks.ts` | Block colors and shapes (edit here to tune the look) |
+| `src/world/source.ts` | Opening folders/zips, reading `level.dat` |
+| `src/world/landmarks.ts` | Landmark categories |
+| `src/worker/world.worker.ts` | Background scanning (map, landmarks) and chunk meshing |
+| `src/render/viewer.ts` | three.js scene, camera, chunk streaming |
+| `src/ui/*` | Places, Blocks and Library tabs; the left column of panels (`panel.ts`, `buildPanels.ts`, `minimap.ts`) |
+| `src/nav.ts` | Directions and Nether conversion |
+| `src/build/*` | Selection shapes, edit history/clipboard, Opus design format, saving |
+| `src/library/library.ts` | Library storage (IndexedDB), cropping, anchors |
+| `src/library/backup.ts` | Library export/import zips |
+| `src/library/sync.ts` | Keeps the library in step with the signed-in account |
+| `src/library/cloudStore.ts` | The account's copy of the library (calls `/api/library`) |
+| `src/cloud/account.ts` | Sign-in state and calls to `/api/auth` |
+| `src/ui/account.ts` | Header account menu |
+| `src/render/preview.ts` | Library item preview (orbit view, corner block, axes) and thumbnails |
+| `src/world/chunkWrite.ts` | Writing edited blocks back into chunk NBT |
+| `server/main.ts` | Production server: the built app plus the API |
+| `server/api.ts` | All `/api` routes (shared by the dev server and production) |
+| `server/auth.ts` | Accounts: passwords, sessions, rate limits |
+| `server/library.ts` | The account's library (Postgres) |
+| `server/db.ts` | Database connection and tables |
+| `server/designHandler.ts` | The Opus designer endpoint (calls Claude Opus 5.5) |
+| `shared/prompts/designer-system.md` | Opus's instructions for designs: edit this to change how it builds (no code changes; `{{MAX_OPS}}`-style placeholders are filled from the app's limits) |
+| `server/prompts.ts` | Reads the prompt files and fills in the placeholders |
+| `server/designer.ts` | Serves the API from the Vite dev server |

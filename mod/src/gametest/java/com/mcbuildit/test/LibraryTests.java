@@ -136,7 +136,7 @@ public final class LibraryTests {
 
     @GameTest(template = "empty_large")
     public static void importWebsiteBackup(GameTestHelper h) throws Exception {
-        // Made by the website's own exportLibrary (src/library/backup.ts).
+        // Made by the website's own exportLibrary (web/src/library/backup.ts).
         Path zip = Files.createTempFile("web-backup", ".zip");
         try (InputStream in = LibraryTests.class.getResourceAsStream("/mcbuildit-test/web-backup.zip")) {
             Files.copy(in, zip, java.nio.file.StandardCopyOption.REPLACE_EXISTING);

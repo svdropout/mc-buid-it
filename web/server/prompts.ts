@@ -1,4 +1,4 @@
-// Prompts kept as editable text files in server/prompts/, with {{PLACEHOLDER}}s for the app's
+// Prompts kept as editable text files in shared/prompts/ (the mod uses them too), with {{PLACEHOLDER}}s for the app's
 // limits. Read each time they're used, so edits apply to the next design without a restart.
 
 import { readFileSync } from 'node:fs';
@@ -16,11 +16,11 @@ export const PROMPT_CONSTANTS: Record<string, string | number> = {
 };
 
 // The files sit next to this module in the build (build-server/prompts/, copied by `npm run
-// build`) and in server/prompts/ when running from the source tree (the dev server).
+// build`) and in shared/prompts/ when running from the source tree (the dev server).
 function locate(name: string): string {
   const candidates = [
     fileURLToPath(new URL(`./prompts/${name}`, import.meta.url)),
-    join(process.cwd(), 'server', 'prompts', name),
+    join(process.cwd(), '..', 'shared', 'prompts', name),
   ];
   for (const p of candidates) {
     try { return readFileSync(p, 'utf8'); } catch { /* try the next place */ }
@@ -37,7 +37,7 @@ export function renderPrompt(template: string, values: Record<string, string | n
   });
 }
 
-/** The designer's system prompt, from server/prompts/designer-system.md. */
+/** The designer's system prompt, from shared/prompts/designer-system.md. */
 export function designerSystemPrompt(): string {
   return renderPrompt(locate('designer-system.md'));
 }

@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The designer's system prompt. The build copies the website's server/prompts/designer-system.md
+ * The designer's system prompt. The build copies shared/prompts/designer-system.md
  * into the jar, so the mod and the website give Opus the same instructions.
  */
 public final class DesignPrompt {

@@ -52,7 +52,7 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
   the selection instead: it gets every block there with its position (up to about 300,000 characters
   of text; more detail costs more), returns only the changes, and the rest stays as it is. The
   whole modified build is then saved to the Library. The design instructions are the same file the website
-  uses (`server/prompts/designer-system.md`).
+  uses (`shared/prompts/designer-system.md`).
 - **Library tab:** **Save Selection** stores the blocks in the selection; **Save Clipboard**
   stores what you last copied or cut (as copied). Both take the name from the box below them
   (it asks in red if it's empty), and the empty space around the blocks is trimmed. Pick an item, set Rotate / Flip / Skip air, and **Place at the selection** puts it at

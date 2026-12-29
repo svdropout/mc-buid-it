@@ -26,7 +26,7 @@ export interface ServerEnv {
 /** Opus designs each user can run per UTC day. */
 export const DAILY_DESIGNS = 20;
 
-// The system prompt is in server/prompts/designer-system.md (see server/prompts.ts).
+// The system prompt is in shared/prompts/designer-system.md (see server/prompts.ts).
 
 function describe(req: DesignRequest): string {
   const rows: string[] = [];

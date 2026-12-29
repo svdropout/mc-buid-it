@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * An Opus design: a title, a description and shape operations inside the selected area, the
- * same format the website uses (src/build/designSchema.ts and design.ts), so plans move between
+ * same format the website uses (web/src/build/designSchema.ts and design.ts), so plans move between
  * the two in library backups. Coordinates are relative to the area: x west→east (0..w-1),
  * y bottom→top (0..h-1), z north→south (0..d-1).
  */
