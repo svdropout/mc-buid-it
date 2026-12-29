@@ -237,6 +237,33 @@ public final class LibraryTests {
         h.succeed();
     }
 
+    /** The cases in shared/tests/selection-box.json, which the website's tests use too. */
+    @GameTest(template = "empty")
+    public static void sharedSelectionBox(GameTestHelper h) throws Exception {
+        try (var in = LibraryTests.class.getResourceAsStream("/mcbuildit-test/shared/selection-box.json")) {
+            var cases = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
+                    .getAsJsonObject().getAsJsonArray("cases");
+            for (var e : cases) {
+                var c = e.getAsJsonObject();
+                Direction f = Direction.byName(c.get("facing").getAsString());
+                int[] a = ints(c.get("anchor")), size = ints(c.get("size")), box = ints(c.get("box"));
+                Box b = Box.fromCorner(new BlockPos(a[0], a[1], a[2]), f, size[0], size[1], size[2]);
+                if (!b.equals(new Box(box[0], box[1], box[2], box[3], box[4], box[5]))) h.fail(c + " gave " + b);
+                if (!b.corner(f).equals(new BlockPos(a[0], a[1], a[2]))) h.fail(c + " anchor " + b.corner(f));
+                if (!java.util.Arrays.equals(b.relDims(f), size)) h.fail(c + " size");
+                if (b.corners().size() != c.get("corners").getAsInt()) h.fail(c + " corners " + b.corners().size());
+                int[] ps = ints(c.getAsJsonObject("place").get("size")), pb = ints(c.getAsJsonObject("place").get("box"));
+                Box p = b.placeAtCorner(f, ps[0], ps[1], ps[2]);
+                if (!p.equals(new Box(pb[0], pb[1], pb[2], pb[3], pb[4], pb[5]))) h.fail(c + " placed at " + p);
+            }
+        }
+        h.succeed();
+    }
+
+    private static int[] ints(com.google.gson.JsonElement e) {
+        return e.getAsJsonArray().asList().stream().mapToInt(com.google.gson.JsonElement::getAsInt).toArray();
+    }
+
     /** The selection's corner blocks: each once, however thin the box is. */
     @GameTest(template = "empty_large")
     public static void cornerBlocks(GameTestHelper h) {
@@ -295,6 +322,36 @@ public final class LibraryTests {
         for (int i = 0; i < want.volume(); i++) if (c.state(i) != want.state(i)) h.fail("block " + i + " " + c.state(i));
         if (!c.blockEntities().equals(want.blockEntities())) h.fail("chest data " + c.blockEntities());
         if (store.importNbt(f, DataFixers.getDataFixer()).item() != null || store.list().size() != 1) h.fail("imported twice");
+        h.succeed();
+    }
+
+    /**
+     * A file the website exported (shared/tests/website-build.nbt, which its own tests check it
+     * still writes): Minecraft can place it and the Library can import it.
+     */
+    @GameTest(template = "empty_large")
+    public static void loadsWebsiteNbt(GameTestHelper h) throws Exception {
+        CompoundTag root;
+        try (InputStream in = LibraryTests.class.getResourceAsStream("/mcbuildit-test/shared/website-build.nbt")) {
+            root = NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
+        }
+        BlockState log = Blocks.OAK_LOG.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, Direction.Axis.X);
+        h.setBlock(new BlockPos(6, 1, 5), Blocks.GOLD_BLOCK); // where the gap goes
+        h.setBlock(new BlockPos(5, 2, 5), Blocks.GOLD_BLOCK); // where the air goes
+        StructureTemplate t = h.getLevel().getServer().getStructureManager().readStructure(root);
+        BlockPos at = h.absolutePos(new BlockPos(5, 1, 5));
+        t.placeInWorld(h.getLevel(), at, at, new StructurePlaceSettings(), h.getLevel().getRandom(), 2);
+        expect(h, 5, 1, 5, Blocks.STONE.defaultBlockState(), "stone");
+        expect(h, 6, 1, 5, Blocks.GOLD_BLOCK.defaultBlockState(), "gap");
+        expect(h, 7, 1, 5, log, "log");
+        expect(h, 5, 2, 5, Blocks.AIR.defaultBlockState(), "air");
+        expect(h, 7, 2, 6, stairs(Direction.EAST), "stair");
+
+        LibraryStore store = tempStore();
+        LibraryStore.NbtImport r = store.importNbt(file("website.nbt", root), DataFixers.getDataFixer());
+        if (r.item().sx() != 3 || r.item().sy() != 2 || r.item().sz() != 2 || !r.unknown().isEmpty()) h.fail("import " + r);
+        Clip c = store.load(r.item().id(), blocks(h), null);
+        if (c.state(1) != null || c.state(2) != log || c.state(11) != stairs(Direction.EAST)) h.fail("library blocks");
         h.succeed();
     }
 

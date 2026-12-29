@@ -5,6 +5,9 @@ What the website and the mod both use. A change here affects both, so check both
 | Path | What it is | Website | Mod |
 | --- | --- | --- | --- |
 | `prompts/designer-system.md` | Opus's instructions for AI designs | Copied into the server build | Copied into the jar |
+| `tests/selection-box.json` | Where the selection box goes for each facing | `npm test` | Game tests |
+| `tests/website-build.nbt` | A structure file the website exported | `npm test` (still writes it) | Game tests (Minecraft and the Library load it) |
+| `tests/mod-build.nbt` | A structure file the mod exported | `npm test` (imports it) | – |
 | `FEATURES.md` | What each version can do | | |
 
 The two are written in different languages (TypeScript and Java), so code can't be shared.

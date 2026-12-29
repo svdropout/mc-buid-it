@@ -7,6 +7,8 @@ export interface BlockState {
 }
 
 export const AIR = 'minecraft:air';
+/** A whole, normalised state: what may come in from files. */
+export const STATE_RE = /^[a-z0-9_.-]+:[a-z0-9_/.-]+(\[[a-z0-9_]+=[a-z0-9_]+(,[a-z0-9_]+=[a-z0-9_]+)*\])?$/;
 
 export function parseState(s: string): BlockState {
   const i = s.indexOf('[');

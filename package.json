@@ -7,6 +7,7 @@
     "dev": "npm run dev -w web",
     "build": "npm run build -w web",
     "typecheck": "npm run typecheck -w web",
+    "test": "npm test -w web",
     "test-world": "npm run test-world -w web",
     "start": "cd web && node build-server/main.js"
   },

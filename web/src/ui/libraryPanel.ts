@@ -1,16 +1,17 @@
-// Library tab: saved builds, a 3D preview of the chosen one (its gold corner block is where it
-// goes: the selection's corner), and "Place in world", which opens the item in Build → Fill →
+// Library tab: saved builds, a 3D preview of the chosen one (gold marks its lowest north-west
+// corner), and "Place in world", which opens the item in Build → Fill →
 // Library. The open item's details are in the Item info panel; Import / Export is a panel above
 // the list. (Items still carry an `anchor` in storage and backups; it isn't used any more.) Items made by Opus also show the
 // request and open their plan in the plan editor (planEditor.ts).
 
 import { backupName, downloadBlob, exportLibrary, readBackup } from '../library/backup';
-import type { Library, LibraryMeta } from '../library/library';
+import { defaultAnchor, type Library, type LibraryMeta } from '../library/library';
+import { nameFromFile, readStructure, structureId, structureName, writeStructure } from '../library/structure';
 import type { PreviewScene } from '../render/preview';
 import { Panel } from './panel';
 import { PlanEditor } from './planEditor';
 
-/** Items are shown from their corner, the point that goes at the selection's corner. */
+/** Items are shown from their lowest north-west corner. */
 const CORNER = { x: 0, y: 0, z: 0 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -44,7 +45,7 @@ export class LibraryPanel {
     this.ioPanel.body.innerHTML = `
       <div class="row">
         <button data-act="export-all" title="Download every library item as one backup file">Export library</button>
-        <label class="file-btn" title="Add items from a backup file">Import…<input type="file" name="lib-import" accept=".zip,application/zip" hidden /></label>
+        <label class="file-btn" title="Add library backups (.zip, from here or the mod) and Minecraft structures (.nbt)">Import…<input type="file" name="lib-import" accept=".zip,.nbt,application/zip" multiple hidden /></label>
       </div>
       <div class="lib-status cap" hidden></div>
       <div class="lib-sync cap" hidden></div>`;
@@ -125,6 +126,7 @@ export class LibraryPanel {
         case 'place': this.onPlace?.(item.id); break;
         case 'plan': void this.planEditor.open(item.id); break;
         case 'export': void this.exportItems([item], item.name); break;
+        case 'export-nbt': void this.exportNbt(item); break;
         case 'close': void this.select(null); break;
         case 'delete':
           if (confirm(`Delete "${item.name}" from the library? This can't be undone.`)) {
@@ -141,10 +143,10 @@ export class LibraryPanel {
     });
     this.el.addEventListener('change', (e) => {
       const el = e.target as HTMLInputElement;
-      if (el.name !== 'lib-import' || !el.files?.[0]) return;
-      const file = el.files[0];
+      if (el.name !== 'lib-import' || !el.files?.length) return;
+      const files = [...el.files];
       el.value = '';
-      void this.importFile(file);
+      void this.importFiles(files);
     });
     this.el.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
@@ -176,19 +178,62 @@ export class LibraryPanel {
     }
   }
 
-  private async importFile(file: File): Promise<void> {
+  private async exportNbt(item: LibraryMeta): Promise<void> {
     try {
-      this.status('Importing…');
-      const { items, damaged } = readBackup(new Uint8Array(await file.arrayBuffer()));
-      const { added, skipped } = await this.library.importItems(items);
-      const parts = [`Added ${added} item${added === 1 ? '' : 's'}`];
-      if (skipped) parts.push(`${skipped} already in the library`);
-      if (damaged.length) parts.push(`${damaged.length} damaged and skipped (${damaged.join(', ')})`);
-      this.status(parts.join(' · ') + '.');
+      this.status('Exporting…');
+      const file = structureName(item.name);
+      downloadBlob(new Blob([writeStructure(await this.library.clip(item.id)) as BlobPart], { type: 'application/octet-stream' }), file);
+      this.status(`Exported ${file}.`);
     } catch (err) {
       console.error(err);
-      this.status((err as Error).message);
+      this.status(`Export failed: ${(err as Error).message}`);
     }
+  }
+
+  /** Imports backup zips (from here or the mod) and .nbt structures, picked or dropped. */
+  async importFiles(files: File[]): Promise<void> {
+    this.status('Importing…');
+    let added = 0, skipped = 0, contents = 0, entities = 0;
+    const damaged: string[] = [], mods = new Set<string>(), problems: string[] = [];
+    let open = '';
+    for (const file of files) {
+      try {
+        const data = new Uint8Array(await file.arrayBuffer());
+        if (/\.nbt$/i.test(file.name)) {
+          const s = readStructure(data);
+          const { sx, sy, sz } = s.clip, now = Date.now(), id = await structureId(data);
+          const r = await this.library.importItems([{
+            meta: {
+              id, name: nameFromFile(file.name), created: now, modified: now, blocksAt: now,
+              sx, sy, sz, count: s.count, anchor: defaultAnchor(sx, sz), thumb: '',
+            },
+            clip: s.clip,
+          }]);
+          added += r.added; skipped += r.skipped;
+          if (!r.added) continue;
+          contents += s.contents; entities += s.entities;
+          for (const m of s.mods) mods.add(m);
+          open = id;
+        } else {
+          const { items, damaged: bad } = readBackup(data);
+          const r = await this.library.importItems(items);
+          added += r.added; skipped += r.skipped;
+          damaged.push(...bad);
+        }
+      } catch (err) {
+        console.warn(`Couldn't import ${file.name}`, err);
+        problems.push(files.length > 1 ? `${file.name}: ${(err as Error).message}` : (err as Error).message);
+      }
+    }
+    const parts: string[] = [];
+    if (added || !problems.length) parts.push(`Added ${added} item${added === 1 ? '' : 's'}.`);
+    if (skipped) parts.push(`${skipped} already in the library.`);
+    if (mods.size) parts.push(`Has blocks from mods (${[...mods].join(', ')}): Minecraft drops them from a world without those mods.`);
+    if (contents) parts.push(`Left out what ${contents.toLocaleString()} block${contents === 1 ? '' : 's'} held (chest contents, sign text…).`);
+    if (entities) parts.push(`Left out ${entities.toLocaleString()} ${entities === 1 ? 'entity' : 'entities'} (item frames, mobs…).`);
+    if (damaged.length) parts.push(`Skipped damaged: ${damaged.join(', ')}.`);
+    if (open && files.length === 1) await this.select(open); // ready to place
+    this.status([...parts, ...problems].join(' '));
   }
 
   private render(): void {
@@ -215,7 +260,8 @@ export class LibraryPanel {
           To add a build: open the <b>Build</b> tab, select it, then in <b>Select</b> tick <b>Copy to library</b> and press <b>Copy</b>.
           Everything you make with <b>Fill → AI</b> is added here automatically, with your request and Opus's plan.<br /><br />
           Saved builds stay in this browser (and in your account, if you sign in) and can be placed into any world.
-          Use <b>Export library</b> to back them up, and <b>Import…</b> to restore a backup.</div>`;
+          Use <b>Export library</b> to back them up, and <b>Import…</b> to restore a backup
+          or add a Minecraft structure (.nbt).</div>`;
 
     this.itemPanel.el.hidden = !item;
     if (item) this.renderDetail(item);
@@ -237,7 +283,7 @@ export class LibraryPanel {
     info.innerHTML = `
       <input class="text lib-name" name="lib-name" value="${esc(item.name)}" title="Rename" />
       <div class="cap">${item.sx}×${item.sy}×${item.sz} blocks (W×H×D) · ${item.count.toLocaleString()} blocks${src ? `<br />${src}` : ''}<br />
-        The gold block is its corner: it goes at the selection's corner when placed.</div>
+        The gold block is its lowest north-west corner. When placed, it starts at the selection's yellow corner and grows away from you.</div>
       ${this.message ? `<div class="note">${esc(this.message)}</div>` : ''}
       ${item.plan ? `
       <div class="lbl">Made by Opus</div>
@@ -246,10 +292,13 @@ export class LibraryPanel {
       <hr class="rule" />
       <div class="row">
         <button data-act="place" class="primary">Place in world</button>
-        <button data-act="export" title="Download this item as a file">Export</button>
         <button data-act="close">Close</button>
         <span class="spacer"></span>
         <button data-act="delete" class="danger">Delete</button>
+      </div>
+      <div class="row">
+        <button data-act="export" title="Download this item as a backup file, for this site or the mod">Export .zip</button>
+        <button data-act="export-nbt" title="Download this item as a Minecraft structure file, for structure blocks, /place template and other tools">Export .nbt</button>
       </div>`;
     if (item.plan) {
       void this.library.plan(item.id).then((plan) => {

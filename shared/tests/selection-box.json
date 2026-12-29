@@ -1,0 +1,13 @@
+{
+  "about": "How the selection box grows from its anchor (the clicked corner: lower, front, right, seen facing that way). `size` is width (to your left), height, depth (away from you). `box` is x, y, z, then size along x, y, z. `place` is where something of that x, y, z size goes when pasted at the box's anchor. Checked by web/test and the mod's game tests.",
+  "cases": [
+    { "facing": "north", "anchor": [10, 64, 20], "size": [3, 4, 5], "box": [8, 64, 16, 3, 4, 5], "corners": 8, "place": { "size": [2, 1, 6], "box": [9, 64, 15, 2, 1, 6] } },
+    { "facing": "east", "anchor": [10, 64, 20], "size": [3, 4, 5], "box": [10, 64, 18, 5, 4, 3], "corners": 8, "place": { "size": [2, 1, 6], "box": [10, 64, 15, 2, 1, 6] } },
+    { "facing": "south", "anchor": [10, 64, 20], "size": [3, 4, 5], "box": [10, 64, 20, 3, 4, 5], "corners": 8, "place": { "size": [2, 1, 6], "box": [10, 64, 20, 2, 1, 6] } },
+    { "facing": "west", "anchor": [10, 64, 20], "size": [3, 4, 5], "box": [6, 64, 20, 5, 4, 3], "corners": 8, "place": { "size": [2, 1, 6], "box": [9, 64, 20, 2, 1, 6] } },
+    { "facing": "west", "anchor": [0, 0, 0], "size": [9, 7, 9], "box": [-8, 0, 0, 9, 7, 9], "corners": 8, "place": { "size": [1, 1, 1], "box": [0, 0, 0, 1, 1, 1] } },
+    { "facing": "north", "anchor": [-1, -60, -1], "size": [1, 1, 1], "box": [-1, -60, -1, 1, 1, 1], "corners": 1, "place": { "size": [2, 2, 2], "box": [-2, -60, -2, 2, 2, 2] } },
+    { "facing": "south", "anchor": [-5, 10, -5], "size": [1, 5, 1], "box": [-5, 10, -5, 1, 5, 1], "corners": 2, "place": { "size": [3, 1, 1], "box": [-5, 10, -5, 3, 1, 1] } },
+    { "facing": "east", "anchor": [-5, 10, -5], "size": [2, 1, 2], "box": [-5, 10, -6, 2, 1, 2], "corners": 4, "place": { "size": [1, 1, 4], "box": [-5, 10, -8, 1, 1, 4] } }
+  ]
+}

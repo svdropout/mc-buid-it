@@ -19,6 +19,7 @@ Website, from this folder:
 npm install
 npm run dev        # http://localhost:5178
 npm run build      # what Railway runs
+npm test           # the website's tests
 npm start          # the production server, after a build
 ```
 

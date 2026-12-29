@@ -1,10 +1,9 @@
-// Geometry for build previews: the selection volume and blocks about to be placed.
+// Geometry for build previews: the blocks about to be placed.
 
 import * as THREE from 'three';
 import { blockInfo } from '../world/blocks';
 import { isAirState, stateName } from '../world/state';
 import type { Clip } from './editor';
-import type { Selection } from './shapes';
 
 // Corner offsets for each face, counter-clockwise from outside.
 const FACES: { d: [number, number, number]; v: number[]; shade: number }[] = [
@@ -42,25 +41,6 @@ class GeoBuilder {
     g.computeBoundingSphere();
     return g;
   }
-}
-
-/** The outer surface of a selection, as a translucent shell. */
-export function selectionGeometry(sel: Selection): THREE.BufferGeometry | null {
-  const b = new GeoBuilder();
-  const at = (x: number, y: number, z: number) =>
-    x >= 0 && y >= 0 && z >= 0 && x < sel.sx && y < sel.sy && z < sel.sz && sel.mask[(y * sel.sz + z) * sel.sx + x] === 1;
-  for (let y = 0; y < sel.sy; y++) {
-    for (let z = 0; z < sel.sz; z++) {
-      for (let x = 0; x < sel.sx; x++) {
-        if (!at(x, y, z)) continue;
-        for (const f of FACES) {
-          if (at(x + f.d[0], y + f.d[1], z + f.d[2])) continue;
-          b.face(f, sel.x + x, sel.y + y, sel.z + z, 1, 1, 1, 0.01);
-        }
-      }
-    }
-  }
-  return b.geometry();
 }
 
 /** Blocks from a clip placed at an origin, colored like the world. */
