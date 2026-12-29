@@ -206,8 +206,13 @@ Postgres.
 
 ```
 npm run build   # the app into dist/, the server into build-server/
-npm start       # node build-server/main.js (reads PORT, DATABASE_URL, ANTHROPIC_API_KEY)
+npm start       # node build-server/main.js (reads PORT, SITE_PASSCODE, DATABASE_URL, ANTHROPIC_API_KEY)
 ```
+
+**The site passcode** (`SITE_PASSCODE`, `server/gate.ts`) is one shared code that every visitor
+enters before the server sends them anything, signed in or not. It's remembered in a signed cookie
+until the browser closes, for 24 hours at most. Without the variable, a hosted site stays locked.
+`npm run dev` has no passcode. `/api/status` stays open for the host's health check.
 
 **Signing in** uses an email and password. Signed out, everything works as before and the
 library stays in this browser. Signed in:
@@ -231,6 +236,7 @@ accounts are rate limited; every library query is limited to the signed-in user'
 
 | Name | What | Secret? |
 | --- | --- | --- |
+| `SITE_PASSCODE` | The code visitors enter to open the site | Shared with visitors |
 | `ANTHROPIC_API_KEY` | Used only by the server to call Opus | **Yes** |
 | `DATABASE_URL` | Postgres connection string (on Railway: `${{Postgres.DATABASE_URL}}`) | **Yes** |
 
@@ -284,6 +290,7 @@ worlds, pre-1.16 worlds, LZ4-compressed chunks, and oversized `.mcc` chunks.
 | `src/world/chunkWrite.ts` | Writing edited blocks back into chunk NBT |
 | `server/main.ts` | Production server: the built app plus the API |
 | `server/api.ts` | All `/api` routes (shared by the dev server and production) |
+| `server/gate.ts` | The site passcode |
 | `server/auth.ts` | Accounts: passwords, sessions, rate limits |
 | `server/library.ts` | The account's library (Postgres) |
 | `server/db.ts` | Database connection and tables |

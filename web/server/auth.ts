@@ -44,7 +44,7 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // ---- Rate limiting (in memory; fine for one server) ----------------------------------------
 
-class Limiter {
+export class Limiter {
   private hits = new Map<string, number[]>();
   constructor(private max: number, private windowMs: number) {}
   /** True if `key` is over the limit (doesn't count this attempt). */
@@ -74,7 +74,7 @@ export function clientIp(req: IncomingMessage, behindProxy: boolean): string {
 
 // ---- Cookies --------------------------------------------------------------------------------
 
-function readCookie(req: IncomingMessage, name: string): string | null {
+export function readCookie(req: IncomingMessage, name: string): string | null {
   for (const part of String(req.headers.cookie ?? '').split(';')) {
     const i = part.indexOf('=');
     if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
@@ -82,7 +82,7 @@ function readCookie(req: IncomingMessage, name: string): string | null {
   return null;
 }
 
-function isHttps(req: IncomingMessage, behindProxy: boolean): boolean {
+export function isHttps(req: IncomingMessage, behindProxy: boolean): boolean {
   return behindProxy ? req.headers['x-forwarded-proto'] === 'https' : false;
 }
 

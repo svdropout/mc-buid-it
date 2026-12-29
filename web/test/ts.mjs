@@ -1,8 +1,8 @@
-// Lets the tests import the app's files, which import each other without ".ts" (Vite adds it).
+// Lets the tests import the app's files, which import each other without ".ts" (or, in server/, as ".js").
 import { register } from 'node:module';
 
 register('data:text/javascript,' + encodeURIComponent(`
 export async function resolve(name, context, next) {
-  if (!/^\\.\\.?\\//.test(name) || /\\.\\w+$/.test(name)) return next(name, context);
-  return next(name + '.ts', context);
+  if (!/^\\.\\.?\\//.test(name) || !/[/]web[/](src|server)[/]/.test(context.parentURL)) return next(name, context);
+  return next(name.replace(/\\.js$/, '') + (/\\.(ts|mjs)$/.test(name) ? '' : '.ts'), context);
 }`));
