@@ -81,7 +81,7 @@ export function defaultAnchor(sx: number, sz: number): Vec3 {
 }
 
 /** Crops the empty (air) layers around a clip. Air inside the build is kept. */
-export function cropClip(clip: Clip): { clip: Clip; offset: Vec3; count: number } {
+export function cropClip(clip: Clip, what = 'selection'): { clip: Clip; offset: Vec3; count: number } {
   const { positions: p, blocks } = clip;
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, count = 0;
   for (let i = 0; i < blocks.idx.length; i++) {
@@ -92,7 +92,7 @@ export function cropClip(clip: Clip): { clip: Clip; offset: Vec3; count: number 
     if (y < y0) y0 = y; if (y > y1) y1 = y;
     if (z < z0) z0 = z; if (z > z1) z1 = z;
   }
-  if (!count) throw new Error('The selection is empty (only air), so there is nothing to save.');
+  if (!count) throw new Error(`The ${what} is empty (only air), so there is nothing to save.`);
   const keep: number[] = [];
   for (let i = 0; i < blocks.idx.length; i++) {
     const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2];

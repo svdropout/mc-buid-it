@@ -10,7 +10,11 @@ export interface Category {
   on: boolean; // shown by default
 }
 
+/** The build selection, pinned at the top of the list instead of being filtered. */
+const SELECTION: Category = { id: 'selection', label: 'Your selection', glyph: '#', color: '#f0f0f0', on: true };
+
 export const CATEGORIES: Category[] = [
+  { id: 'spot', label: 'Saved spots', glyph: '+', color: '#55ff55', on: true },
   { id: 'player', label: 'Players', glyph: 'P', color: '#ffffff', on: true },
   { id: 'spawn', label: 'World spawn', glyph: '★', color: '#ffd84a', on: true },
   { id: 'fortress', label: 'Nether fortresses', glyph: 'F', color: '#e0413a', on: true },
@@ -31,7 +35,7 @@ export const CATEGORIES: Category[] = [
   { id: 'other', label: 'Other structures', glyph: '•', color: '#cccccc', on: false },
 ];
 
-export const CATEGORY = Object.fromEntries(CATEGORIES.map((c) => [c.id, c])) as Record<string, Category>;
+export const CATEGORY = Object.fromEntries([SELECTION, ...CATEGORIES].map((c) => [c.id, c])) as Record<string, Category>;
 
 export interface Landmark {
   id: string;

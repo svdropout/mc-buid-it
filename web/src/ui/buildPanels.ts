@@ -19,13 +19,13 @@ import { Clip, countBlocks, Editor, Transform, transformBox, transformClip } fro
 import { anchorOf, boxFromAnchor, facingFromYaw, ahead, toLeft, placeAtAnchor, relDims, type Box, type Facing, type Point } from '../build/box';
 import { clipGeometry } from '../build/ghost';
 import { Selection, Shape, selectionFromShapes, selectionPositions } from '../build/shapes';
-import { cropClip, type Library } from '../library/library';
+import { cropClip, type Library, type LibraryMeta } from '../library/library';
 import type { CameraState, Viewer } from '../render/viewer';
 import type { WorkerPool } from '../worker/pool';
 import { displayName } from '../world/blocks';
 import { AIR, stateName } from '../world/state';
 import { isKnownBlock, labelOf, readFillBlock, shortId, tidyState } from '../world/blockList';
-import type { BlockPick, Dimension } from '../world/types';
+import { DIM_LABEL, type BlockPick, type Dimension } from '../world/types';
 import { blockTypeahead } from './blockTypeahead';
 import { ICONS } from './icons';
 import { Panel } from './panel';
@@ -36,6 +36,9 @@ type FillKind = 'block' | 'land' | 'opus' | 'library';
 type PlaceFrom = 'paste' | 'library';
 /** How it's placed. Each keeps its own. */
 interface PlaceOptions { turns: number; flipX: boolean; flipZ: boolean; skipAir: boolean; preview: boolean }
+
+/** A box, which way you faced when you placed it, and its dimension. */
+export interface PlacedBox { box: Box; facing: Facing; dim: Dimension }
 
 interface Deps {
   editor: Editor;
@@ -50,6 +53,8 @@ interface Deps {
   worldName: () => string;
   /** The world's seed: hills depend on it. */
   seed: () => string | undefined;
+  /** Flies back to the selection (numpad 0). */
+  flyBack: () => void;
   /** Shows a short message over the 3D view, for what the shortcuts do. */
   toast: (text: string) => void;
 }
@@ -83,6 +88,7 @@ const SIZE_KEYS: Record<string, [0 | 1 | 2, 1 | -1]> = {
   Numpad7: [0, 1], Numpad4: [0, -1], Numpad8: [1, 1], Numpad5: [1, -1], Numpad9: [2, 1], Numpad6: [2, -1],
 };
 
+const plainBox = ({ x, y, z, sx, sy, sz }: Box): Box => ({ x, y, z, sx, sy, sz });
 const sameBox = (a: Box, b: Box) => (['x', 'y', 'z', 'sx', 'sy', 'sz'] as const).every((k) => a[k] === b[k]);
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const xyzInputs = (prefix: string, label: string, keys = ['x', 'y', 'z'], value = '') => `
@@ -113,6 +119,9 @@ export class BuildPanels {
   private selTimer = 0;
   /** Which way you faced when the box was placed: it says which corner is the anchor. */
   private facing: Facing = 'north';
+  /** The dimension the box is in, and the box itself while you're in another one. */
+  private boxDim: Dimension = 'overworld';
+  private away: PlacedBox | null = null;
   /** Numpad keys move the box (true) or change its size (false); numpad 1 switches. */
   private keysMove = false;
 
@@ -143,6 +152,8 @@ export class BuildPanels {
   private messages: Partial<Record<PanelId, string>> = {};
   /** False while the Build tab is hidden or the sidebar is collapsed: clicks then show block info. */
   private shown = true;
+  /** Called when the selection, the clipboard or what's possible may have changed. */
+  onState?: () => void;
 
   constructor(private deps: Deps) {
     this.panels = {
@@ -228,11 +239,70 @@ export class BuildPanels {
     this.refresh();
   }
 
-  /** Clears the selection and previews (world or dimension changed). */
+  /** Makes this the block for Fill → Block, and opens it (from the Blocks tab). */
+  useForFill(name: string): void {
+    this.input('fill', 'f-block').value = shortId(name);
+    this.setFillKind('block');
+    const text = `Fill → Block will use ${labelOf(name)}.`;
+    this.messages.fill = text;
+    this.panels.fill.setOpen(true);
+    if (!this.selection) { // Fill opens once there's a selection
+      this.messages.select = `${text} Click a block in the world to select where.`;
+      this.panels.select.setOpen(true);
+    }
+    (this.selection ? this.panels.fill : this.panels.select).el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    this.refresh();
+  }
+
+  /** The selection box, also when it's in another dimension. */
+  get placed(): PlacedBox | null {
+    const s = this.activeShape();
+    return s ? { box: plainBox(s), facing: this.facing, dim: this.boxDim } : this.away;
+  }
+
+  /**
+   * Call after switching dimension. The selection stays in its own: it's out of the way, and
+   * can't be edited, until you're back or select something else.
+   */
+  dimensionChanged(): void {
+    const kept = this.placed;
+    this.reset();
+    if (kept?.dim === this.deps.dim()) {
+      this.facing = kept.facing;
+      this.setBox(kept.box);
+    } else {
+      this.away = kept;
+      this.refresh();
+    }
+  }
+
+  /** What can be saved to the library now: sizes to show, or empty for nothing. */
+  get savable(): { selection: string; clipboard: string } {
+    const s = this.activeShape(), c = this.deps.editor.clipboard;
+    const size = (b: { sx: number; sy: number; sz: number }) => `${b.sx} × ${b.sy} × ${b.sz}`;
+    return { selection: s ? size(s) : '', clipboard: c ? size(c) : '' };
+  }
+
+  /** Saves the selection or the clipboard (as it was copied) to the library, without the air around it. */
+  async saveToLibrary(from: 'selection' | 'clipboard', name: string): Promise<LibraryMeta> {
+    const { editor, library } = this.deps;
+    if (editor.busy) throw new Error('Still working on the last edit. Try again in a moment.');
+    if (this.selTimer) this.updateSelection();
+    const sel = this.selection, dim = this.deps.dim();
+    const size = from === 'selection' ? sel?.count : editor.clipboard?.blocks.idx.length;
+    if (!size) throw new Error(from === 'selection' ? 'Select a region first.' : 'The clipboard is empty: Copy or Cut in Select first.');
+    if (size > MAX_LIBRARY_BLOCKS) throw new Error(`That ${from} is too big for the library (${size.toLocaleString()} blocks; the limit is ${MAX_LIBRARY_BLOCKS.toLocaleString()}).`);
+    const { clip, offset: o, count } = cropClip(from === 'selection' ? await editor.readClip(dim, sel!) : editor.clipboard!, from);
+    return library.add(name, clip, count, from === 'selection'
+      ? { world: this.deps.worldName(), dim, x: sel!.x + o.x, y: sel!.y + o.y, z: sel!.z + o.z } : undefined);
+  }
+
+  /** Clears the selection and previews (the world changed). */
   reset(): void {
     clearTimeout(this.selTimer);
     this.selTimer = 0;
     this.shapes = [];
+    this.away = null;
     this.selection = null;
     this.ai.abort?.abort();
     this.messages = {};
@@ -251,6 +321,10 @@ export class BuildPanels {
    */
   handleKey(e: KeyboardEvent): boolean {
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+    if (plain && e.code === 'Numpad0') { // on every tab, to get back after wandering off
+      if (!e.repeat) this.deps.flyBack();
+      return true;
+    }
     if (this.shown && plain) {
       if (e.code in SIZE_KEYS) {
         const [axis, way] = SIZE_KEYS[e.code];
@@ -293,7 +367,7 @@ export class BuildPanels {
   private shortcut(act: string): void {
     const { editor, toast } = this.deps;
     if (act === 'deselect') {
-      if (!this.activeShape()) return;
+      if (!this.placed) return;
       toast('Deselected.');
     } else if (editor.busy) return toast('Still working on the last edit.');
     else if (act === 'undo' && !editor.canUndo) return toast('Nothing to undo.');
@@ -313,8 +387,14 @@ export class BuildPanels {
     return this.shapes[0];
   }
 
-  /** Makes a box the selection. */
-  private setBox(b: Box): void {
+  /** Makes a box the selection. (`dim`: where an edit that took a while was made.) */
+  private setBox(b: Box, dim = this.deps.dim()): void {
+    if (dim !== this.deps.dim()) { // you've left since
+      if (this.away?.dim === dim) this.away.box = plainBox(b);
+      return;
+    }
+    this.away = null;
+    this.boxDim = dim;
     this.shapes = [{ id: 1, kind: 'box', op: 'add', flip: false, ...b }];
     this.selectionChanged();
   }
@@ -458,22 +538,10 @@ export class BuildPanels {
     };
   }
 
-  /** Copies the selection, and also saves it to the library when "Copy to library" is ticked. */
+  /** Copies the selection; says what it copied. */
   private async copySelection(sel: Selection, dim: Dimension): Promise<string> {
-    const { editor } = this.deps;
-    await editor.copy(dim, sel);
-    let msg = `Copied ${countBlocks(editor.clipboard!.blocks).toLocaleString()} blocks.`;
-    if (this.input('select', 'e-lib').checked) {
-      if (sel.count > MAX_LIBRARY_BLOCKS) throw new Error(`That selection is too big for the library (${sel.count.toLocaleString()} blocks; the limit is ${MAX_LIBRARY_BLOCKS.toLocaleString()}).`);
-      const { clip, offset, count } = cropClip(editor.clipboard!);
-      const nameInput = this.input('select', 'lib-name');
-      const item = await this.deps.library.add(nameInput.value, clip, count, {
-        world: this.deps.worldName(), dim, x: sel.x + offset.x, y: sel.y + offset.y, z: sel.z + offset.z,
-      });
-      nameInput.value = '';
-      msg += ` Saved "${item.name}" to the library.`;
-    }
-    return msg;
+    const clip = await this.deps.editor.copy(dim, sel);
+    return `Copied ${countBlocks(clip.blocks).toLocaleString()} blocks.`;
   }
 
   private async act(panel: PanelId, act: string): Promise<void> {
@@ -484,6 +552,7 @@ export class BuildPanels {
     switch (act) {
       case 'deselect':
         this.shapes = [];
+        this.away = null;
         this.selectionChanged();
         break;
       case 'transform':
@@ -493,7 +562,7 @@ export class BuildPanels {
           if (!t.dx && !t.dy && !t.dz && !t.turns && !t.flipX && !t.flipZ) throw new Error('Set a move, rotation or flip first.');
           await editor.transform(dim, sel, t, this.input('transform', 't-air').checked, dup);
           // The selection follows the blocks (for a duplicate, it moves to the copy).
-          this.setBox(transformBox(sel, t));
+          this.setBox(transformBox(sel, t), dim);
         });
         break;
       case 'copy':
@@ -585,10 +654,10 @@ export class BuildPanels {
     if (!this.placement(from)) return;
     await this.run(panel, 'Placing', async () => {
       const src = this.source(from)!, to = this.placement(from)!, n = countBlocks(src.clip.blocks);
-      const { skipAir } = this.place[from];
+      const { skipAir } = this.place[from], dim = this.deps.dim();
       if (!n && skipAir) throw new Error('Nothing to place: it\'s only air.');
-      await this.deps.editor.paste(this.deps.dim(), this.placedClip(from), to.x, to.y, to.z, skipAir, from === 'paste' ? 'Paste' : `Place ${src.name}`);
-      this.setBox(to);
+      await this.deps.editor.paste(dim, this.placedClip(from), to.x, to.y, to.z, skipAir, from === 'paste' ? 'Paste' : `Place ${src.name}`);
+      this.setBox(to, dim);
       this.messages[panel] = `${from === 'paste' ? 'Pasted' : `Placed "${src.name}":`} ${n.toLocaleString()} blocks at the selection's corner. The selection now covers them.`;
     });
   }
@@ -792,10 +861,6 @@ export class BuildPanels {
       <hr class="rule" />
       <div class="row">
         <button class="primary" data-act="copy" title="${keyName('C')}">Copy</button>
-        <label class="cbx"><input type="checkbox" name="e-lib" /> Copy to library</label>
-      </div>
-      <input class="text" name="lib-name" placeholder="Library entry name…" autocomplete="off" disabled />
-      <div class="row">
         <button class="primary" data-act="cut" title="Copy the selected blocks, then clear them (${keyName('X')})">Cut</button>
         <button class="danger" data-act="remove" title="Remove the selected blocks (Delete)">Clear</button>
       </div>
@@ -965,8 +1030,7 @@ export class BuildPanels {
         this.setBox(placeAtAnchor(s, this.facing, size.sx, size.sy, size.sz));
       }
       return;
-    } else if (name === 'e-lib') this.input('select', 'lib-name').disabled = !el.checked;
-    else if (name === 'ai-modify') this.ai.modify = el.checked;
+    } else if (name === 'ai-modify') this.ai.modify = el.checked;
     else if (name === 'f-land-shape') { /* refresh() describes it */ }
     else if (name.startsWith('t-')) this.updateGhost();
     else if (name === 'p-lib') { this.libId = el.value; this.loadLibraryClip(); }
@@ -1042,20 +1106,23 @@ export class BuildPanels {
       m.textContent = this.messages[id] ?? '';
       m.hidden = !m.textContent;
     }
+    this.onState?.();
   }
 
   private refreshSelect(sel: Selection | null): void {
     const s = this.activeShape();
     const shown = s && { ...s, ...anchorOf(s, this.facing) };
     for (const k of ['x', 'y', 'z', 'sx', 'sy', 'sz'] as const) this.setValue('select', `s-${k}`, shown ? shown[k] : '');
-    this.q('select', '.sel-hint').textContent = `Click a block to put the ${s ? 'yellow' : 'selection\'s'} corner on it, or right-click to put it in the air. The box grows away from you.`;
+    this.q('select', '.sel-hint').textContent = this.away
+      ? `Your selection is in ${DIM_LABEL[this.away.dim] === 'The End' ? 'The End' : `the ${DIM_LABEL[this.away.dim]}`}. Numpad 0, or Places → Your selection, flies back to it. Click a block to select here instead.`
+      : `Click a block to put the ${s ? 'yellow' : 'selection\'s'} corner on it, or right-click to put it in the air. The box grows away from you.`;
     this.q('select', '.sel-keys').textContent = this.keysMove
       ? 'Numpad 7/4, 8/5, 9/6 move the corner (Shift: 5 blocks). Numpad 1 switches to sizing.'
       : 'Numpad 7/4 width, 8/5 height, 9/6 depth (Shift: 5 blocks). Numpad 1 switches to moving the corner.';
     this.q('select', '.sel-summary').textContent = sel
       ? `${sel.count.toLocaleString()} blocks`
       : s ? 'Nothing selected.' : 'Nothing selected yet.';
-    this.q<HTMLButtonElement>('select', '[data-act="deselect"]').disabled = !s;
+    this.q<HTMLButtonElement>('select', '[data-act="deselect"]').disabled = !this.placed;
   }
 
   private refreshPlace(): void {
@@ -1094,7 +1161,7 @@ export class BuildPanels {
     libSel.disabled = !lib.length;
     if (libSel.value !== this.libraryChoice()) libSel.value = this.libraryChoice();
     const item = this.deps.library.get(this.libraryChoice());
-    this.q('fill', '.lib-info').textContent = !item ? 'Save builds to the library with Select → Copy to library, or make one with AI.'
+    this.q('fill', '.lib-info').textContent = !item ? 'Save builds in the Library tab, or make one with AI.'
       : this.source('library') ? `${item.count.toLocaleString()} blocks, ${item.sx}×${item.sy}×${item.sz}.` : 'Loading the library item…';
     const where = this.q('fill', '.place-where'), to = this.placement('library');
     if (to && sel) {

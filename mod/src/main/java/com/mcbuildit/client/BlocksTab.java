@@ -1,5 +1,6 @@
 package com.mcbuildit.client;
 
+import com.mcbuildit.places.BlockKinds;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -126,13 +127,11 @@ final class BlocksTab implements Tab {
     }
 
     static boolean isOre(Block b) {
-        String id = id(b);
-        return id.endsWith("_ore") || id.equals("minecraft:ancient_debris");
+        return BlockKinds.isOre(id(b));
     }
 
     static boolean isLoot(Block b) {
-        String id = id(b);
-        return id.endsWith("chest") || id.endsWith("barrel") || id.endsWith("shulker_box") || id.endsWith("spawner") || id.endsWith(":vault");
+        return BlockKinds.isLoot(id(b));
     }
 
     void recount() {

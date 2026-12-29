@@ -41,7 +41,7 @@ with each feature. Step numbers are the GitHub issues.
 | --- | :-: | :-: |
 | Save, place, rotate, flip, rename, delete | ✓ | ✓ |
 | Backup zips, in and out | ✓ | ✓ |
-| Save the selection or the clipboard | ✓ | – (#28), Copy to library only |
+| Save the selection or the clipboard | ✓ | ✓ |
 | .nbt import and export | ✓ | ✓, blocks only: no chest contents or sign text, and nothing from before 1.13 |
 
 ## Places and Blocks
@@ -49,9 +49,11 @@ with each feature. Step numbers are the GitHub issues.
 | Feature | Mod | Website |
 | --- | :-: | :-: |
 | Spawn, players, structures and dungeons, with Fly there | ✓ | ✓ |
-| Saved spots, fly back to the selection | ✓ | – (#28) |
+| Saved spots, one list per world | ✓ | ✓, in this browser only |
+| Fly back to the selection, also from another dimension | ✓ | ✓ |
 | Count and search block types | ✓ | ✓ |
-| Outline blocks through walls | ✓ | – (#28), hides other blocks instead |
+| Outline blocks through walls, with Ores and Chests | ✓ | ✓ |
+| Use for Fill: send a listed block to Fill → Block | ✓ | ✓ |
 
 ## Only in one
 
