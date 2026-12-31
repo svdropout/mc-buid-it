@@ -29,6 +29,14 @@ export const Design = z.object({
 export type DesignOp = z.infer<typeof DesignOp>;
 export type Design = z.infer<typeof Design>;
 
+/** What a user can choose for AI designs (the mod's OpusDesigner has the same). */
+export const AI_EFFORTS = ['medium', 'high'] as const;
+export type AiEffort = typeof AI_EFFORTS[number];
+export const TOKEN_LIMITS = [32_000, 64_000, 128_000];
+export const DEFAULT_TOKENS = 128_000;
+/** The most a design's output can cost at a token limit, e.g. "$2.56" ($20 for a million tokens). */
+export const maxCost = (tokens: number): string => `$${(tokens / 1e6 * 20).toFixed(2)}`;
+
 /** What the browser sends to /api/design. */
 /** A reference picture sent with a design request (base64, no data: prefix). */
 export interface DesignImage {
@@ -68,6 +76,9 @@ export interface DesignRequest {
   /** Which side of the volume faces the player, for the entrance. */
   facing: 'north' | 'south' | 'east' | 'west';
   dimension: string;
+  /** How much Claude thinks, and the most tokens it may use (thinking included). Left out: the first effort, the last limit. */
+  effort?: AiEffort;
+  maxTokens?: number;
   /** "Update existing blocks": what's in the box now (see build/existing.ts). Left out for a new build. */
   existing?: string;
 }

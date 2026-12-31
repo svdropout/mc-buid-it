@@ -1,9 +1,17 @@
-MC Build It 0.4.0
+MC Build It 0.4.1
 =================
 
 A Build mode for Minecraft Java Edition. Type `/gamemode build` and fly through your world like
 in Spectator, select areas, copy and move them, fill them with blocks or rolling hills, keep a
 library of your builds, find places and blocks around you, and have AI design a build for you.
+
+What's new in 0.4.1
+-------------------
+
+- Fill → AI can finish big, detailed designs that used to stop with "The design was too long".
+- New in Settings: how much AI thinks (**Medium** or **High**) and the most tokens a design may use,
+  with what that can cost. Designs now use Medium unless you change it; before, it was always High.
+- A design that hangs is stopped: after 2 minutes without any data, or 25 minutes in total.
 
 What's new in 0.4.0
 -------------------
@@ -76,7 +84,7 @@ Install
 
 1. Make sure you have a Minecraft 1.21.1 profile with NeoForge installed. In the CurseForge app,
    any NeoForge 1.21.1 modpack or a new NeoForge 1.21.1 profile works.
-2. Copy `mcbuildit-neoforge-1.21.1-0.4.0.jar` into that profile's `mods` folder.
+2. Copy `mcbuildit-neoforge-1.21.1-0.4.1.jar` into that profile's `mods` folder.
    In CurseForge: right-click the profile, choose **Open Folder**, then open `mods`.
 3. Start the game. **MC Build It** should appear in the Mods list.
 
@@ -139,15 +147,15 @@ AI designs and your API key
 
 Build → Fill → **AI**: describe what you want ("a small stone watchtower with a spiral stair")
 and press **Build**. Claude designs it to fit the selection, looking at the ground and what's
-already there. You can drop up to 3 pictures on the game window to show what you mean. A design
-takes a minute or two and becomes one Undo step.
+already there. You can drop up to 3 pictures on the game window to show what you mean. A small
+design takes a minute or two, a big, detailed one can take 10 minutes or more. It becomes one Undo step.
 
 Tick **Update existing blocks** to improve something that's already there ("add a second floor",
 "swap the roof for dark oak"). AI then sees the blocks in the selection and changes only what you
 ask for. Sending a big, detailed build costs more than starting fresh.
 
 AI designs use **your own Anthropic API key**, and each design costs a little on your Anthropic
-account (usually a few cents). MC Build It never comes with a key.
+account: usually a few cents for something small, and a dollar or more for a big, detailed area. MC Build It never comes with a key.
 
 1. Make an account at https://platform.claude.com and add credits.
 2. Recommended: make a separate workspace just for MC Build It with a monthly spend limit
@@ -155,6 +163,13 @@ account (usually a few cents). MC Build It never comes with a key.
 3. In Minecraft: **Mods → MC Build It → Config** (or **Settings…** at the top of Fill → AI),
    paste the key, and save. Settings then shows
    only the first and last few characters.
+
+The same screen has two settings for AI designs:
+
+- **Thinking**: Medium or High. High can give better designs, but takes longer and costs more.
+- **Token Limit**: the most AI may think and write for one design (32,000, 64,000 or 128,000). It
+  shows what that can cost. A design that reaches the limit fails and is still billed, and big,
+  detailed areas need 128,000.
 
 The key is saved in your user folder (`~/.mcbuildit/anthropic-key` on Mac and Linux,
 `C:\Users\<you>\.mcbuildit\anthropic-key` on Windows), not in the Minecraft profile. That way it

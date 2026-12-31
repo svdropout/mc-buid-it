@@ -11,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
 import { designerSystemPrompt, modifyPrompt } from './prompts.js';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, IMAGE_LIMITS, isDesignImage, MAX_EXISTING, sanitizeDesign } from '../src/build/designSchema.js';
+import { AI_EFFORTS, DEFAULT_TOKENS, DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, IMAGE_LIMITS, isDesignImage, MAX_EXISTING, sanitizeDesign, TOKEN_LIMITS } from '../src/build/designSchema.js';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -25,6 +25,13 @@ export interface ServerEnv {
 
 /** Opus designs each user can run per UTC day. */
 export const DAILY_DESIGNS = 20;
+
+/**
+ * When to give up on a design: after this long with no data at all (Claude sends keep-alives while
+ * it thinks), or this long in total. Railway cuts every request off at 15 minutes, so the total
+ * stays under that to leave time to say what happened. The mod has the same silence limit.
+ */
+export const TIME_LIMITS = { silentMs: 2 * 60_000, totalMs: 14 * 60_000 };
 
 // The system prompt is in shared/prompts/designer-system.md (see server/prompts.ts).
 
@@ -66,7 +73,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return Buffer.concat(parts).toString('utf8');
 }
 
-function validRequest(r: DesignRequest): string | null {
+export function validRequest(r: DesignRequest): string | null {
   if (!r || typeof r.prompt !== 'string' || !r.prompt.trim()) return 'Describe what to build.';
   if (r.prompt.length > 4000) return 'The request is too long. Keep it under 4,000 characters.';
   if (!Number.isInteger(r.w) || !Number.isInteger(r.d) || !Number.isInteger(r.h)) return 'Bad build area.';
@@ -80,6 +87,8 @@ function validRequest(r: DesignRequest): string | null {
   }
   if (typeof r.shape !== 'string' || r.shape.length > 2000 || typeof r.dimension !== 'string' || r.dimension.length > 40) return 'Bad request.';
   if (!['north', 'south', 'east', 'west'].includes(r.facing)) return 'Bad request.';
+  if (r.effort !== undefined && !AI_EFFORTS.includes(r.effort)) return 'Bad request.';
+  if (r.maxTokens !== undefined && !TOKEN_LIMITS.includes(r.maxTokens)) return 'Bad request.';
   if (r.existing !== undefined) {
     if (typeof r.existing !== 'string' || !/^[a-z0-9_:.,=[\]/\- \n]+$/.test(r.existing)) return 'Bad request.';
     if (r.existing.length > MAX_EXISTING) return 'There\'s too much detail in the selection to send to AI. Select a smaller part of the build.';
@@ -97,17 +106,46 @@ function validRequest(r: DesignRequest): string | null {
   return null;
 }
 
-async function design(client: Anthropic, system: string, req: DesignRequest, signal: AbortSignal, send: (e: DesignEvent) => void): Promise<{ design: Design; usage: { input: number; output: number } }> {
+/** fetch, calling onData for every piece of the reply (the SDK doesn't pass on keep-alives). */
+function watchedFetch(onData: () => void): typeof fetch {
+  return async (input, init) => {
+    onData();
+    const res = await fetch(input, init);
+    onData();
+    if (!res.body) return res;
+    const body = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, out) { onData(); out.enqueue(chunk); },
+    }));
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  };
+}
+
+export async function design(baseClient: Anthropic, system: string, req: DesignRequest, signal: AbortSignal, send: (e: DesignEvent) => void, limits = TIME_LIMITS): Promise<{ design: Design; usage: { input: number; output: number } }> {
   const started = Date.now();
   let phase: 'thinking' | 'writing' = 'thinking';
   let chars = 0;
   const tick = setInterval(() => send({ type: 'progress', phase, chars, seconds: Math.round((Date.now() - started) / 1000) }), 1000);
+  // Stops the request, and the paying for it, when a time limit runs out.
+  const stop = new AbortController();
+  let gaveUp = '';
+  const giveUp = (why: string) => { gaveUp ||= why; stop.abort(); };
+  const total = setTimeout(() => giveUp('The design took too long and was stopped. Try a smaller area or a simpler request.'), limits.totalMs);
+  let silent: ReturnType<typeof setTimeout> | undefined;
+  const heard = () => {
+    clearTimeout(silent);
+    silent = setTimeout(() => giveUp('Claude stopped responding, so the design was stopped. Try again.'), limits.silentMs);
+  };
+  heard();
+  const client = baseClient.withOptions({ fetch: watchedFetch(heard) });
+  // Without the SDK's own parsing, which fails on a cut-off design before stop_reason can be checked.
+  const { type, schema } = betaZodOutputFormat(Design);
   try {
     const stream = client.beta.messages.stream({
       model: MODEL,
-      max_tokens: 64000,
+      // Thinking counts too, so a big area needs far more than its build plan does.
+      max_tokens: req.maxTokens ?? DEFAULT_TOKENS,
       thinking: { type: 'adaptive' },
-      output_config: { effort: 'high', format: betaZodOutputFormat(Design) },
+      output_config: { effort: req.effort ?? 'medium', format: { type, schema } },
       // If a safety classifier declines, retry on a fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
@@ -124,19 +162,23 @@ async function design(client: Anthropic, system: string, req: DesignRequest, sig
           ]
           : describe(req),
       }],
-    }, { signal });
+    }, { signal: AbortSignal.any([signal, stop.signal]) });
     stream.on('text', (delta) => { phase = 'writing'; chars += delta.length; });
     const msg = await stream.finalMessage();
 
     if (msg.stop_reason === 'refusal') throw new Error('The model declined this request. Try rewording it.');
-    if (msg.stop_reason === 'max_tokens') throw new Error('The design was too long and got cut off. Try a smaller area or a simpler request.');
+    if (msg.stop_reason === 'max_tokens') throw new Error(`The design was too long and got cut off. Try a smaller area or a simpler request${(req.maxTokens ?? DEFAULT_TOKENS) < DEFAULT_TOKENS ? ', or raise the token limit' : ''}.`);
     const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
     const parsed = Design.safeParse(JSON.parse(text));
     if (!parsed.success) throw new Error('The model returned a design in the wrong format. Try again.');
     const { design: clean } = sanitizeDesign(parsed.data, req.w, req.d, req.h);
     return { design: clean, usage: { input: msg.usage.input_tokens, output: msg.usage.output_tokens } };
+  } catch (err) {
+    throw gaveUp && !signal.aborted ? new Error(gaveUp) : err;
   } finally {
     clearInterval(tick);
+    clearTimeout(total);
+    clearTimeout(silent);
   }
 }
 

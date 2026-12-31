@@ -33,6 +33,7 @@ with each feature. Step numbers are the GitHub issues.
 | Fill: Land, flat | ✓ | ✓ |
 | Fill: Land, hills | ✓ | ✓, the same hills |
 | Fill: AI, with reference images | ✓ | ✓ |
+| Fill: AI, thinking level and token limit | ✓, in Settings | ✓, in the AI panel |
 | Fill: AI, Update existing blocks | ✓, up to 300,000 characters of blocks | ✓, up to 100,000, as the site pays |
 
 ## Library
