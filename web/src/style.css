@@ -193,7 +193,7 @@ select { background: var(--panel-2); border: 1px solid var(--line); border-radiu
 .note { padding: 6px 8px; border-radius: 6px; background: #2a2414; color: #f0dca0; margin-bottom: 6px; line-height: 1.45; }
 .note code, .build code { background: #0004; padding: 0 4px; border-radius: 3px; }
 
-/* ---- left column of panels (Figma: Updated Panel Design) ---- */
+/* ---- left column of panels ---- */
 .panels {
   flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
   scrollbar-width: thin; padding: 6px 0;

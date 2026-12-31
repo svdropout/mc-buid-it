@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the mod and packs build/dist/mcbuildit-<version>-neoforge-<mc>.zip:
-# the jar, README.md (for players) and LICENSE. Fails if anything looks like an API key.
+# the jar, README.md (for players) and the project's LICENSE. Fails if anything looks like an API key.
 set -eu
 cd "$(dirname "$0")/.."
 VERSION=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
@@ -14,7 +14,7 @@ rm -rf "$OUT" "$OUT.zip"
 mkdir -p "$OUT"
 cp "$JAR" "$OUT/"
 sed "s/^MC Build It [0-9.]*$/MC Build It $VERSION/" release/README.md > "$OUT/README.md"
-cp LICENSE "$OUT/LICENSE"
+cp ../LICENSE "$OUT/LICENSE"
 
 if unzip -p "$JAR" | grep -qaE 'sk-ant-[A-Za-z0-9_-]{8}' || grep -rqaE 'sk-ant-[A-Za-z0-9_-]{8}' "$OUT"; then
   echo "Refusing to package: something in the build looks like an Anthropic API key." >&2

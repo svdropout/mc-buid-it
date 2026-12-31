@@ -100,6 +100,7 @@ function page(req: IncomingMessage, res: ServerResponse, status: number, error: 
         <button>Continue</button>
       </form>
       ${error ? `<p class="error" id="error" role="alert">${error}</p>` : ''}`;
+  const notice = 'NOT AN OFFICIAL MINECRAFT SERVICE. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.';
   const html = `<!doctype html>
 <html lang="en">
   <head>
@@ -118,10 +119,11 @@ function page(req: IncomingMessage, res: ServerResponse, status: number, error: 
       input { flex: 1; min-width: 0; background: #111318; color: inherit; }
       button { background: #6aa84f; border-color: #6aa84f; color: #0d1209; font-weight: 600; cursor: pointer; }
       :focus-visible { outline: 2px solid #e6e8ee; outline-offset: 2px; }
+      .notice { margin: 20px 0 0; font-size: 12px; }
       .error { margin: 12px 0 0; color: #f0a0a0; }
     </style>
   </head>
-  <body><main><h1>MC Buildit</h1>${body}</main></body>
+  <body><main><h1>MC Buildit</h1>${body}<p class="notice">${notice}</p></main></body>
 </html>
 `;
   res.end(req.method === 'HEAD' ? undefined : html);

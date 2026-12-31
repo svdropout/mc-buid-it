@@ -1,6 +1,6 @@
 # MC Build It (NeoForge mod)
 
-Build mode for Minecraft Java 1.21.1 on NeoForge. MIT licensed.
+Build mode for Minecraft Java 1.21.1 on NeoForge. [MIT licensed](../LICENSE).
 
 - `/gamemode build` (or `/gamemode build <player>`): Spectator-style flying plus the MC Build It
   tools. Any other `/gamemode` (or F3+N / F3+F4) leaves Build mode. Needs cheats / operator, like
@@ -87,5 +87,7 @@ Needs JDK 21.
 ./gradlew runSelftest        # scripted dev client: needs a world at run/saves/selftest,
                              # saves screenshots to run/screenshots
 release/make-release.sh      # build/dist/mcbuildit-<version>-neoforge-1.21.1.zip for players:
-                             # the jar, release/README.md and LICENSE
+                             # the jar, release/README.md and the top-level LICENSE
 ```
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
