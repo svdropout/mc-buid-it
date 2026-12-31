@@ -43,6 +43,11 @@ public final class ClientSelfTest {
                                 && k.getKey().getValue() == org.lwjgl.glfw.GLFW.GLFW_KEY_B && com.mcbuildit.ClientConfig.OPEN_KEY_MOVED.get() ? "OK" : "WRONG");
             }
             case 85 -> checkCornerMath();
+            case 86 -> mc.setScreen(new com.mcbuildit.client.SettingsScreen(null));
+            case 89 -> {
+                shot(mc, "0-settings");
+                mc.setScreen(null);
+            }
             case 90 -> {
                 var hit = new BlockHitResult(Vec3.atCenterOf(mc.player.blockPosition().below(2)), Direction.UP,
                         mc.player.blockPosition().below(2), false);

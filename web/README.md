@@ -119,6 +119,9 @@ the **Library**:
   Tick **Update existing blocks** to change what's already there: Opus sees every block in the
   selection and changes only what you ask for. The blocks are sent as text, up to 100,000
   characters; past that, select a smaller part. It counts as one design.
+  **Thinking** (Medium or High) and **Token limit** (32,000, 64,000 or 128,000, thinking included)
+  are remembered in your browser. High takes longer and costs more; a design that reaches the
+  token limit fails and still counts.
 - **Library:** place a library item (choose it under **Item**), the same way as Paste. Click a
   block to change where, then press **Place**.
 
@@ -189,8 +192,9 @@ ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 Then restart `npm run dev`. Step-by-step instructions are in [API-KEY.md](API-KEY.md). Each
-design is one Opus 5.5 request (medium effort, adaptive thinking, structured JSON output, at most
-128,000 tokens including thinking). A design is stopped after 2 minutes without any data, or 14
+design is one Opus 5.5 request (adaptive thinking, structured JSON output). Each user picks
+the effort (medium unless changed) and token limit (at most 128,000), so one design's output can cost
+the site up to $2.56. A design is stopped after 2 minutes without any data, or 14
 minutes in total (Railway ends every request at 15). See `TIME_LIMITS` in `server/designHandler.ts`.
 
 When accounts are set up (a `DATABASE_URL`, see below), designs need a signed-in user and each

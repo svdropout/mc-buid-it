@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import Anthropic from '@anthropic-ai/sdk';
-import { design } from '../server/designHandler.ts';
+import { design, validRequest } from '../server/designHandler.ts';
 
 const req = { prompt: 'a hut', w: 5, d: 5, h: 5, terrain: Array(25).fill(-1), ground: ['dirt'], contents: ['air 100%'], shape: '', facing: 'south', dimension: 'overworld' };
 const plan = JSON.stringify({ title: 'Hut', description: 'A hut.', operations: [{ kind: 'fill', x1: 0, y1: 0, z1: 0, x2: 4, y2: 0, z2: 4, block: 'minecraft:stone' }] });
@@ -17,7 +17,7 @@ const reply = (text, stop) => start
   + sse({ type: 'message_stop' });
 
 /** Runs one design against a server that answers with handler(res). */
-async function run(handler, limits, signal = new AbortController().signal) {
+async function run(handler, limits, signal = new AbortController().signal, ask = req) {
   const seen = { calls: 0, closed: false, body: null };
   const server = createServer(async (rq, res) => {
     seen.calls++;
@@ -31,7 +31,7 @@ async function run(handler, limits, signal = new AbortController().signal) {
   const client = new Anthropic({ apiKey: 'test-not-a-real-key', baseURL: `http://127.0.0.1:${server.address().port}` });
   const started = Date.now();
   try {
-    return { seen, result: await design(client, 'SYSTEM', req, signal, () => {}, limits), ms: Date.now() - started };
+    return { seen, result: await design(client, 'SYSTEM', ask, signal, () => {}, limits), ms: Date.now() - started };
   } catch (error) {
     await new Promise((ok) => setTimeout(ok, 50));
     return { seen, error, ms: Date.now() - started };
@@ -84,4 +84,16 @@ test('cancelling is not reported as a time limit', async () => {
   setTimeout(() => ac.abort(), 100);
   const { error } = await run((res) => { stream(res); res.write(start); }, undefined, ac.signal);
   assert.doesNotMatch(error.message, /stopped responding|too long/);
+});
+
+test('the thinking level and token limit are used, and only the listed ones are accepted', async () => {
+  const ask = { ...req, effort: 'high', maxTokens: 32000 };
+  const { seen } = await run((res) => { stream(res); res.end(reply(plan, 'end_turn')); }, undefined, undefined, ask);
+  assert.equal(seen.body.max_tokens, 32000);
+  assert.equal(seen.body.output_config.effort, 'high');
+  const { error } = await run((res) => { stream(res); res.end(reply(plan.slice(0, 60), 'max_tokens')); }, undefined, undefined, ask);
+  assert.match(error.message, /raise the token limit/);
+  assert.equal(validRequest(structuredClone(ask)), null);
+  assert.equal(validRequest(structuredClone(req)), null);
+  for (const bad of [{ effort: 'max' }, { effort: null }, { maxTokens: 999999 }, { maxTokens: '32000' }]) assert.equal(validRequest({ ...req, ...bad }), 'Bad request.');
 });

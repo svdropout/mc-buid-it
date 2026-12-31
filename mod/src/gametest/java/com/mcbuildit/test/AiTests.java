@@ -297,7 +297,12 @@ public final class AiTests {
         try (FakeApi api = new FakeApi(new Reply(529, Map.of("retry-after", "1"), "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}"),
                 new Reply(200, Map.of(), stream(design, "end_turn")))) {
             new OpusDesigner(api.uri()).design(FAKE_KEY, "S", request(0));
-            if (api.calls.get() != 2) h.fail("expected a retry, calls " + api.calls.get());
+            JsonObject usual = JsonParser.parseString(api.lastBody).getAsJsonObject();
+            new OpusDesigner(api.uri()).limits(OpusDesigner.Effort.HIGH, 32_000).design(FAKE_KEY, "S", request(0));
+            JsonObject set = JsonParser.parseString(api.lastBody).getAsJsonObject();
+            if (set.get("max_tokens").getAsInt() != 32000 || !set.getAsJsonObject("output_config").get("effort").getAsString().equals("high")
+                    || usual.get("max_tokens").getAsInt() != 128000) h.fail("the settings weren't sent");
+            if (api.calls.get() != 3) h.fail("expected a retry, calls " + api.calls.get());
         }
         // Checked before anything is sent.
         try {

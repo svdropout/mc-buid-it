@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.mcbuildit.ai.Design;
 import com.mcbuildit.ai.DesignPrompt;
 import com.mcbuildit.ai.DesignRequest;
+import com.mcbuildit.ClientConfig;
 import com.mcbuildit.ai.OpusDesigner;
 import com.mcbuildit.edit.Box;
 import com.mcbuildit.edit.EditService;
@@ -130,7 +131,7 @@ public final class AiFill {
             return;
         }
         List<RefImages.Ref> refs = List.copyOf(images);
-        OpusDesigner d = new OpusDesigner();
+        OpusDesigner d = new OpusDesigner().limits(ClientConfig.AI_EFFORT.get(), ClientConfig.AI_MAX_TOKENS.get());
         running = d;
         started = System.currentTimeMillis();
         status = "";

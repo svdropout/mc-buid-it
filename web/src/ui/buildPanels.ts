@@ -11,7 +11,7 @@ import { designerStatus, requestDesign } from '../build/ai';
 import { imageUrl, loadReferenceImage, type ReferenceImage } from '../build/refImage';
 import { account } from '../cloud/account';
 import { encodeMask, renderPlan, type SavedPlan } from '../library/plan';
-import { DESIGN_LIMITS, IMAGE_LIMITS, MAX_EXISTING, designChanges, type DesignRequest } from '../build/design';
+import { AI_EFFORTS, type AiEffort, DEFAULT_TOKENS, maxCost, TOKEN_LIMITS, DESIGN_LIMITS, IMAGE_LIMITS, MAX_EXISTING, designChanges, type DesignRequest } from '../build/design';
 import { describeExisting } from '../build/existing';
 import { LAND_LABELS, LandKind, REPLACE_LABELS, Replace, bboxPositions, edgePositions, fillBlock, fillLand, groundAround, guessLand } from '../build/fill';
 import { hillSurface } from '../build/hills';
@@ -148,6 +148,10 @@ export class BuildPanels {
   // Fill
   private fillKind: FillKind = 'block';
   private ai = { busy: false, abort: null as AbortController | null, lastLabel: '', lastModify: false, modify: false, model: '', images: [] as ReferenceImage[] };
+
+  /** The AI settings, remembered in this browser. */
+  private aiEffort: AiEffort = AI_EFFORTS.find((e) => e === localStorage.getItem('mcb-ai-thinking')) ?? 'medium';
+  private aiTokens = TOKEN_LIMITS.find((n) => String(n) === localStorage.getItem('mcb-ai-tokens')) ?? DEFAULT_TOKENS;
 
   private messages: Partial<Record<PanelId, string>> = {};
   /** False while the Build tab is hidden or the sidebar is collapsed: clicks then show block info. */
@@ -727,6 +731,7 @@ export class BuildPanels {
       const req: DesignRequest = {
         prompt: retry ? `${prompt}\n\n(Make a different design from last time.)` : prompt,
         w, d, h, terrain, ground: groundNames, contents, shape: this.describeShape(sel), facing, dimension: dim,
+        effort: this.aiEffort, maxTokens: this.aiTokens,
         ...(this.ai.images.length ? { images: this.ai.images.map((i) => i.send) } : {}),
         ...(existing ? { existing } : {}),
       };
@@ -926,6 +931,12 @@ export class BuildPanels {
           <button data-act="preset-cave">Cave</button>
           <button data-act="preset-garden">Garden</button>
         </div>
+        <div class="row" title="How much AI thinks before it writes a design. High can give better designs, but takes longer, costs more, and is likelier to reach the token or 14-minute limit.">
+          <span class="lbl">Thinking</span><select name="ai-effort"><option value="medium">Medium</option><option value="high">High</option></select>
+        </div>
+        <div class="row" title="The most AI may think and write for one design. A design that reaches the limit fails and still counts. Big, detailed areas need 128,000.">
+          <span class="lbl">Token limit</span><select name="ai-tokens">${TOKEN_LIMITS.map((n) => `<option value="${n}">${n.toLocaleString('en-US')} (up to ${maxCost(n)})</option>`).join('')}</select>
+        </div>
         <div class="ai-status cap"></div>
       </div>
       <div class="fill-pane" data-pane="library" hidden>
@@ -1031,6 +1042,8 @@ export class BuildPanels {
       }
       return;
     } else if (name === 'ai-modify') this.ai.modify = el.checked;
+    else if (name === 'ai-effort') { this.aiEffort = el.value as AiEffort; localStorage.setItem('mcb-ai-thinking', el.value); }
+    else if (name === 'ai-tokens') { this.aiTokens = Number(el.value); localStorage.setItem('mcb-ai-tokens', el.value); }
     else if (name === 'f-land-shape') { /* refresh() describes it */ }
     else if (name.startsWith('t-')) this.updateGhost();
     else if (name === 'p-lib') { this.libId = el.value; this.loadLibraryClip(); }
@@ -1083,6 +1096,8 @@ export class BuildPanels {
     this.q('fill', '.land-info').textContent = this.input('fill', 'f-land-shape').value === 'hills'
       ? 'Makes rolling hills that join the ground around the selection: grass (or sand, snow…) on top, dirt, then stone.'
       : 'Fills the whole selection with ground: grass (or sand, snow…) where it meets open air, dirt, then stone.';
+    this.input('fill', 'ai-effort').value = this.aiEffort;
+    this.input('fill', 'ai-tokens').value = String(this.aiTokens);
     this.q('fill', '.ai-presets').hidden = this.ai.modify; // they're for something new
     this.input('fill', 'ai-prompt').placeholder = this.ai.modify ? 'What should AI change? E.g. add a second floor with a balcony' : 'What should AI make in the selection?';
 

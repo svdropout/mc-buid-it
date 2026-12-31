@@ -11,7 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import Anthropic from '@anthropic-ai/sdk';
 import { designerSystemPrompt, modifyPrompt } from './prompts.js';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
-import { DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, IMAGE_LIMITS, isDesignImage, MAX_EXISTING, sanitizeDesign } from '../src/build/designSchema.js';
+import { AI_EFFORTS, DEFAULT_TOKENS, DESIGN_LIMITS, Design, type DesignEvent, type DesignQuota, type DesignRequest, IMAGE_LIMITS, isDesignImage, MAX_EXISTING, sanitizeDesign, TOKEN_LIMITS } from '../src/build/designSchema.js';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -25,12 +25,6 @@ export interface ServerEnv {
 
 /** Opus designs each user can run per UTC day. */
 export const DAILY_DESIGNS = 20;
-
-/**
- * Most tokens one design may use. Thinking counts too, so a big area needs far more than its build
- * plan does. This is the model's maximum.
- */
-const MAX_TOKENS = 128_000;
 
 /**
  * When to give up on a design: after this long with no data at all (Claude sends keep-alives while
@@ -79,7 +73,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return Buffer.concat(parts).toString('utf8');
 }
 
-function validRequest(r: DesignRequest): string | null {
+export function validRequest(r: DesignRequest): string | null {
   if (!r || typeof r.prompt !== 'string' || !r.prompt.trim()) return 'Describe what to build.';
   if (r.prompt.length > 4000) return 'The request is too long. Keep it under 4,000 characters.';
   if (!Number.isInteger(r.w) || !Number.isInteger(r.d) || !Number.isInteger(r.h)) return 'Bad build area.';
@@ -93,6 +87,8 @@ function validRequest(r: DesignRequest): string | null {
   }
   if (typeof r.shape !== 'string' || r.shape.length > 2000 || typeof r.dimension !== 'string' || r.dimension.length > 40) return 'Bad request.';
   if (!['north', 'south', 'east', 'west'].includes(r.facing)) return 'Bad request.';
+  if (r.effort !== undefined && !AI_EFFORTS.includes(r.effort)) return 'Bad request.';
+  if (r.maxTokens !== undefined && !TOKEN_LIMITS.includes(r.maxTokens)) return 'Bad request.';
   if (r.existing !== undefined) {
     if (typeof r.existing !== 'string' || !/^[a-z0-9_:.,=[\]/\- \n]+$/.test(r.existing)) return 'Bad request.';
     if (r.existing.length > MAX_EXISTING) return 'There\'s too much detail in the selection to send to AI. Select a smaller part of the build.';
@@ -146,9 +142,10 @@ export async function design(baseClient: Anthropic, system: string, req: DesignR
   try {
     const stream = client.beta.messages.stream({
       model: MODEL,
-      max_tokens: MAX_TOKENS,
+      // Thinking counts too, so a big area needs far more than its build plan does.
+      max_tokens: req.maxTokens ?? DEFAULT_TOKENS,
       thinking: { type: 'adaptive' },
-      output_config: { effort: 'medium', format: { type, schema } },
+      output_config: { effort: req.effort ?? 'medium', format: { type, schema } },
       // If a safety classifier declines, retry on a fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
@@ -170,7 +167,7 @@ export async function design(baseClient: Anthropic, system: string, req: DesignR
     const msg = await stream.finalMessage();
 
     if (msg.stop_reason === 'refusal') throw new Error('The model declined this request. Try rewording it.');
-    if (msg.stop_reason === 'max_tokens') throw new Error('The design was too long and got cut off. Try a smaller area or a simpler request.');
+    if (msg.stop_reason === 'max_tokens') throw new Error(`The design was too long and got cut off. Try a smaller area or a simpler request${(req.maxTokens ?? DEFAULT_TOKENS) < DEFAULT_TOKENS ? ', or raise the token limit' : ''}.`);
     const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
     const parsed = Design.safeParse(JSON.parse(text));
     if (!parsed.success) throw new Error('The model returned a design in the wrong format. Try again.');

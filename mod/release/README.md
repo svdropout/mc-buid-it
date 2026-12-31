@@ -156,6 +156,13 @@ account (usually a few cents). MC Build It never comes with a key.
    paste the key, and save. Settings then shows
    only the first and last few characters.
 
+The same screen has two settings for AI designs:
+
+- **Thinking**: Medium or High. High can give better designs, but takes longer and costs more.
+- **Token Limit**: the most AI may think and write for one design (32,000, 64,000 or 128,000). It
+  shows what that can cost. A design that reaches the limit fails and is still billed, and big,
+  detailed areas need 128,000.
+
 The key is saved in your user folder (`~/.mcbuildit/anthropic-key` on Mac and Linux,
 `C:\Users\<you>\.mcbuildit\anthropic-key` on Windows), not in the Minecraft profile. That way it
 is never included when you export or share a modpack. On Mac and Linux only your user account can
