@@ -1,5 +1,4 @@
-// Panel icons from the Figma design (Updated Panel Design → Panel Icon / Chevron). They use
-// currentColor, so they follow the text color (dimmed when a panel is disabled).
+// Panel icons. They use currentColor, so they follow the text color (dimmed when a panel is disabled).
 
 const svg = (d: string, size = 20) =>
   `<svg width="20" height="20" viewBox="0 0 ${size} ${size}" fill="none" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
@@ -25,7 +24,7 @@ export const ICONS = {
   open: svg('M10 13L4 7H16L10 13Z'),
   closed: svg('M7 16V4L13 10L7 16Z'),
   close: svg('M5.4 4.2L10 8.8L14.6 4.2L15.8 5.4L11.2 10L15.8 14.6L14.6 15.8L10 11.2L5.4 15.8L4.2 14.6L8.8 10L4.2 5.4Z'),
-  // Side panel collapse control (Figma "Arrow Menu"): hide / show.
+  // Side panel collapse control: hide / show.
   sideOpen: svg('M11.6667 14.1667V5.83333L7.5 10L11.6667 14.1667ZM13.3333 17.5H15V2.5H13.3333V17.5Z'),
   sideClosed: svg('M7.5 17.5V2.5H9.16667V17.5H7.5ZM10.8333 14.1667V5.83333L15 10L10.8333 14.1667Z'),
 };

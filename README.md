@@ -39,3 +39,14 @@ sh release/make-release.sh      # the zip for players, in build/dist/
 
 From 0.4 on, the same first two numbers mean the same features in both: web 0.4.x and mod 0.4.x
 match. The last number is for fixes and can differ.
+
+## Contributing
+
+Bugs and ideas are welcome as issues. Pull requests are limited to collaborators. See
+[CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) to report a security problem.
+
+## License
+
+MIT, for the whole project: the website, the mod and the shared files. See [LICENSE](LICENSE).
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
