@@ -189,7 +189,9 @@ ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 Then restart `npm run dev`. Step-by-step instructions are in [API-KEY.md](API-KEY.md). Each
-design is one Opus 5.5 request (high effort, adaptive thinking, structured JSON output).
+design is one Opus 5.5 request (medium effort, adaptive thinking, structured JSON output, at most
+128,000 tokens including thinking). A design is stopped after 2 minutes without any data, or 14
+minutes in total (Railway ends every request at 15). See `TIME_LIMITS` in `server/designHandler.ts`.
 
 When accounts are set up (a `DATABASE_URL`, see below), designs need a signed-in user and each
 user gets **20 per day**. Without a database (plain local use) there's no sign-in and no limit.

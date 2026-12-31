@@ -264,9 +264,9 @@ public final class AiTests {
             if (!"server-side-fallback-2026-07-01".equals(api.lastHeaders.get("anthropic-beta"))) h.fail("beta " + api.lastHeaders.get("anthropic-beta"));
             JsonObject body = JsonParser.parseString(api.lastBody).getAsJsonObject();
             if (!body.get("model").getAsString().equals("claude-opus-5-5") || !body.get("stream").getAsBoolean()
-                    || body.get("max_tokens").getAsInt() != 64000 || !body.get("fallbacks").getAsString().equals("default")
+                    || body.get("max_tokens").getAsInt() != 128000 || !body.get("fallbacks").getAsString().equals("default")
                     || !body.getAsJsonObject("thinking").get("type").getAsString().equals("adaptive")
-                    || !body.getAsJsonObject("output_config").get("effort").getAsString().equals("high")
+                    || !body.getAsJsonObject("output_config").get("effort").getAsString().equals("medium")
                     || !body.getAsJsonObject("output_config").getAsJsonObject("format").get("type").getAsString().equals("json_schema")
                     || !body.get("system").getAsString().equals("SYSTEM")) h.fail("request body " + api.lastBody.substring(0, 300));
             JsonArray content = body.getAsJsonArray("messages").get(0).getAsJsonObject().getAsJsonArray("content");
@@ -355,6 +355,54 @@ public final class AiTests {
             }
         } finally {
             server.stop(0);
+        }
+        h.succeed();
+    }
+
+    /** A server that never answers, goes quiet partway, or only ever sends keep-alives. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void givesUpWhenItTakesTooLong(GameTestHelper h) throws Exception {
+        String start = sse("message_start", "{\"type\":\"message_start\",\"message\":{\"model\":\"claude-opus-5-5\",\"usage\":{\"input_tokens\":1}}}");
+        String ping = sse("ping", "{\"type\":\"ping\"}");
+        for (String how : new String[] {"never answers", "goes quiet", "only pings"}) {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            var pool = java.util.concurrent.Executors.newCachedThreadPool();
+            server.createContext("/v1/messages", ex -> {
+                ex.getRequestBody().readAllBytes();
+                try {
+                    if (how.equals("never answers")) Thread.sleep(8000);
+                    ex.sendResponseHeaders(200, 0);
+                    OutputStream o = ex.getResponseBody();
+                    o.write(start.getBytes(StandardCharsets.UTF_8));
+                    o.flush();
+                    for (int i = 0; i < 80; i++) {
+                        Thread.sleep(100);
+                        if (how.equals("only pings")) {
+                            o.write(ping.getBytes(StandardCharsets.UTF_8));
+                            o.flush();
+                        }
+                    }
+                } catch (InterruptedException ignored) {
+                }
+                ex.close();
+            });
+            server.setExecutor(pool);
+            server.start();
+            long t0 = System.currentTimeMillis();
+            try {
+                // Keep-alives count as data, so that one runs until the total limit.
+                new OpusDesigner(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/messages"),
+                        java.time.Duration.ofMillis(600), java.time.Duration.ofMillis(1800)).design(FAKE_KEY, "S", request(0));
+                h.fail(how + ": should give up");
+            } catch (OpusDesigner.Failure e) {
+                long ms = System.currentTimeMillis() - t0;
+                boolean pings = how.equals("only pings");
+                if (!e.getMessage().contains(pings ? "took too long" : "stopped responding")) h.fail(how + ": " + e.getMessage());
+                if (ms > 4000 || pings && ms < 1500) h.fail(how + ": gave up after " + ms + " ms");
+            } finally {
+                server.stop(0);
+                pool.shutdownNow();
+            }
         }
         h.succeed();
     }

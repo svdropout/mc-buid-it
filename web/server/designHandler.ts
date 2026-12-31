@@ -26,6 +26,19 @@ export interface ServerEnv {
 /** Opus designs each user can run per UTC day. */
 export const DAILY_DESIGNS = 20;
 
+/**
+ * Most tokens one design may use. Thinking counts too, so a big area needs far more than its build
+ * plan does. This is the model's maximum.
+ */
+const MAX_TOKENS = 128_000;
+
+/**
+ * When to give up on a design: after this long with no data at all (Claude sends keep-alives while
+ * it thinks), or this long in total. Railway cuts every request off at 15 minutes, so the total
+ * stays under that to leave time to say what happened. The mod has the same silence limit.
+ */
+export const TIME_LIMITS = { silentMs: 2 * 60_000, totalMs: 14 * 60_000 };
+
 // The system prompt is in shared/prompts/designer-system.md (see server/prompts.ts).
 
 /** The user message (the mod's DesignRequest.describe()). */
@@ -97,17 +110,45 @@ function validRequest(r: DesignRequest): string | null {
   return null;
 }
 
-async function design(client: Anthropic, system: string, req: DesignRequest, signal: AbortSignal, send: (e: DesignEvent) => void): Promise<{ design: Design; usage: { input: number; output: number } }> {
+/** fetch, calling onData for every piece of the reply (the SDK doesn't pass on keep-alives). */
+function watchedFetch(onData: () => void): typeof fetch {
+  return async (input, init) => {
+    onData();
+    const res = await fetch(input, init);
+    onData();
+    if (!res.body) return res;
+    const body = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, out) { onData(); out.enqueue(chunk); },
+    }));
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  };
+}
+
+export async function design(baseClient: Anthropic, system: string, req: DesignRequest, signal: AbortSignal, send: (e: DesignEvent) => void, limits = TIME_LIMITS): Promise<{ design: Design; usage: { input: number; output: number } }> {
   const started = Date.now();
   let phase: 'thinking' | 'writing' = 'thinking';
   let chars = 0;
   const tick = setInterval(() => send({ type: 'progress', phase, chars, seconds: Math.round((Date.now() - started) / 1000) }), 1000);
+  // Stops the request, and the paying for it, when a time limit runs out.
+  const stop = new AbortController();
+  let gaveUp = '';
+  const giveUp = (why: string) => { gaveUp ||= why; stop.abort(); };
+  const total = setTimeout(() => giveUp('The design took too long and was stopped. Try a smaller area or a simpler request.'), limits.totalMs);
+  let silent: ReturnType<typeof setTimeout> | undefined;
+  const heard = () => {
+    clearTimeout(silent);
+    silent = setTimeout(() => giveUp('Claude stopped responding, so the design was stopped. Try again.'), limits.silentMs);
+  };
+  heard();
+  const client = baseClient.withOptions({ fetch: watchedFetch(heard) });
+  // Without the SDK's own parsing, which fails on a cut-off design before stop_reason can be checked.
+  const { type, schema } = betaZodOutputFormat(Design);
   try {
     const stream = client.beta.messages.stream({
       model: MODEL,
-      max_tokens: 64000,
+      max_tokens: MAX_TOKENS,
       thinking: { type: 'adaptive' },
-      output_config: { effort: 'high', format: betaZodOutputFormat(Design) },
+      output_config: { effort: 'medium', format: { type, schema } },
       // If a safety classifier declines, retry on a fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
@@ -124,7 +165,7 @@ async function design(client: Anthropic, system: string, req: DesignRequest, sig
           ]
           : describe(req),
       }],
-    }, { signal });
+    }, { signal: AbortSignal.any([signal, stop.signal]) });
     stream.on('text', (delta) => { phase = 'writing'; chars += delta.length; });
     const msg = await stream.finalMessage();
 
@@ -135,8 +176,12 @@ async function design(client: Anthropic, system: string, req: DesignRequest, sig
     if (!parsed.success) throw new Error('The model returned a design in the wrong format. Try again.');
     const { design: clean } = sanitizeDesign(parsed.data, req.w, req.d, req.h);
     return { design: clean, usage: { input: msg.usage.input_tokens, output: msg.usage.output_tokens } };
+  } catch (err) {
+    throw gaveUp && !signal.aborted ? new Error(gaveUp) : err;
   } finally {
     clearInterval(tick);
+    clearTimeout(total);
+    clearTimeout(silent);
   }
 }
 
