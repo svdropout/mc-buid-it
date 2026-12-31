@@ -110,7 +110,7 @@ footer{color:var(--mute);font-size:14px;margin-top:28px}
 <tbody>
 <tr><td>Website <span class="tag live">live</span></td><td>0.4.1</td><td>Railway, behind the site passcode</td><td>Pushing <code>main</code></td></tr>
 <tr><td>Website <span class="tag">preview</span></td><td>0.4.1</td><td>Railway, behind a passcode, with its own database</td><td>Pushing <code>refactor</code></td></tr>
-<tr><td>Mod <span class="tag">pre-release</span></td><td>0.4.1</td><td><a href="https://github.com/svdropout/mc-buildit/releases/tag/mcbuildit-v0.4.1">GitHub release</a>, for Minecraft 1.21.1 with NeoForge 21.1</td><td>The release script, then <code>gh release create</code></td></tr>
+<tr><td>Mod <span class="tag">pre-release</span></td><td>0.4.1</td><td><a href="https://github.com/svdropout/mc-build-it/releases/tag/mcbuildit-v0.4.1">GitHub release</a>, for Minecraft 1.21.1 with NeoForge 21.1</td><td>The release script, then <code>gh release create</code></td></tr>
 </tbody></table>
 <p class="after">Work happens on a branch, goes to <code>refactor</code> to try on the preview, then is merged into <code>main</code>. From 0.4 on, the same first two numbers mean the same features in both versions. The last number is for fixes and can differ.</p>
 </div></section>
@@ -145,7 +145,7 @@ footer{color:var(--mute);font-size:14px;margin-top:28px}
 <table class="stack">
 <thead><tr><th>Issue</th><th>Title</th><th>Status</th></tr></thead>
 <tbody id="open"></tbody></table>
-<p class="after">Everything else is closed. <a href="https://github.com/svdropout/mc-buildit/issues">GitHub Issues</a> is the backlog. Labels: <code>mod</code> / <code>website</code>, <code>bug</code> / <code>enhancement</code>, <code>P1 - next</code>, <code>P2 - soon</code>, <code>P3 - later</code>, <code>needs review</code>.</p>
+<p class="after">Everything else is closed. <a href="https://github.com/svdropout/mc-build-it/issues">GitHub Issues</a> is the backlog. Labels: <code>mod</code> / <code>website</code>, <code>bug</code> / <code>enhancement</code>, <code>P1 - next</code>, <code>P2 - soon</code>, <code>P3 - later</code>, <code>needs review</code>.</p>
 </div></section>
 
 <section class="band alt" id="build"><div class="in">
@@ -174,14 +174,14 @@ sh release/make-release.sh    # zip in build/dist/</code></pre>
 <div class="card"><h3>Releasing the mod</h3><p>Set the version in <code>mod/gradle.properties</code>, <code>web/package.json</code> and <code>package-lock.json</code>. Add "What's new" to <code>mod/release/README.md</code>. Run the release script, merge into <code>main</code>, then run <code>gh release create mcbuildit-vX.Y.Z</code> with <code>--target main --prerelease</code>.</p></div>
 <div class="card"><h3>Self-test world</h3><p><code>runSelftest</code> needs a world at <code>mod/run/saves/selftest</code>. Results are <code>SELFTEST</code> lines in the log, and screenshots go in <code>mod/run/screenshots/</code>. Keep the mouse off the window while it runs.</p></div>
 </div>
-<footer><p>Bugs, ideas and how changes are made: <a href="https://github.com/svdropout/mc-buildit/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>. The code is under the MIT license.</p><p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p></footer>
+<footer><p>Bugs, ideas and how changes are made: <a href="https://github.com/svdropout/mc-build-it/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>. The code is under the MIT license.</p><p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p></footer>
 </div></section>
 
 <script>
 {
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const put=(id,h)=>document.getElementById(id).innerHTML=h;
-const repo='https://github.com/svdropout/mc-buildit/';
+const repo='https://github.com/svdropout/mc-build-it/';
 const Y='✓',N='–';
 const feat=[
 ['Selecting'],

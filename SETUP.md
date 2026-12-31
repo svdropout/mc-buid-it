@@ -25,8 +25,8 @@ Worlds are opened in the visitor's browser and never uploaded.
 You need [Node.js](https://nodejs.org) 22 or later, Git, and access to the GitHub repo.
 
 ```bash
-git clone https://github.com/svdropout/mc-buildit.git
-cd mc-buildit
+git clone https://github.com/svdropout/mc-build-it.git
+cd mc-build-it
 npm install
 npm run dev
 ```
