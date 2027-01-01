@@ -35,7 +35,7 @@ Work happens on a branch, goes to `refactor` to try on the preview, then is merg
 
 | Feature | Mod | Website |
 | --- | --- | --- |
-| Click a block to place the box, or right-click to put its corner in the air | ✓ | ✓ |
+| Right-click a block to place the box, or Alt+right-click to put its corner in the air | ✓ | ✓ |
 | Resize with keys or exact Corner and Size fields; the anchor corner stays put | ✓ | ✓ |
 | White outline, yellow anchor, cyan corners, inverted mouse target | ✓ | ✓ |
 

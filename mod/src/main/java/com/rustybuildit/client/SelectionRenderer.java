@@ -211,9 +211,10 @@ public final class SelectionRenderer {
         List<Tint> tints = new ArrayList<>();
         Vec3 cam = e.getCamera().getPosition();
         AABB target = null;
-        if (mc.screen == null) {
-            // The block you'd pick as the corner.
-            BlockHitResult hit = BuildInput.crosshairHit(mc);
+        BuildInput.drawnTan = 1 / e.getProjectionMatrix().m11();
+        if (mc.screen == null || mc.screen instanceof BuildScreen) {
+            // The block you'd pick as the corner: under the crosshair or, beside the panel, the mouse.
+            BlockHitResult hit = mc.screen instanceof BuildScreen s ? s.target() : BuildInput.crosshairHit(mc);
             if (hit != null) {
                 AABB box = new AABB(hit.getBlockPos()).inflate(0.005);
                 selection.add(new Outline(box, 1f, 1f, 1f, 1f));

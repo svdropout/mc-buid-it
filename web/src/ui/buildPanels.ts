@@ -1,8 +1,8 @@
 // The editing panels in the Build tab: Select, Transform and Fill, plus the Undo / Redo /
 // Save to world buttons in the top bar.
 //
-// Select is one box, placed and sized the way the mod does it (see build/box.ts): a click puts
-// its corner, the anchor, in front of the block you click, and it grows away from you. It also has
+// Select is one box, placed and sized the way the mod does it (see build/box.ts): a right-click puts
+// its corner, the anchor, in front of that block, and it grows away from you. It also has
 // Copy, Cut, Clear and Paste. Transform and Fill need a selection. Fill fills it (Block, Land, AI)
 // or places a library item. What's pasted or placed starts at the anchor. While the Build tab is shown, clicks
 // in the 3D view place the box and the mod's shortcuts work.
@@ -75,7 +75,7 @@ const PRESETS: Record<string, string> = {
 
 const REPLACE_SHORT: Record<Replace, string> = { all: 'Everything', empty: 'Only empty space', solid: 'Only solid blocks' };
 const ROTATIONS = '<option value="0">0°</option><option value="90">90° ↻</option><option value="180">180°</option><option value="270">90° ↺</option>';
-const NEEDS_SELECTION = 'Select a region first (click a block in the world).';
+const NEEDS_SELECTION = 'Select a region first (right-click a block in the world).';
 /** Size of a new selection box (width, height, depth) and the longest side allowed. */
 const DEFAULT_SIZE: [number, number, number] = [9, 7, 9];
 const MAX_SIDE = 512;
@@ -205,14 +205,14 @@ export class BuildPanels {
     return this.shown ? 'shape' : null;
   }
 
-  /** Handles a click in the 3D view; false if no panel wants it. */
+  /** Handles a right-click on a block in the 3D view; false if no panel wants it. */
   handleClick(p: BlockPick | null): boolean {
     if (!this.clickMode) return false;
     if (p) this.placeCorner({ x: p.x + p.face[0], y: p.y + p.face[1], z: p.z + p.face[2] });
     return true;
   }
 
-  /** Handles a right-click in the 3D view: the corner goes on that block of air. */
+  /** Handles Alt+right-click in the 3D view: the corner goes on that block of air. */
   handleAirClick(p: Point): void {
     if (this.clickMode) this.placeCorner(p);
   }
@@ -236,7 +236,7 @@ export class BuildPanels {
     this.panels.fill.setOpen(true);
     if (!this.selection) {
       const name = this.deps.library.get(id)?.name ?? 'the item';
-      this.messages.select = `Click a block in the world where "${name}" should go: it starts at the selection's yellow corner, from Fill → Library.`;
+      this.messages.select = `Right-click a block in the world where "${name}" should go: it starts at the selection's yellow corner, from Fill → Library.`;
       this.panels.select.setOpen(true);
     }
     (this.selection ? this.panels.fill : this.panels.select).el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -251,7 +251,7 @@ export class BuildPanels {
     this.messages.fill = text;
     this.panels.fill.setOpen(true);
     if (!this.selection) { // Fill opens once there's a selection
-      this.messages.select = `${text} Click a block in the world to select where.`;
+      this.messages.select = `${text} Right-click a block in the world to select where.`;
       this.panels.select.setOpen(true);
     }
     (this.selection ? this.panels.fill : this.panels.select).el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -1129,8 +1129,8 @@ export class BuildPanels {
     const shown = s && { ...s, ...anchorOf(s, this.facing) };
     for (const k of ['x', 'y', 'z', 'sx', 'sy', 'sz'] as const) this.setValue('select', `s-${k}`, shown ? shown[k] : '');
     this.q('select', '.sel-hint').textContent = this.away
-      ? `Your selection is in ${DIM_LABEL[this.away.dim] === 'The End' ? 'The End' : `the ${DIM_LABEL[this.away.dim]}`}. Numpad 0, or Places → Your selection, flies back to it. Click a block to select here instead.`
-      : `Click a block to put the ${s ? 'yellow' : 'selection\'s'} corner on it, or right-click to put it in the air. The box grows away from you.`;
+      ? `Your selection is in ${DIM_LABEL[this.away.dim] === 'The End' ? 'The End' : `the ${DIM_LABEL[this.away.dim]}`}. Numpad 0, or Places → Your selection, flies back to it. Right-click a block to select here instead.`
+      : `Right-click a block to put the ${s ? 'yellow' : 'selection\'s'} corner on it, or Alt+right-click to put it in the air. Drag to look around. The box grows away from you.`;
     this.q('select', '.sel-keys').textContent = this.keysMove
       ? 'Numpad 7/4, 8/5, 9/6 move the corner (Shift: 5 blocks). Numpad 1 switches to sizing.'
       : 'Numpad 7/4 width, 8/5 height, 9/6 depth (Shift: 5 blocks). Numpad 1 switches to moving the corner.';
@@ -1183,7 +1183,7 @@ export class BuildPanels {
       const fit = to.sx === sel.sx && to.sy === sel.sy && to.sz === sel.sz;
       const a = anchorOf(sel, this.facing);
       where.textContent = `Starts at the selection's yellow corner (${a.x}, ${a.y}, ${a.z}), filling ${to.sx}×${to.sy}×${to.sz}`
-        + (fit ? ', the same size as the selection.' : ` (the selection is ${sel.sx}×${sel.sy}×${sel.sz}). Click a block to change where.`);
+        + (fit ? ', the same size as the selection.' : ` (the selection is ${sel.sx}×${sel.sy}×${sel.sz}). Right-click a block to change where.`);
     } else where.textContent = '';
     where.hidden = !where.textContent;
     this.q('fill', '.place-ctl').hidden = !to;

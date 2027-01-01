@@ -445,7 +445,10 @@ public final class ClientSelfTest {
             case 1335 -> nearShot(mc, "27-target-third-block", true);
             case 1336 -> near(mc, -0.5);
             case 1346 -> nearShot(mc, "28-target-inside", false);
-            default -> { if (t >= 1350) keySteps(mc, t - 1350); }
+            default -> {
+                if (t >= 1422) keySteps(mc, t - 1422);
+                else if (t >= 1350 && Minecraft.ON_OSX) mouseSteps(mc, t - 1350);
+            }
         }
     }
 
@@ -462,6 +465,69 @@ public final class ClientSelfTest {
 
     private static KeyStep step(String name, int key, boolean cmd, boolean shift, java.util.function.BooleanSupplier check) {
         return new KeyStep(name, key, cmd, shift, () -> {}, check);
+    }
+
+    /** A mouse click with the panel closed, the way the game passes it on. */
+    private static void click(int button) {
+        net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.MOUSE.getOrCreate(button));
+    }
+
+    private static BlockPos anchor() {
+        return ClientBuild.selection == null ? null : ClientBuild.anchorOf(ClientBuild.selection, ClientBuild.facing);
+    }
+
+    private static com.rustybuildit.edit.Box boxWas;
+    private static float yawWas;
+    private static BlockPos wantAnchor;
+
+    /** Left never selects; right puts the anchor on the block, Alt+right in the air. Steps of 12 ticks. */
+    private static void mouseSteps(Minecraft mc, int n) {
+        int i = n / 12, k = n % 12;
+        boolean panel = i >= 3;
+        BlockPos stone = targetRow.offset(3, 0, 5);
+        double mx = mc.getWindow().getGuiScaledWidth() * 0.7, my = mc.getWindow().getGuiScaledHeight() * 0.5;
+        if (k == 0) {
+            near(mc, 6);
+            if (i == 0) ClientBuild.selection = null;
+            if (i == 3) mc.setScreen(new BuildScreen());
+            if (i == 2 || i == 5) MacKeys.alt(true);
+            if (i == 3) selectStones();
+            boxWas = ClientBuild.selection;
+            yawWas = mc.player.getYRot();
+        } else if (k == 5) {
+            var eye = mc.gameRenderer.getMainCamera().getPosition();
+            if (!panel) {
+                wantAnchor = i == 2 ? com.rustybuildit.client.BuildInput.airPoint(mc, eye, new Vec3(0, 0, 1)) : stone.north();
+                click(i == 0 ? 0 : 1);
+            } else if (i == 3) {
+                mc.screen.mouseClicked(mx, my, 0);
+                mc.screen.mouseDragged(mx + 40, my, 0, 40, 0);
+                mc.screen.mouseReleased(mx + 40, my, 0);
+                // Nothing held any more: moving on doesn't turn.
+                float turned = mc.player.getYRot();
+                mc.screen.mouseDragged(mx + 80, my, 0, 40, 0);
+                if (mc.player.getYRot() != turned) yawWas = mc.player.getYRot();
+            } else {
+                var hit = com.rustybuildit.client.BuildInput.mouseHit(mc, mx, my);
+                wantAnchor = i == 5 ? com.rustybuildit.client.BuildInput.airPoint(mc, eye, com.rustybuildit.client.BuildInput.mouseDir(mc, mx, my))
+                        : hit == null ? null : hit.getBlockPos().relative(hit.getDirection());
+                mc.screen.mouseClicked(mx, my, 1);
+                mc.screen.mouseDragged(mx + 40, my, 1, 40, 0);
+                mc.screen.mouseReleased(mx + 40, my, 1);
+            }
+        } else if (k == 11) {
+            if (i == 2 || i == 5) MacKeys.alt(false);
+            boolean same = java.util.Objects.equals(boxWas, ClientBuild.selection), turned = mc.player.getYRot() != yawWas;
+            boolean ok = switch (i) {
+                case 0 -> ClientBuild.selection == null;
+                case 3 -> same && turned;
+                default -> wantAnchor != null && wantAnchor.equals(anchor()) && !turned;
+            };
+            String[] names = {"closed: left never selects", "closed: right sets the anchor", "closed: Alt+right, in the air",
+                    "panel: left-drag looks, never selects", "panel: right sets the anchor", "panel: Alt+right, in the air"};
+            RustyBuildIt.LOG.info("SELFTEST mouse {} want={} anchor={} turned={} {}", names[i], wantAnchor, anchor(), turned, ok ? "OK" : "WRONG");
+            if (i == 5) mc.setScreen(null);
+        }
     }
 
     /** Whether the two stones in the row are there (or both gone). */
@@ -497,6 +563,7 @@ public final class ClientSelfTest {
     private static void keySteps(Minecraft mc, int n) {
         if (keySteps == null) {
             keySteps = new java.util.ArrayList<>();
+            mc.options.pauseOnLostFocus = false; // another window in front would stop the flying
             if (Minecraft.ON_OSX) {
                 near(mc, 3);
                 addEdits(mc, "closed:");

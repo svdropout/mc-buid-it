@@ -65,12 +65,12 @@ which are open, except Select, which starts closed each time. The
 arrow at the right of the tabs shrinks the side panel to a thin strip to give the 3D view more
 room; click it again to bring the panel back.
 
-- **Select** is always available. While the Build tab is shown, clicks in the 3D view place
-  the selection; on the other tabs a click shows the block's details.
+- **Select** is always available. While the Build tab is shown, right-clicks in the 3D view
+  place the selection (a tap on a touch screen) and the left button only looks around; on the other tabs a click shows the block's details.
 - **Transform** and **Fill** are greyed out until a region is selected.
 
-**Select** is one box, placed the way the mod does it. Click a block and the box's corner (the
-yellow anchor) goes on it; the box grows to your left, up and away from you. Right-click puts
+**Select** is one box, placed the way the mod does it. Right-click a block and the box's corner (the
+yellow anchor) goes on it; the box grows to your left, up and away from you. Alt+right-click puts
 the corner in the air, 4 blocks out or just before a wall. **Corner** and **Size** set it exactly;
 resizing leaves the anchor where it is. **Deselect** removes it. The selection stays in its
 dimension when you switch to another, and can be edited again once you're back.
@@ -114,7 +114,7 @@ the **Library**:
   so it's handy for filling holes.
 - **AI:** describe what to make (house, tower, cave, garden, or anything else). Claude Opus
   5.5 designs it to fit the selected volume, the terrain and what's in there now, and only
-  places blocks inside the selection. To build on the ground, click the ground; for
+  places blocks inside the selection. To build on the ground, right-click the ground; for
   a cave, set the corner underground. **Try another design** swaps in a new one.
   Tick **Update existing blocks** to change what's already there: Opus sees every block in the
   selection and changes only what you ask for. The blocks are sent as text, up to 100,000
@@ -139,7 +139,7 @@ Save builds once and place them in any world.
 3. **Corner:** the gold block is the item's lowest corner (its bottom north-west block, with +X east,
    +Y up, +Z south). When placed, the item starts at the selection's yellow corner.
 4. **Place:** press **Place in world** (or choose the item in **Fill → Library** in the Build
-   tab). Click a block in the world to put the selection there; the item starts at the
+   tab). Right-click a block in the world to put the selection there; the item starts at the
    selection's yellow corner. Rotate/flip if you like, then **Place**.
 
 **Reference images.** In **Fill → AI**, press **Add reference images…** (or drop pictures on

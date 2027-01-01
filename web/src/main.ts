@@ -522,11 +522,9 @@ function showToast(text: string): void {
   toastTimer = window.setTimeout(() => { toast.hidden = true; }, 3000);
 }
 
-// On the Build tab a click in the world places the selection; otherwise it shows the block.
-viewer.onBlockClick = (p) => {
-  if (build.handleClick(p)) showCard(null);
-  else showCard(p);
-};
+// On the Build tab a right-click in the world places the selection; elsewhere a click shows the block.
+viewer.onBlockClick = (p) => showCard(p);
+viewer.onAnchorClick = (p) => { if (build.handleClick(p)) showCard(null); };
 viewer.onAirClick = (p) => build.handleAirClick(p);
 viewer.onKey = (e) => build.handleKey(e);
 card.addEventListener('click', async (e) => {

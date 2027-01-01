@@ -31,7 +31,7 @@ WHAT IT ADDS
 
 Build mode
 - /gamemode build: fly through blocks and edit the world around you.
-- Left-click a block to start a selection. Resize it with the number pad, or type an exact position and size.
+- Right-click a block to start a selection. Resize it with the number pad, or type an exact position and size.
 - Any other game mode, such as /gamemode creative, takes you back out.
 
 Editing
@@ -65,7 +65,7 @@ GETTING STARTED
 
 1. Open a world with cheats on.
 2. Type /gamemode build.
-3. Left-click a block to start a selection.
+3. Right-click a block to start a selection.
 4. Press Ctrl+B (Cmd+B on a Mac) to open the panel.
 5. Press the ? on the panel to see all the controls. You can change the keys in Options > Controls.
 

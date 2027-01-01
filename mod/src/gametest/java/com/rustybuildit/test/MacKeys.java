@@ -29,6 +29,11 @@ final class MacKeys {
         if (shift) event("flagsChanged:", SHIFT_KEY, false, 0);
     }
 
+    /** Holds or lets go of Alt (Option). */
+    static void alt(boolean down) {
+        event("flagsChanged:", 58, down, down ? 0x80020 : 0);
+    }
+
     private static void event(String method, int key, boolean down, long flags) {
         long cg = JNI.invokePPPP(0L, key, down ? 1 : 0, CG.getFunctionAddress("CGEventCreateKeyboardEvent"));
         if (method.startsWith("flags")) JNI.invokePPV(cg, 12L, CG.getFunctionAddress("CGEventSetType"));

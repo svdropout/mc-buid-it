@@ -115,9 +115,10 @@ Getting started
 
 1. Open a world with cheats on (or open it to LAN with cheats allowed).
 2. Type `/gamemode build`. You can now fly (WASD, Space, Shift, Ctrl to go faster).
-3. **Left-click** a block to start a selection there. It grows to your left, up and away from
+3. **Right-click** a block to start a selection there. It grows to your left, up and away from
    you. **Numpad 7/4, 8/5, 9/6** change its width, height and depth (hold Shift for 5 at a time).
-   **Right-click** puts the corner in the air in front of you.
+   **Alt+right-click** puts the corner in the air in front of you. The left mouse button never
+   selects, so you can hold it while you look around; with the panel open, drag with it to look.
 4. Press **Ctrl+B** (**Cmd+B** on a Mac) to open the Rusty Build It panel. You can still fly and
    select while it's open. (Coming from 0.1, where it was plain B? You're moved to the new key
    automatically once.)

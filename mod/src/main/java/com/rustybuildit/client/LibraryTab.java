@@ -351,7 +351,7 @@ final class LibraryTab implements Tab {
         rename.active = it != null && !name.getValue().isBlank() && !name.getValue().trim().equals(it.name());
         place.active = idle && it != null && hasSel;
         place.setTooltip(it != null && !hasSel ? Tooltip.create(Component.literal(
-                "Select where it goes first: left-click a block (its lower front right corner).")) : null);
+                "Select where it goes first: right-click a block (its lower front right corner).")) : null);
         delete.active = it != null;
         delete.setMessage(Component.literal(confirmDelete ? "Really?" : "Delete")
                 .withStyle(confirmDelete ? ChatFormatting.RED : ChatFormatting.RESET));

@@ -6,6 +6,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -13,11 +14,11 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /**
- * Build mode input. With the panel closed you fly as in Spectator and left-click puts the
- * selection's corner on the block under the crosshair, right-click puts it in the air in front
- * of you, and the sizing keys (numpad by default)
- * change its width, height and depth. With the panel open, PanelInput keeps the movement keys
- * working and clicking the world beside the panel places the corner under the mouse.
+ * Build mode input. With the panel closed you fly as in Spectator. Right-click puts the
+ * selection's corner on the block under the crosshair, Alt+right-click puts it in the air in
+ * front of you, and the sizing keys (numpad by default) change its width, height and depth. The
+ * left button never selects, so it can be held to look around. With the panel open, PanelInput
+ * keeps the movement keys working, and the same clicks work beside the panel, under the mouse.
  */
 public final class BuildInput {
     public static final double REACH = 256;
@@ -26,17 +27,23 @@ public final class BuildInput {
     static void preTick(Minecraft mc) {
         if (!ClientState.buildMode() || mc.player == null || mc.screen != null) return;
         Options o = mc.options;
-        while (o.keyAttack.consumeClick()) {
-            BlockHitResult hit = crosshairHit(mc);
-            if (hit != null) ClientBuild.placeAt(hit, mc.player.getDirection());
-        }
-        // Right-click: the corner in the air in front of you.
+        while (o.keyAttack.consumeClick()) { }
         while (o.keyUse.consumeClick()) {
-            Camera cam = mc.gameRenderer.getMainCamera();
-            Vector3f look = cam.getLookVector();
-            ClientBuild.placeCornerAt(airPoint(mc, cam.getPosition(), new Vec3(look.x(), look.y(), look.z())), mc.player.getDirection());
+            Vector3f look = mc.gameRenderer.getMainCamera().getLookVector();
+            placeCorner(mc, new Vec3(look.x(), look.y(), look.z()));
         }
         while (o.keyPickItem.consumeClick()) { }
+    }
+
+    /** A right-click along a direction: the corner on the first block that way or, with Alt, in the air. */
+    static void placeCorner(Minecraft mc, Vec3 dir) {
+        Vec3 from = mc.gameRenderer.getMainCamera().getPosition();
+        if (Screen.hasAltDown()) {
+            ClientBuild.placeCornerAt(airPoint(mc, from, dir), mc.player.getDirection());
+            return;
+        }
+        BlockHitResult hit = ray(mc, from, dir);
+        if (hit != null) ClientBuild.placeAt(hit, mc.player.getDirection());
     }
 
     public static BlockHitResult crosshairHit(Minecraft mc) {
@@ -50,15 +57,18 @@ public final class BuildInput {
         return ray(mc, mc.gameRenderer.getMainCamera().getPosition(), mouseDir(mc, mx, my));
     }
 
-    /** How far in front of you a right-click (or Alt+click) puts the corner. */
+    /** How far in front of you Alt+right-click puts the corner. */
     public static final double AIR_REACH = 4;
+
+    /** tan(half the vertical field of view) last drawn: flying fast or being underwater changes it. 0 until then. */
+    static double drawnTan;
 
     /** The mouse's direction from the camera (GUI coordinates). */
     public static Vec3 mouseDir(Minecraft mc, double mx, double my) {
         Camera cam = mc.gameRenderer.getMainCamera();
         int w = mc.getWindow().getGuiScaledWidth(), h = mc.getWindow().getGuiScaledHeight();
         double nx = mx / w * 2 - 1, ny = 1 - my / h * 2;
-        double tanV = Math.tan(Math.toRadians(mc.options.fov().get() / 2.0));
+        double tanV = drawnTan > 0 ? drawnTan : Math.tan(Math.toRadians(mc.options.fov().get() / 2.0));
         double aspect = (double) mc.getWindow().getWidth() / mc.getWindow().getHeight();
         Vector3f look = cam.getLookVector(), up = cam.getUpVector(), left = cam.getLeftVector();
         return new Vec3(look.x(), look.y(), look.z())

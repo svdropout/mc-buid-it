@@ -26,7 +26,7 @@ import net.minecraft.util.Mth;
 final class BuildTab implements Tab {
     private static final int GAP = 4, ROW = 20;
     private static final String NEED_SELECTION =
-            "Select a region first: left-click a block with the crosshair, or click the world beside this panel.";
+            "Select a region first: right-click a block with the crosshair, or in the world beside this panel.";
 
     private final BuildScreen screen;
     private final Font font;

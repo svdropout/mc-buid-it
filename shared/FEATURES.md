@@ -9,11 +9,12 @@ with each feature. Step numbers are the GitHub issues.
 
 | Feature | Mod | Website |
 | --- | :-: | :-: |
-| Click a block to place the box | ✓ | ✓ |
+| Right-click a block to place the box | ✓ | ✓ |
 | Box grows away from you from the clicked corner | ✓ | ✓ |
 | White outline, yellow anchor, cyan corners | ✓ | ✓ |
 | Mouse target: inverted block, outline only within 2 blocks | ✓ | ✓ |
-| Corner in the air (right-click) | ✓ | ✓ |
+| Corner in the air (Alt+right-click) | ✓ | ✓ |
+| Left button only looks around, never selects | ✓ | ✓ |
 | Sizing and corner keys | ✓ | ✓ |
 | Corner and Size fields, Deselect | ✓ | ✓ |
 

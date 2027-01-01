@@ -18,7 +18,7 @@ interface Loaded {
   version: number;
 }
 
-/** How far out a right-click puts the selection's corner, as in the mod. */
+/** How far out Alt+right-click puts the selection's corner, as in the mod. */
 const AIR_REACH = 4;
 
 export interface CameraState {
@@ -71,9 +71,11 @@ export class Viewer {
   hovered: BlockPick | null = null;
   /** Called with the block under the cursor (null for none) and its screen position. */
   onHover?: (p: BlockPick | null, sx: number, sy: number) => void;
-  /** Called when a block is clicked (without dragging). */
+  /** Called when a block is clicked (without dragging), except in build mode. */
   onBlockClick?: (p: BlockPick | null) => void;
-  /** Called on a right-click (without dragging) with the air block it points at. */
+  /** Called in build mode with the block that's right-clicked (or tapped, on a touch screen). */
+  onAnchorClick?: (p: BlockPick | null) => void;
+  /** Called in build mode on Alt+right-click with the air block it points at. */
   onAirClick?: (p: Point) => void;
   /** Sees key presses first (not while typing); true if it was a shortcut, so it doesn't also fly. */
   onKey?: (e: KeyboardEvent) => boolean;
@@ -366,21 +368,35 @@ export class Viewer {
       this.pointer.y = e.clientY - r.top;
       this.pointer.inside = true;
     };
+    // Ctrl+click is a right-click on a Mac.
+    const isMac = /Mac/.test(navigator.platform);
+    const isRight = (e: MouseEvent) => e.button === 2 || (e.button === 0 && e.ctrlKey && isMac);
     el.addEventListener('pointerdown', (e) => {
       track(e);
-      downX = e.clientX; downY = e.clientY;
+      lx = downX = e.clientX; ly = downY = e.clientY;
       if (this.preview) return; // the preview's orbit controls handle dragging
-      dragging = true; lx = downX = e.clientX; ly = downY = e.clientY;
+      dragging = e.pointerType !== 'mouse';
       el.setPointerCapture(e.pointerId);
       el.focus();
+    });
+    // The left button looks around and never selects; the right one puts the anchor down. Unlike
+    // pointerdown, this also comes for a button pressed while another is held.
+    el.addEventListener('mousedown', (e) => {
+      if (this.preview) return;
+      if (isRight(e)) {
+        if (this.buildMode) void (e.altKey ? this.airClick() : this.anchorClick());
+      } else if (e.button === 0) {
+        dragging = true; lx = e.clientX; ly = e.clientY;
+      }
     });
     el.addEventListener('pointerup', (e) => {
       dragging = false;
       track(e);
-      const isClick = e.button === 0 && Math.hypot(e.clientX - downX, e.clientY - downY) < 5;
-      if (this.preview) { if (isClick) this.onPreviewClick?.(this.pointer.x, this.pointer.y); return; }
-      if (isClick) void this.click();
-      else if (e.button === 2 && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) void this.airClick();
+      const isClick = e.button === 0 && !isRight(e) && Math.hypot(e.clientX - downX, e.clientY - downY) < 5;
+      if (!isClick) return;
+      if (this.preview) this.onPreviewClick?.(this.pointer.x, this.pointer.y);
+      else if (!this.buildMode) void this.click();
+      else if (e.pointerType === 'touch') void this.anchorClick(); // there's no right button
     });
     el.addEventListener('pointerleave', () => {
       this.pointer.inside = false;
@@ -390,6 +406,7 @@ export class Viewer {
       const locked = document.pointerLockElement === el;
       track(e);
       if (this.preview) return;
+      if (e.pointerType === 'mouse' && !(e.buttons & 1)) dragging = false;
       if (!dragging && !locked) return;
       const dx = locked ? e.movementX : e.clientX - lx;
       const dy = locked ? e.movementY : e.clientY - ly;
@@ -623,6 +640,13 @@ export class Viewer {
     if (!pt) return;
     const r = await this.pickAt(pt[0], pt[1]);
     this.onBlockClick?.(r);
+  }
+
+  private async anchorClick(): Promise<void> {
+    const pt = this.pickPoint();
+    if (!pt) return;
+    const r = await this.pickAt(pt[0], pt[1]);
+    this.onAnchorClick?.(r);
   }
 
   /**

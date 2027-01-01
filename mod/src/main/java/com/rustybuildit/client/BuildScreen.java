@@ -122,10 +122,27 @@ public final class BuildScreen extends Screen {
         return mx > panelW;
     }
 
-    /** Right-drag over the world turns the view, like moving the mouse in-game. */
+    /** The left button went down over the world: dragging looks around until it's released. */
+    private boolean looking;
+
+    /** The block under the mouse, when it's over the world (for the target outline). */
+    net.minecraft.world.phys.BlockHitResult target() {
+        var w = minecraft.getWindow();
+        double mx = minecraft.mouseHandler.xpos() * w.getGuiScaledWidth() / w.getScreenWidth();
+        double my = minecraft.mouseHandler.ypos() * w.getGuiScaledHeight() / w.getScreenHeight();
+        return overWorld(mx) ? BuildInput.mouseHit(minecraft, mx, my) : null;
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) looking = false;
+        return super.mouseReleased(mx, my, button);
+    }
+
+    /** Left-drag over the world turns the view, like moving the mouse in-game. */
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && overWorld(mx) && minecraft.player != null) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && looking && minecraft.player != null) {
             double scale = minecraft.getWindow().getGuiScale();
             double sens = minecraft.options.sensitivity().get() * 0.6 + 0.2;
             double f = sens * sens * sens * 8.0;
@@ -281,21 +298,19 @@ public final class BuildScreen extends Screen {
         minecraft.setScreen(new HelpScreen(this));
     }
 
-    /** Clicking the world beside the panel puts the selection on the block under the mouse. */
+    /**
+     * Over the world beside the panel, right-click puts the selection's corner on the block under the
+     * mouse (Alt: in the air). The left button only looks around.
+     */
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         BlockTypeahead ta = typeahead();
         if (ta != null && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && ta.click(mx, my)) return true;
-        if (overWorld(mx) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (overWorld(mx) && minecraft.player != null
+                && (button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT)) {
             setFocused(null);
-            if (hasAltDown()) {
-                // Alt+click: the corner in the air along the mouse.
-                ClientBuild.placeCornerAt(BuildInput.airPoint(minecraft, minecraft.gameRenderer.getMainCamera().getPosition(),
-                        BuildInput.mouseDir(minecraft, mx, my)), minecraft.player.getDirection());
-                return true;
-            }
-            var hit = BuildInput.mouseHit(minecraft, mx, my);
-            if (hit != null) ClientBuild.placeAt(hit, minecraft.player.getDirection());
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) looking = true;
+            else BuildInput.placeCorner(minecraft, BuildInput.mouseDir(minecraft, mx, my));
             return true;
         }
         return super.mouseClicked(mx, my, button);

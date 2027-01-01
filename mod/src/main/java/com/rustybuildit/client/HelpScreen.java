@@ -31,10 +31,11 @@ public final class HelpScreen extends Screen {
         line(t, key(o.keyUp) + key(o.keyLeft) + key(o.keyDown) + key(o.keyRight) + " fly, " + key(o.keyJump) + " / "
                 + key(o.keyShift) + " up and down, " + key(o.keySprint) + " faster. Scroll the mouse wheel over the world to change your speed.");
         section(t, "Selecting", false);
-        line(t, "Left-click a block: the block in front of the face you clicked becomes the selection's lower front right "
+        line(t, "Right-click a block: the block in front of the face you clicked becomes the selection's lower front right "
                 + "corner (the yellow block), and the box grows to your left, up and away from you. Its other corners are cyan.");
-        line(t, "Right-click: puts the corner in the air " + (int) BuildInput.AIR_REACH + " blocks in front of you (or just "
+        line(t, "Alt+right-click: puts the corner in the air " + (int) BuildInput.AIR_REACH + " blocks in front of you (or just "
                 + "before a wall). Underground inside rock it goes straight " + (int) BuildInput.AIR_REACH + " blocks out.");
+        line(t, "The left mouse button never selects, so you can hold it while you look around.");
         line(t, key(r[0]) + "/" + key(r[1]) + ", " + key(r[2]) + "/" + key(r[3]) + ", " + key(r[4]) + "/" + key(r[5])
                 + ": width, height and depth + and −, keeping the corner where it is. Hold Shift for 5 at a time.");
         line(t, key(RustyBuildItClient.NUMPAD_MODE) + ": switch those keys to moving the corner instead (left/right, up/down, "
@@ -45,8 +46,8 @@ public final class HelpScreen extends Screen {
                 + key(Shortcuts.CLEAR) + " or " + key(Shortcuts.CLEAR_2) + " clear, " + key(Shortcuts.DESELECT) + " deselect.");
         line(t, key(Shortcuts.UNDO) + " undoes, " + key(Shortcuts.REDO) + " redoes.");
         section(t, "With the panel open", false);
-        line(t, key(RustyBuildItClient.OPEN) + " opens and closes the panel. You can still fly. Click the world beside the panel "
-                + "to put the corner on a block, Alt+click to put it in the air there, and drag with the right mouse button to look around.");
+        line(t, key(RustyBuildItClient.OPEN) + " opens and closes the panel. You can still fly. Right-click the world beside the panel "
+                + "to put the corner on a block, Alt+right-click to put it in the air there, and drag with the left mouse button to look around.");
         line(t, "Corner is the block you clicked; Size grows or shrinks the box away from it, so the corner stays put. "
                 + "The ▲ ▼ buttons change them by 1 (Shift: 5). Enter leaves a text field.");
         section(t, "Places", false);
