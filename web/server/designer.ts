@@ -6,7 +6,7 @@ import type { ServerEnv } from './designHandler.js';
 
 export function designerPlugin(env: ServerEnv): Plugin {
   return {
-    name: 'mc-buildit-api',
+    name: 'rusty-build-it-api',
     configureServer(server) {
       const api = createApi(env);
       server.middlewares.use((req, res, next) => {

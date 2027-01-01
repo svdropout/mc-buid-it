@@ -44,10 +44,14 @@ export const modifiedAt = (m: LibraryMeta): number => m.modified ?? m.created;
 /** When the item's blocks were last set. */
 export const blocksAt = (m: LibraryMeta): number => m.blocksAt ?? m.created;
 
-const DB_NAME = 'mc-buildit';
+const DB_NAME = 'rusty-build-it';
+/** The library from before the rename (MC Buildit), copied once and then left alone. */
+const OLD_DB_NAME = 'mc-buildit';
 const META = 'library-meta';
 const CLIPS = 'library-clips';
 const PLANS = 'library-plans';
+/** Holds 'copied-old' once the old library has been looked for. */
+const INFO = 'info';
 
 function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -64,15 +68,61 @@ function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
-function openDb(): Promise<IDBDatabase> {
+/** The old library's database, or null if this browser doesn't have one. */
+function openOldDb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(OLD_DB_NAME);
+    let missing = false;
+    r.onupgradeneeded = () => { missing = true; r.transaction!.abort(); }; // don't create it
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = (e) => {
+      if (!missing) return reject(r.error);
+      e.preventDefault();
+      resolve(null);
+    };
+  });
+}
+
+/** Copies the old library into `db`, once. All of it is copied, or none and it's tried again next time. */
+async function copyOldLibrary(db: IDBDatabase): Promise<void> {
+  if (await req(db.transaction(INFO).objectStore(INFO).get('copied-old'))) return;
+  const old = await openOldDb();
+  const found: [store: string, key: IDBValidKey, value: unknown][] = [];
+  if (old) {
+    try {
+      const stores = [META, CLIPS, PLANS].filter((s) => old.objectStoreNames.contains(s));
+      if (stores.length) {
+        const from = old.transaction(stores);
+        await Promise.all(stores.map(async (s) => {
+          const [keys, values] = await Promise.all([req(from.objectStore(s).getAllKeys()), req(from.objectStore(s).getAll())]);
+          keys.forEach((k, i) => found.push([s, k, values[i]]));
+        }));
+      }
+    } finally {
+      old.close();
+    }
+  }
+  const tx = db.transaction([META, CLIPS, PLANS, INFO], 'readwrite');
+  for (const [s, key, value] of found) {
+    if (s === META) tx.objectStore(s).put(value); // its key is the item's id
+    else tx.objectStore(s).put(value, key);
+  }
+  tx.objectStore(INFO).put(true, 'copied-old');
+  await done(tx);
+}
+
+async function openDb(): Promise<IDBDatabase> {
   const r = indexedDB.open(DB_NAME, 2);
   r.onupgradeneeded = () => {
     const db = r.result;
     if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: 'id' });
     if (!db.objectStoreNames.contains(CLIPS)) db.createObjectStore(CLIPS);
     if (!db.objectStoreNames.contains(PLANS)) db.createObjectStore(PLANS);
+    if (!db.objectStoreNames.contains(INFO)) db.createObjectStore(INFO);
   };
-  return req(r);
+  const db = await req(r);
+  await copyOldLibrary(db);
+  return db;
 }
 
 /** The usual anchor: middle of the bottom layer, so the item sits on what you click. */

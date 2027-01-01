@@ -42,7 +42,7 @@ export function readStructure(file: Uint8Array): StructureLoaded {
   // Some tools leave the version out: then only the block names can tell.
   const version = typeof root.DataVersion === 'number' ? root.DataVersion : undefined;
   if (version !== undefined ? version < V1_13 : rawPalette.some(isPre113)) {
-    throw new Error('That structure is from before Minecraft 1.13, when most blocks were renamed. Import it with the MC Build It mod instead, then bring it here with Export all.');
+    throw new Error('That structure is from before Minecraft 1.13, when most blocks were renamed. Import it with the Rusty Build It mod instead, then bring it here with Export all.');
   }
 
   const [sx, sy, sz] = root.size.map((v) => nbt.num(v));

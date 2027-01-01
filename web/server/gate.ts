@@ -107,7 +107,7 @@ function page(req: IncomingMessage, res: ServerResponse, status: number, error: 
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>MC Buildit</title>
+    <title>Rusty Build It</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%236aa84f'/><rect y='10' width='16' height='6' fill='%238b5e3c'/></svg>" />
     <style>
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #111318; color: #e6e8ee; font: 15px/1.5 system-ui, sans-serif; }
@@ -123,7 +123,7 @@ function page(req: IncomingMessage, res: ServerResponse, status: number, error: 
       .error { margin: 12px 0 0; color: #f0a0a0; }
     </style>
   </head>
-  <body><main><h1>MC Buildit</h1>${body}<p class="notice">${notice}</p></main></body>
+  <body><main><h1>Rusty Build It</h1>${body}<p class="notice">${notice}</p></main></body>
 </html>
 `;
   res.end(req.method === 'HEAD' ? undefined : html);

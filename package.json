@@ -1,5 +1,5 @@
 {
-  "name": "mc-buildit",
+  "name": "rusty-build-it",
   "private": true,
   "type": "module",
   "workspaces": ["web"],

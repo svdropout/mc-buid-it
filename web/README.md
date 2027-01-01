@@ -1,4 +1,4 @@
-# MC Buildit
+# Rusty Build It (website)
 
 A browser tool for exploring Minecraft **Java Edition** worlds: fly around in 3D,
 choose which block types to show, see where you are, and get directions to
@@ -164,7 +164,7 @@ lost if you clear this site's data, and they don't carry over to another browser
 them up:
 
 - **Export library** (in the **Import / Export** panel of the Library tab) downloads every item as one zip, e.g.
-  `mc-buildit-library-2026-12-02.zip`. **Export .zip** on an open item downloads just that one,
+  `rusty-build-it-library-2026-12-02.zip`. **Export .zip** on an open item downloads just that one,
   handy for sharing a build.
 - **Export .nbt** on an open item downloads it as a Minecraft structure file (for 1.21.1 or
   later), for structure blocks, `/place template` and other tools.
@@ -208,7 +208,7 @@ first**, or the game will overwrite your changes when it saves.
 
 - **Chrome / Edge:** opening the world with **Open world folder** lets the app write back
   into it. The first save asks for permission. Before overwriting, the original region files
-  are copied to `mcbuildit-backups/<date>/` inside the world folder.
+  are copied to `rusty-build-it-backups/<date>/` inside the world folder.
 - **Other browsers (or worlds opened from a .zip):** the changed region files download as a
   zip that you copy into the world folder yourself.
 

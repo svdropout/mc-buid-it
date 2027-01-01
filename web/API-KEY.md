@@ -10,7 +10,7 @@ API calls, so it is never sent to the browser.
 
 ## 1. Create `.env.local`
 
-In the project folder (`~/mc-buildit`), create a file named `.env.local` containing one line:
+In the project folder (`~/rusty-build-it`), create a file named `.env.local` containing one line:
 
 ```
 ANTHROPIC_API_KEY=sk-ant-your-key-here
@@ -21,7 +21,7 @@ Replace `sk-ant-your-key-here` with your key. Leave out quotes and spaces around
 To create it from the terminal (paste your key in place of the placeholder):
 
 ```bash
-cd ~/mc-buildit
+cd ~/rusty-build-it
 echo 'ANTHROPIC_API_KEY=sk-ant-your-key-here' > .env.local
 ```
 
@@ -59,7 +59,7 @@ Then try a build: select a Rectangle on the ground (anchor "floor"), open **Fill
 
 | What you see | What to do |
 | --- | --- |
-| The yellow "Add ANTHROPIC_API_KEY" note is still there | The server didn't pick up the file. Check that the file is named exactly `.env.local`, is in `~/mc-buildit` (next to `package.json`), and that you restarted `npm run dev`. |
+| The yellow "Add ANTHROPIC_API_KEY" note is still there | The server didn't pick up the file. Check that the file is named exactly `.env.local`, is in `~/rusty-build-it` (next to `package.json`), and that you restarted `npm run dev`. |
 | "The Anthropic API key was rejected" | The key is wrong or was revoked. Copy it again from the Anthropic Console (console.anthropic.com → API Keys). |
 | "Rate limited by the Anthropic API" | Wait a minute and try again. |
 | "Opus designs aren't set up on this site yet" | The hosted server has no key. Add `ANTHROPIC_API_KEY` to the service's Variables on Railway. |

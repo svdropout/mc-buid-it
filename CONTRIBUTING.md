@@ -1,8 +1,8 @@
 # Contributing
 
-Thanks for your interest in MC Build It.
+Thanks for your interest in Rusty Build It.
 
-- **Found a bug or have an idea?** Open an [issue](https://github.com/svdropout/mc-build-it/issues).
+- **Found a bug or have an idea?** Open an [issue](https://github.com/svdropout/rusty-build-it/issues).
   For a bug, say whether it's the website or the mod, which version, and what you did just before.
   Leave out API keys and anything else private: issues are public.
 - **Found a security problem?** Don't open an issue. See [SECURITY.md](SECURITY.md).

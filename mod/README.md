@@ -1,8 +1,8 @@
-# MC Build It (NeoForge mod)
+# Rusty Build It (NeoForge mod)
 
 Build mode for Minecraft Java 1.21.1 on NeoForge. [MIT licensed](../LICENSE).
 
-- `/gamemode build` (or `/gamemode build <player>`): Spectator-style flying plus the MC Build It
+- `/gamemode build` (or `/gamemode build <player>`): Spectator-style flying plus the Rusty Build It
   tools. Any other `/gamemode` (or F3+N / F3+F4) leaves Build mode. Needs cheats / operator, like
   vanilla `/gamemode`.
 - **Selecting:** with the panel closed you fly as in Spectator. Outlines are white (the block
@@ -12,12 +12,12 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. [MIT licensed](../LICENSE).
   block in front of the face you clicked becomes the selection's lower front right corner (seen
   from where you're facing), and the box grows to your left, up and away from you. **Numpad
   7/4, 8/5, 9/6** make it wider/narrower, taller/shorter, deeper/shallower (Shift: 5 at a time);
-  the corner stays put. These keys can be rebound under Controls → MC Build It.
+  the corner stays put. These keys can be rebound under Controls → Rusty Build It.
 - **Editing keys**, with the panel open or closed (Cmd instead of Ctrl on a Mac): **Ctrl+X / C / V**
   cut, copy and paste at the selection's corner, **Del** or **Backspace** clears, **Ctrl+Shift+D**
   (**Cmd+D** on a Mac) deselects, **Ctrl+Z / Ctrl+Y** undo and redo. They only work in Build mode.
 - **Ctrl+B** (**Cmd+B** on a Mac) opens the Build panel (rebind under Options → Controls → MC
-  Build It; players coming from 0.1 are moved from plain B once). While it's open
+  Rusty Build It; players coming from 0.1 are moved from plain B once). While it's open
   you can still fly (WASD, Space/Shift, Ctrl), click the world beside the panel to select
   (Alt+click: corner in the air), right-drag to look around and scroll over the world for fly
   speed. The **?** button lists every control.
@@ -28,7 +28,7 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. [MIT licensed](../LICENSE).
   teleports you, also to another dimension. **Your selection** is pinned at the top: Fly there
   takes you back to it (a few blocks out, facing it, even from another dimension); **Numpad 0**
   does the same without the panel. **Save spot** remembers where you are; spots live in
-  `~/.mcbuildit/spots`, one file per world.
+  `~/.rustybuildit/spots`, one file per world.
 - **Blocks tab:** every block type in the 13×13 chunks around you with counts, and a search
   that suggests any block in the game as you type (blocks from other mods show their mod's
   name); picking one that isn't nearby lists it with 0 so you can still outline it or fill with it.
@@ -57,7 +57,7 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. [MIT licensed](../LICENSE).
   stores what you last copied or cut (as copied). Both take the name from the box below them
   (it asks in red if it's empty), and the empty space around the blocks is trimmed. Pick an item, set Rotate / Flip / Skip air, and **Place at the selection** puts it at
   the selection's corner (gold outline), growing the way the selection does; the selection then
-  covers it, so Undo, Transform and Copy work on it. Items live in `~/.mcbuildit/library`, shared
+  covers it, so Undo, Transform and Copy work on it. Items live in `~/.rustybuildit/library`, shared
   by every Minecraft instance. **Export all** writes a .zip the website can import;
   **Export .nbt** saves the chosen item as a Minecraft structure file (structure blocks,
   `/place template`, other tools). Both go to `~/Documents`, or your home folder if there's no
@@ -65,14 +65,14 @@ Build mode for Minecraft Java 1.21.1 on NeoForge. [MIT licensed](../LICENSE).
   .zip backups and .nbt structures. Entities in a structure (item frames, mobs) are left out, and
   blocks the game doesn't have become air. Chest contents and sign text are kept
   (the website ignores that part).
-- **Settings** (Mods → MC Build It → Config, or **Settings…** at the top of Fill → AI): Info
+- **Settings** (Mods → Rusty Build It → Config, or **Settings…** at the top of Fill → AI): Info
   panel on/off, and your Anthropic
   API key for AI designs.
 
 ## Your Anthropic key
 
 The mod never ships with a key. Each player pastes their own in Settings; it is saved at
-`~/.mcbuildit/anthropic-key` (readable only by you), outside the game folder, so modpack exports
+`~/.rustybuildit/anthropic-key` (readable only by you), outside the game folder, so modpack exports
 never include it. It is never logged or sent anywhere but api.anthropic.com. If no key is saved,
 the `ANTHROPIC_API_KEY` environment variable is used.
 
@@ -86,7 +86,7 @@ Needs JDK 21.
 ./gradlew runGameTestServer  # automated in-game tests (src/gametest)
 ./gradlew runSelftest        # scripted dev client: needs a world at run/saves/selftest,
                              # saves screenshots to run/screenshots
-release/make-release.sh      # build/dist/mcbuildit-<version>-neoforge-1.21.1.zip for players:
+release/make-release.sh      # build/dist/rustybuildit-<version>-neoforge-1.21.1.zip for players:
                              # the jar, release/README.md and the top-level LICENSE
 ```
 

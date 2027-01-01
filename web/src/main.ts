@@ -174,7 +174,7 @@ async function loadWorld(files: WorldFiles, handle: FileSystemDirectoryHandle | 
 
   $('#welcome').hidden = true;
   $('#world-name').innerHTML = `<b>${escapeHtml(info.name)}</b> <span class="muted">${escapeHtml(info.version)}</span>`;
-  document.title = `${info.name} · MC Buildit`;
+  document.title = `${info.name} · Rusty Build It`;
 
   for (const d of DIMENSIONS) available[d] = [];
   viewer.resetWorld();
@@ -558,7 +558,7 @@ async function saveToWorld(): Promise<void> {
   if (!world || !editor.changedRegions.length) return;
   const direct = await requestWriteAccess(worldHandle);
   const ok = confirm(direct
-    ? 'Save your changes into the world folder?\n\n• Close the world in Minecraft first (or it will overwrite these changes).\n• The original region files are backed up to mcbuildit-backups/ inside the world folder.'
+    ? 'Save your changes into the world folder?\n\n• Close the world in Minecraft first (or it will overwrite these changes).\n• The original region files are backed up to rusty-build-it-backups/ inside the world folder.'
     : worldHandle
       ? 'Write access to the world folder wasn\'t granted, so the changed region files will download as a zip instead.\n\nClose the world in Minecraft, back up the world, then copy the zip\'s folders into it.'
       : 'Your browser can\'t write to the world folder, so the changed region files will download as a zip.\n\nClose the world in Minecraft, back up the world, then copy the zip\'s folders into it.');

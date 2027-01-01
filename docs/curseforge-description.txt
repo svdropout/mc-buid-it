@@ -1,0 +1,117 @@
+RUSTY BUILD IT: CURSEFORGE LISTING TEXT
+
+Checked against CurseForge's Moderation Policies (22 October 2026), its Code and File Safety
+Policy (16 December 2026) and Mojang's Minecraft Usage Guidelines on 31 December 2026.
+Describes mod version 0.4.1. Update it whenever the mod's features, files or network use change.
+
+
+FORM FIELDS
+===========
+
+Name:          Rusty Build It
+Class:         Mods
+License:       MIT
+Mod loader:    NeoForge
+Game version:  1.21.1
+Dependencies:  None
+Source:        https://github.com/svdropout/rusty-build-it
+Issues:        https://github.com/svdropout/rusty-build-it/issues
+
+Summary:
+A Build mode for selecting, moving, filling and saving builds while you fly through your world.
+
+
+DESCRIPTION (paste everything below this line)
+==============================================
+
+Rusty Build It adds a new game mode for builders. Type /gamemode build and you fly through your world as you would in Spectator, but you can also select an area, copy it, move it, rotate it, fill it or save it for later. Everything happens inside the game, in a panel that opens with Ctrl+B (Cmd+B on a Mac).
+
+
+WHAT IT ADDS
+
+Build mode
+- /gamemode build: fly through blocks and edit the world around you.
+- Left-click a block to start a selection. Resize it with the number pad, or type an exact position and size.
+- Any other game mode, such as /gamemode creative, takes you back out.
+
+Editing
+- Copy, cut, clear and paste, with the usual keyboard shortcuts.
+- Move, rotate, flip or duplicate what you selected.
+- Undo and redo.
+
+Filling
+- Block: fill the selection with any block in the game, including blocks from other mods. You choose which blocks get replaced.
+- Land: make flat ground, or hills that join the land around them.
+- AI (optional): describe a build and have it designed to fit your selection. See "Optional AI designs" below before you use it.
+
+Library
+- Save builds and place them again in any of your worlds, rotated or flipped.
+- Import and export Minecraft structure files (.nbt), and back up your library as a .zip.
+
+Places and Blocks
+- Places lists the world spawn, players, your bed, where you last died, your own saved spots, and the structures and dungeons found so far. You can teleport to any of them.
+- Blocks counts the block types around you and can outline the ones you pick through walls, including ores and chests.
+
+
+REQUIREMENTS
+
+- Minecraft: Java Edition 1.21.1 with NeoForge 21.1.
+- A world where you can use cheats. Like the other game modes, Build mode needs permission to use /gamemode.
+- Single player. Multiplayer servers haven't been tested and aren't supported yet.
+- No other mods are needed.
+
+
+GETTING STARTED
+
+1. Open a world with cheats on.
+2. Type /gamemode build.
+3. Left-click a block to start a selection.
+4. Press Ctrl+B (Cmd+B on a Mac) to open the panel.
+5. Press the ? on the panel to see all the controls. You can change the keys in Options > Controls.
+
+Big edits can change a lot of your world at once. Back up any world you care about first.
+
+
+OPTIONAL AI DESIGNS
+
+AI designs are off until you add your own Anthropic API key. Everything else in the mod works without one, and without an internet connection.
+
+What it costs: the mod is free, but Anthropic charges your account for each design. A small one is usually a few cents, and a big, detailed one can cost a dollar or more. You can set a limit for each design in the mod's settings, which show the most its output can cost.
+
+What is sent: nothing is sent until you press Build in Fill > AI. The mod then sends this to Anthropic (api.anthropic.com), using your key:
+- What you typed, and any pictures you added (up to 3).
+- The size of your selection, its dimension and the direction you're facing.
+- The ground heights and the kinds of blocks in and under the selection.
+- The position and type of every block in the selection, only if you tick "Update existing blocks". Chest contents and sign text are never sent.
+
+Your key: you paste it into the mod's settings yourself. It's saved as a plain text file in the .rustybuildit folder in your user folder, outside the game folder, so it isn't included when you export a modpack. If you haven't saved a key, the mod uses the ANTHROPIC_API_KEY environment variable if you've set one on your computer. Your key is only ever sent to api.anthropic.com, and you can remove it in the settings at any time.
+
+Keep it safe: other mods in the same game could read a saved key. Make a key just for Rusty Build It in the Claude Console, in its own workspace with a low monthly spend limit.
+
+Rusty Build It isn't made by or associated with Anthropic. Your use of its API is covered by Anthropic's own terms.
+
+
+FILES AND PRIVACY
+
+- The mod collects no statistics and has no ads. AI designs are the only thing that uses the internet.
+- Your library, saved spots and API key are kept in the .rustybuildit folder in your user folder, so all your Minecraft profiles share them. Finished AI designs are added to your library, along with your description and pictures.
+- Exports are saved to your Documents folder, which opens when an export finishes.
+- The places found in a world are saved in that world's folder.
+
+
+KNOWN LIMITS
+
+- Structures appear in Places as you fly near them, so the list grows as you explore.
+- Mobs, item frames and other entities are left out of imported and exported structures.
+- Shader packs may hide or change the outlines that show through walls.
+
+
+HELP AND LINKS
+
+Rusty Build It is made by svdropout, who is responsible for it. Please don't contact Mojang or Microsoft for support.
+
+- Report a bug or suggest a feature: https://github.com/svdropout/rusty-build-it/issues
+- Full player guide: https://github.com/svdropout/rusty-build-it/blob/main/mod/release/README.md
+- Source code (MIT license): https://github.com/svdropout/rusty-build-it
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.

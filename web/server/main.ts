@@ -73,7 +73,7 @@ const server = createServer((req, res) => {
 server.requestTimeout = 0;
 server.headersTimeout = 60_000;
 server.keepAliveTimeout = 65_000;
-server.listen(port, () => console.log(`MC Buildit listening on port ${port}${process.env.DATABASE_URL ? '' : ' (no DATABASE_URL: accounts are off)'}${process.env.SITE_PASSCODE?.trim() ? '' : ' (no SITE_PASSCODE: the site is locked)'}`));
+server.listen(port, () => console.log(`Rusty Build It listening on port ${port}${process.env.DATABASE_URL ? '' : ' (no DATABASE_URL: accounts are off)'}${process.env.SITE_PASSCODE?.trim() ? '' : ' (no SITE_PASSCODE: the site is locked)'}`));
 
 const stop = () => server.close(() => process.exit(0));
 process.on('SIGTERM', stop);

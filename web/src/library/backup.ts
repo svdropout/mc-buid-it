@@ -12,7 +12,9 @@ import { STATE_RE } from '../world/state';
 import type { LibraryMeta } from './library';
 import { cleanPlan, type SavedPlan } from './plan';
 
-const FORMAT = 'mc-buildit-library';
+const FORMAT = 'rusty-build-it-library';
+/** Backups from before the rename (MC Buildit). */
+const OLD_FORMAT = 'mc-buildit-library';
 const VERSION = 1;
 const MAX_SIDE = 1024;
 
@@ -58,13 +60,13 @@ export function exportLibrary(items: BackupItem[]): Blob {
 /** Reads a backup zip. Throws with a readable message if it isn't one. Damaged items are skipped. */
 export function readBackup(data: Uint8Array): { items: BackupItem[]; damaged: string[] } {
   let files: Record<string, Uint8Array>;
-  try { files = unzipSync(data); } catch { throw new Error("That file isn't a zip. Choose an MC Buildit library backup."); }
+  try { files = unzipSync(data); } catch { throw new Error("That file isn't a zip. Choose a Rusty Build It library backup."); }
   const raw = files['manifest.json'];
-  if (!raw) throw new Error("That zip isn't an MC Buildit library backup (it has no manifest.json).");
+  if (!raw) throw new Error("That zip isn't a Rusty Build It library backup (it has no manifest.json).");
   let manifest: { format?: string; version?: number; items?: unknown };
   try { manifest = JSON.parse(strFromU8(raw)); } catch { throw new Error('The backup\'s manifest is damaged.'); }
-  if (manifest.format !== FORMAT || !Array.isArray(manifest.items)) throw new Error("That zip isn't an MC Buildit library backup.");
-  if ((manifest.version ?? 0) > VERSION) throw new Error('That backup was made by a newer version of MC Buildit.');
+  if ((manifest.format !== FORMAT && manifest.format !== OLD_FORMAT) || !Array.isArray(manifest.items)) throw new Error("That zip isn't a Rusty Build It library backup.");
+  if ((manifest.version ?? 0) > VERSION) throw new Error('That backup was made by a newer version of Rusty Build It.');
 
   const items: BackupItem[] = [];
   const damaged: string[] = [];
@@ -155,5 +157,5 @@ export function downloadBlob(blob: Blob, filename: string): void {
 export function backupName(label: string): string {
   const day = new Date().toISOString().slice(0, 10);
   const safe = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'item';
-  return `mc-buildit-${safe}-${day}.zip`;
+  return `rusty-build-it-${safe}-${day}.zip`;
 }

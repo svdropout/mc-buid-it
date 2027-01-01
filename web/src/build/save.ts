@@ -89,7 +89,7 @@ export async function saveEdits(
 
   if (handle && writable) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const backupRoot = `mcbuildit-backups/${stamp}`;
+    const backupRoot = `rusty-build-it-backups/${stamp}`;
     for (const f of built) {
       onProgress(`Backing up ${f.path}…`);
       const old = await readExisting(handle, f.path);
@@ -106,7 +106,7 @@ export async function saveEdits(
   const files: Record<string, Uint8Array> = {};
   for (const f of built) files[f.path] = f.bytes;
   files['HOW-TO-INSTALL.txt'] = new TextEncoder().encode(
-    `Edited region files from MC Buildit for "${worldName}".\n\n` +
+    `Edited region files from Rusty Build It for "${worldName}".\n\n` +
       '1. Close the world in Minecraft.\n' +
       '2. Back up your world folder.\n' +
       '3. Copy the folders in this zip into the world folder, replacing the existing files.\n',

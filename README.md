@@ -1,4 +1,4 @@
-# MC Build It
+# Rusty Build It
 
 Explore Minecraft Java Edition worlds and build in them: select, copy, move, fill, keep a
 library of builds, and have AI design them. It comes in two versions with the same tools:

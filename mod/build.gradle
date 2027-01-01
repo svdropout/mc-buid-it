@@ -4,8 +4,8 @@ plugins {
 }
 
 version = mod_version
-group = 'com.mcbuildit'
-base { archivesName = "mcbuildit-neoforge-${minecraft_version}" }
+group = 'com.rustybuildit'
+base { archivesName = "rustybuildit-neoforge-${minecraft_version}" }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -28,26 +28,31 @@ neoForge {
         client {
             client()
             gameDirectory = project.file('run')
+            // Its own home folder, so dev runs never touch ~/.rustybuildit.
+            systemProperty 'rustybuildit.home', project.file('run/home').absolutePath
         }
         // Scripted client check: enters Build mode in run/saves/selftest and saves screenshots.
         selftest {
             client()
             gameDirectory = project.file('run')
-            systemProperty 'mcbuildit.selftest', 'true'
-            systemProperty 'mcbuildit.library', project.file('run/library').absolutePath
-            systemProperty 'mcbuildit.spots', project.file('run/spots').absolutePath
+            systemProperty 'rustybuildit.selftest', 'true'
+            systemProperty 'rustybuildit.home', project.file('run/home').absolutePath
+            systemProperty 'rustybuildit.library', project.file('run/library').absolutePath
+            systemProperty 'rustybuildit.spots', project.file('run/spots').absolutePath
             programArguments.addAll '--quickPlaySingleplayer', 'selftest'
         }
         gameTestServer {
             type = 'gameTestServer'
             sourceSet = sourceSets.gametest
             systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
-            // A throwaway library, so tests never touch ~/.mcbuildit/library.
-            systemProperty 'mcbuildit.library', project.file('run-gametest/library').absolutePath
+            // A throwaway library, and home folder, so tests never touch ~/.rustybuildit.
+            systemProperty 'rustybuildit.library', project.file('run-gametest/library').absolutePath
+            systemProperty 'rustybuildit.home', project.file('run-gametest/home').absolutePath
             gameDirectory = project.file('run-gametest')
         }
         server {
             server()
+            systemProperty 'rustybuildit.home', project.file('run-server/home').absolutePath
             programArgument '--nogui'
             gameDirectory = project.file('run-server')
         }
@@ -68,13 +73,13 @@ processResources {
     // AI Fill gives Opus the website's own designer prompt (one copy to edit for both).
     def prompts = files('../shared/prompts/designer-system.md', '../shared/prompts/modify-existing.md')
     inputs.files prompts
-    from(prompts) { into 'mcbuildit/prompts' }
+    from(prompts) { into 'rustybuildit/prompts' }
 }
 
 // The test cases the website's tests use too.
 processGametestResources {
-    from('../shared/tests') { into 'mcbuildit-test/shared' }
-    from('../shared/blocks.json') { into 'mcbuildit-test/shared' }
+    from('../shared/tests') { into 'rustybuildit-test/shared' }
+    from('../shared/blocks.json') { into 'rustybuildit-test/shared' }
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

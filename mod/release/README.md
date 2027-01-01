@@ -1,5 +1,5 @@
-MC Build It 0.4.1
-=================
+Rusty Build It 0.4.1
+====================
 
 A Build mode for Minecraft Java Edition. Type `/gamemode build` and fly through your world like
 in Spectator, select areas, copy and move them, fill them with blocks or rolling hills, keep a
@@ -16,7 +16,7 @@ What's new in 0.4.1
 What's new in 0.4.0
 -------------------
 
-- The number now matches the website version of MC Build It: 0.4 of each has the same building
+- The number now matches the website version of Rusty Build It: 0.4 of each has the same building
   tools. The mod plays the same as 0.3.2.
 
 What's new in 0.3.2
@@ -84,11 +84,23 @@ Install
 
 1. Make sure you have a Minecraft 1.21.1 profile with NeoForge installed. In the CurseForge app,
    any NeoForge 1.21.1 modpack or a new NeoForge 1.21.1 profile works.
-2. Copy `mcbuildit-neoforge-1.21.1-0.4.1.jar` into that profile's `mods` folder.
+2. Copy `rustybuildit-neoforge-1.21.1-0.4.1.jar` into that profile's `mods` folder.
    In CurseForge: right-click the profile, choose **Open Folder**, then open `mods`.
-3. Start the game. **MC Build It** should appear in the Mods list.
+3. Start the game. **Rusty Build It** should appear in the Mods list.
 
 To remove it, delete the jar from the `mods` folder.
+
+Updating from MC Build It
+-------------------------
+
+Rusty Build It is the new name of MC Build It (0.4.1 and earlier). **Delete the old
+`mcbuildit-….jar` from the `mods` folder**, or both will load.
+
+The first time you start the game, Rusty Build It copies your API key, library, saved spots,
+settings and keys from the old mod, and keeps the places found in each world. The old files stay
+where they are, in the `.mcbuildit` folder in your user folder; you can delete that folder once
+everything looks right. Removing your key in Settings deletes the old copy too. Old library
+backups can still be imported, but MC Build It can't import backups made by Rusty Build It.
 
 Getting started
 ---------------
@@ -98,7 +110,7 @@ Getting started
 3. **Left-click** a block to start a selection there. It grows to your left, up and away from
    you. **Numpad 7/4, 8/5, 9/6** change its width, height and depth (hold Shift for 5 at a time).
    **Right-click** puts the corner in the air in front of you.
-4. Press **Ctrl+B** (**Cmd+B** on a Mac) to open the Build It panel. You can still fly and
+4. Press **Ctrl+B** (**Cmd+B** on a Mac) to open the Rusty Build It panel. You can still fly and
    select while it's open. (Coming from 0.1, where it was plain B? You're moved to the new key
    automatically once.)
 5. Edit with the keyboard, with the panel open or closed (use **Cmd** instead of Ctrl on a Mac):
@@ -113,7 +125,7 @@ Getting started
 6. Press **?** on the panel at any time for the full list of controls.
 
 Any other game mode (`/gamemode creative`, F3+N, F3+F4) leaves Build mode. All keys can be
-changed under Options → Controls → MC Build It.
+changed under Options → Controls → Rusty Build It.
 
 The panel
 ---------
@@ -155,12 +167,12 @@ Tick **Update existing blocks** to improve something that's already there ("add 
 ask for. Sending a big, detailed build costs more than starting fresh.
 
 AI designs use **your own Anthropic API key**, and each design costs a little on your Anthropic
-account: usually a few cents for something small, and a dollar or more for a big, detailed area. MC Build It never comes with a key.
+account: usually a few cents for something small, and a dollar or more for a big, detailed area. Rusty Build It never comes with a key.
 
 1. Make an account at https://platform.claude.com and add credits.
-2. Recommended: make a separate workspace just for MC Build It with a monthly spend limit
+2. Recommended: make a separate workspace just for Rusty Build It with a monthly spend limit
    (see "Keeping your key safe" below), and create the key in that workspace.
-3. In Minecraft: **Mods → MC Build It → Config** (or **Settings…** at the top of Fill → AI),
+3. In Minecraft: **Mods → Rusty Build It → Config** (or **Settings…** at the top of Fill → AI),
    paste the key, and save. Settings then shows
    only the first and last few characters.
 
@@ -171,10 +183,10 @@ The same screen has two settings for AI designs:
   shows what that can cost. A design that reaches the limit fails and is still billed, and big,
   detailed areas need 128,000.
 
-The key is saved in your user folder (`~/.mcbuildit/anthropic-key` on Mac and Linux,
-`C:\Users\<you>\.mcbuildit\anthropic-key` on Windows), not in the Minecraft profile. That way it
+The key is saved in your user folder (`~/.rustybuildit/anthropic-key` on Mac and Linux,
+`C:\Users\<you>\.rustybuildit\anthropic-key` on Windows), not in the Minecraft profile. That way it
 is never included when you export or share a modpack. On Mac and Linux only your user account can
-read the file. MC Build It never writes the key to logs and only ever sends it to
+read the file. Rusty Build It never writes the key to logs and only ever sends it to
 api.anthropic.com.
 
 ### Keeping your key safe
@@ -182,7 +194,7 @@ api.anthropic.com.
 Minecraft mods all run inside the same program, and Java gives mods no protection from each
 other. A malicious mod in the same profile could read your key. No mod can fully prevent that, so:
 
-- Use a key made only for MC Build It, in its own workspace with a **low monthly spend limit**
+- Use a key made only for Rusty Build It, in its own workspace with a **low monthly spend limit**
   (Console → Spending → Spend limits). If it were ever stolen, that limit is the most it could
   cost you.
 - Only install mods from sources you trust.
@@ -191,7 +203,7 @@ other. A malicious mod in the same profile could read your key. No mod can fully
 Settings
 --------
 
-**Mods → MC Build It → Config**:
+**Mods → Rusty Build It → Config**:
 
 - **Info panel**: position, facing and speed in the corner while in Build mode.
 - **Anthropic API key**: add, replace or remove your key.
@@ -199,7 +211,7 @@ Settings
 Where things are saved
 ----------------------
 
-All in the `.mcbuildit` folder in your user folder, shared by every Minecraft profile:
+All in the `.rustybuildit` folder in your user folder, shared by every Minecraft profile:
 
 - `anthropic-key`: your API key
 - `library/`: your saved builds

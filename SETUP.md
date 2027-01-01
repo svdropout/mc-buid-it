@@ -1,4 +1,4 @@
-# Setting up the MC Build It website
+# Setting up the Rusty Build It website
 
 How to run the website on your computer, then host your own copy on [Railway](https://railway.com).
 For the Minecraft mod, see [mod/README.md](mod/README.md).
@@ -25,8 +25,8 @@ Worlds are opened in the visitor's browser and never uploaded.
 You need [Node.js](https://nodejs.org) 22 or later, Git, and access to the GitHub repo.
 
 ```bash
-git clone https://github.com/svdropout/mc-build-it.git
-cd mc-build-it
+git clone https://github.com/svdropout/rusty-build-it.git
+cd rusty-build-it
 npm install
 npm run dev
 ```
