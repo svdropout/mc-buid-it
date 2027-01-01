@@ -63,7 +63,15 @@ public final class BuildScreen extends Screen {
             if (blocksTab != null) blocksTab.refresh();
         };
         ClientBuild.onLibraryChanged = () -> { if (libraryTab != null) libraryTab.reload(); };
-        addRenderableWidget(bar);
+        // Minecraft draws the line after the last tab as wide as the whole bar, so it would run on
+        // over the world: clip the bar to the panel.
+        TabNavigationBar drawn = bar;
+        addWidget(bar);
+        addRenderableOnly((g, mx, my, pt) -> {
+            g.enableScissor(0, 0, panelW, height);
+            drawn.render(g, mx, my, pt);
+            g.disableScissor();
+        });
         bar.selectTab(lastTab, false);
         repositionElements();
     }
