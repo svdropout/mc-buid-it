@@ -1,9 +1,18 @@
-Rusty Build It 0.4.2
+Rusty Build It 0.4.3
 ====================
 
 A Build mode for Minecraft Java Edition. Type `/gamemode build` and fly through your world like
 in Spectator, select areas, copy and move them, fill them with blocks or rolling hills, keep a
 library of your builds, find places and blocks around you, and have AI design a build for you.
+
+What's new in 0.4.3
+-------------------
+
+- **Right-click** a block to set the selection's corner; left-click used to do that. The left mouse
+  button now never selects, so holding it while you look around can't move your selection.
+- **Alt+right-click** puts the corner in the air in front of you (it was right-click).
+- With the panel open, drag with the **left** button to look around (it was the right), and the
+  block under the mouse is highlighted.
 
 What's new in 0.4.2
 -------------------
@@ -92,7 +101,7 @@ Install
 
 1. Make sure you have a Minecraft 1.21.1 profile with NeoForge installed. In the CurseForge app,
    any NeoForge 1.21.1 modpack or a new NeoForge 1.21.1 profile works.
-2. Copy `rustybuildit-neoforge-1.21.1-0.4.2.jar` into that profile's `mods` folder.
+2. Copy `rustybuildit-neoforge-1.21.1-0.4.3.jar` into that profile's `mods` folder.
    In CurseForge: right-click the profile, choose **Open Folder**, then open `mods`.
 3. Start the game. **Rusty Build It** should appear in the Mods list.
 
