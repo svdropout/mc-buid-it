@@ -2,7 +2,7 @@ RUSTY BUILD IT: CURSEFORGE LISTING TEXT
 
 Checked against CurseForge's Moderation Policies (22 October 2026), its Code and File Safety
 Policy (16 December 2026) and Mojang's Minecraft Usage Guidelines on 31 December 2026.
-Describes mod version 0.4.3. Update it whenever the mod's features, files or network use change.
+Describes mod version 0.4.4. Update it whenever the mod's features, files or network use change.
 
 
 FORM FIELDS

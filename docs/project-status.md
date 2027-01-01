@@ -4,13 +4,13 @@ Status as of 1 January 2027. Explore Minecraft worlds and build in them, from a 
 
 Rusty Build It is the new name of MC Build It. Mod releases up to 0.4.1 still have the old name; 0.4.2 is the first with the new one.
 
-**The website and the mod are both at 0.4.3.** The website is live on Railway. The mod is a pre-release on GitHub.
+**The website and the mod are both at 0.4.4.** The website is live on Railway. The mod is a pre-release on GitHub.
 
 ### Not checked yet
 
 - A long AI design on the live website. One took about 9 minutes when run without Railway.
 - A real AI design with Thinking set to High.
-- The 0.4.3 mod running alongside a large modpack.
+- The 0.4.4 mod running alongside a large modpack.
 - The mod on a server. It's only been tested in single player.
 
 ### How the repo's folders are released
@@ -23,9 +23,9 @@ Rusty Build It is the new name of MC Build It. Mod releases up to 0.4.1 still ha
 
 | Build | Version | Where | Updated by |
 | --- | --- | --- | --- |
-| Website (live) | 0.4.3 | Railway, behind the site passcode | Pushing `main` |
-| Website (preview) | 0.4.3 | Railway, behind a passcode, with its own database | Pushing `refactor` |
-| Mod (pre-release) | 0.4.3 | [GitHub release](https://github.com/svdropout/rusty-build-it/releases/tag/rustybuildit-v0.4.3), for Minecraft 1.21.1 with NeoForge 21.1 | The release script, then `gh release create` |
+| Website (live) | 0.4.4 | Railway, behind the site passcode | Pushing `main` |
+| Website (preview) | 0.4.4 | Railway, behind a passcode, with its own database | Pushing `refactor` |
+| Mod (pre-release) | 0.4.4 | [GitHub release](https://github.com/svdropout/rusty-build-it/releases/tag/rustybuildit-v0.4.4), for Minecraft 1.21.1 with NeoForge 21.1 | The release script, then `gh release create` |
 
 Work happens on a branch, goes to `refactor` to try on the preview, then is merged into `main`. From 0.4 on, the same first two numbers mean the same features in both versions. The last number is for fixes and can differ.
 
@@ -117,6 +117,7 @@ The website has no email service, so a forgotten password can't be reset. Signed
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| [0.4.4](https://github.com/svdropout/rusty-build-it/releases/tag/rustybuildit-v0.4.4) | 1 Jan | The border under the panel's tabs no longer runs on over the world. Mod only; the website is the same as 0.4.3. |
 | [0.4.3](https://github.com/svdropout/rusty-build-it/releases/tag/rustybuildit-v0.4.3) | 1 Jan | Right-click sets the anchor, and the left button only looks around. Alt+right-click puts the anchor in the air. Website and mod. |
 | [0.4.2](https://github.com/svdropout/rusty-build-it/releases/tag/rustybuildit-v0.4.2) | 1 Jan | MC Build It becomes Rusty Build It. Your key, library, spots and settings carry over. Website and mod. |
 | [0.4.1](https://github.com/svdropout/rusty-build-it/releases/tag/mcbuildit-v0.4.1) | 30 Dec | Big AI designs finish instead of being cut off. Choose the AI thinking level and token limit. Designs that hang are stopped. Website and mod. |
